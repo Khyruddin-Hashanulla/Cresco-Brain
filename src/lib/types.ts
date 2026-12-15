@@ -95,8 +95,13 @@ export interface PurchaseLine {
   description: string;
   qty: number;
   unitCost: number;
+  taxable?: number;
+  gstRate?: number;
+  gstAmount?: number;
   total: number;
 }
+
+export type PurchasePaymentStatus = "paid" | "pending" | "partial";
 
 export interface Purchase {
   id: string;
@@ -104,8 +109,26 @@ export interface Purchase {
   invoiceNo: string;
   supplierId: string;
   paymentMode: "Cash" | "UPI" | "Bank Transfer";
-  paymentStatus: "paid" | "pending";
+  paymentStatus: PurchasePaymentStatus;
+  paymentAmount?: number;
   lines: PurchaseLine[];
+}
+
+export interface NewPurchaseLineInput {
+  productId: string;
+  qty: number;
+  unitCost: number;
+  gstRate: number;
+}
+
+export interface NewPurchaseInput {
+  supplierId: string;
+  invoiceNo: string;
+  date: string;
+  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+  paymentStatus: PurchasePaymentStatus;
+  paymentAmount?: number;
+  lines: NewPurchaseLineInput[];
 }
 
 export interface SaleLine {

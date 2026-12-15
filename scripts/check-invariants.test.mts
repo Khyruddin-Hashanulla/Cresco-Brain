@@ -7,6 +7,11 @@ import {
   documentTotals,
   getStockForProduct,
   buildGstSummary,
+  purchaseTotal,
+  purchaseTaxable,
+  purchaseGst,
+  purchasePaid,
+  purchaseOutstanding,
 } from "../src/lib/accounting.ts";
 import { toCsv } from "../src/lib/csv.ts";
 
@@ -164,6 +169,45 @@ test("stock counts only issued invoices; received returns add back", () => {
     ],
   };
   assert.equal(getStockForProduct(base, "P01"), 10 - 3 + 1);
+});
+
+test("purchase totals separate taxable and input GST, and track part payments", () => {
+  const purchase = {
+    id: "pur-gst",
+    date: "2026-10-10",
+    invoiceNo: "INV-1",
+    supplierId: "s",
+    paymentMode: "UPI",
+    paymentStatus: "partial",
+    paymentAmount: 500,
+    lines: [
+      { id: "l1", productId: "P01", description: "P01", qty: 2, unitCost: 100, taxable: 200, gstRate: 0.18, gstAmount: 36, total: 236 },
+      { id: "l2", productId: "P02", description: "P02", qty: 1, unitCost: 300, taxable: 300, gstRate: 0.05, gstAmount: 15, total: 315 },
+    ],
+  };
+  assert.equal(purchaseTaxable(purchase), 500);
+  assert.equal(purchaseGst(purchase), 51);
+  assert.equal(purchaseTotal(purchase), 551);
+  assert.equal(purchasePaid(purchase), 500);
+  assert.equal(purchaseOutstanding(purchase), 51);
+  assert.equal(purchasePaid({ ...purchase, paymentStatus: "paid" }), 551);
+  assert.equal(purchaseOutstanding({ ...purchase, paymentStatus: "pending" }), 551);
+});
+
+test("legacy purchase lines without GST keep their total as taxable", () => {
+  const purchase = {
+    id: "pur-legacy",
+    date: "2026-10-10",
+    invoiceNo: "Nil",
+    supplierId: "s",
+    paymentMode: "Cash",
+    paymentStatus: "paid",
+    lines: [{ id: "l1", productId: "P01", description: "P01", qty: 2, unitCost: 100, total: 200 }],
+  };
+  assert.equal(purchaseTaxable(purchase), 200);
+  assert.equal(purchaseGst(purchase), 0);
+  assert.equal(purchaseTotal(purchase), 200);
+  assert.equal(purchaseOutstanding(purchase), 0);
 });
 
 test("documentTotals sums lines plus charges", () => {

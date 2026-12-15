@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -21,6 +21,7 @@ import {
   Badge,
   Card,
   CardHeader,
+  EmptyState,
   PageHeader,
   StatCard,
   Input,
@@ -41,7 +42,35 @@ export default function ProductsPage() {
   const { state, createProduct, updateProduct, setProductStatus } = useDemo();
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<(typeof state.products)[number] | null>(null);
+  const [pendingSellingPrice, setPendingSellingPrice] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+
+  /* eslint-disable react-hooks/set-state-in-effect -- URL intent is read once on mount to prefill the product form opened from the calculator. */
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const add = params.get("add") === "1";
+    const editId = params.get("edit");
+    const sellParam = params.get("sell");
+    const sell =
+      sellParam !== null && Number.isFinite(Number(sellParam))
+        ? Math.max(0, Number(sellParam))
+        : null;
+    if (!add && !editId) return;
+
+    if (editId) {
+      const target = state.products.find((product) => product.id === editId);
+      if (!target) return;
+      setEditingProduct(target);
+      setPendingSellingPrice(sell);
+      setProductModalOpen(true);
+    } else {
+      setEditingProduct(null);
+      setPendingSellingPrice(sell);
+      setProductModalOpen(true);
+    }
+    window.history.replaceState(null, "", "/products");
+  }, [state.products]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (!can(state.role, "view:products")) {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
@@ -62,7 +91,7 @@ export default function ProductsPage() {
         0,
       ),
       sold: state.saleDocuments.reduce((total, document) => {
-        if (document.type !== "invoice") return total;
+        if (document.type !== "invoice" || document.status !== "issued") return total;
         return (
           total +
           document.lines
@@ -73,12 +102,13 @@ export default function ProductsPage() {
     };
   });
 
-  const totalUnits = rows.reduce((total, row) => total + row.current, 0);
-  const stockValue = rows.reduce(
+  const activeRows = rows.filter((row) => row.product.status === "active");
+  const totalUnits = activeRows.reduce((total, row) => total + row.current, 0);
+  const stockValue = activeRows.reduce(
     (total, row) => total + row.current * row.product.purchasePrice,
     0,
   );
-  const lowStock = rows.filter((row) => row.status !== "In stock");
+  const lowStock = activeRows.filter((row) => row.status !== "In stock");
   const canManage = can(state.role, "manage:products");
 
   return (
@@ -92,7 +122,7 @@ export default function ProductsPage() {
             <Plus className="size-4" aria-hidden />
             Stock in
           </Link>
-          <button type="button" className={primaryButtonClass} onClick={() => setProductModalOpen(true)}>
+          <button type="button" className={primaryButtonClass} onClick={() => { setEditingProduct(null); setPendingSellingPrice(null); setProductModalOpen(true); }}>
             <Plus className="size-4" aria-hidden />
             Add product
           </button>
@@ -100,6 +130,32 @@ export default function ProductsPage() {
       />
 
       {notice ? <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] text-on-success-container">{notice}</div> : null}
+
+      {rows.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={Package}
+            title="Add your first product"
+            description="The product master drives purchases, live stock and sales. Add a product to unlock purchase recording."
+            action={
+              can(state.role, "manage:products") ? (
+                <button
+                  type="button"
+                  className={primaryButtonClass}
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setPendingSellingPrice(null);
+                    setProductModalOpen(true);
+                  }}
+                >
+                  <Plus className="size-4" aria-hidden />
+                  Add product
+                </button>
+              ) : null
+            }
+          />
+        </Card>
+      ) : null}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -206,7 +262,7 @@ export default function ProductsPage() {
                   </td>
                   {canManage ? <td className="px-5 py-3 text-right">
                     <div className="flex justify-end gap-2">
-                      <button type="button" aria-label={`Edit ${product.name}`} className={secondaryButtonClass} onClick={() => { setEditingProduct(product); setProductModalOpen(true); }}>
+                      <button type="button" aria-label={`Edit ${product.name}`} className={secondaryButtonClass} onClick={() => { setEditingProduct(product); setPendingSellingPrice(null); setProductModalOpen(true); }}>
                         <Pencil className="size-3.5" aria-hidden /> Edit
                       </button>
                       <button type="button" aria-label={`${product.status === "active" ? "Archive" : "Reactivate"} ${product.name}`} className={secondaryButtonClass} onClick={() => setProductStatus(product.id, product.status === "active" ? "inactive" : "active")}>
@@ -288,15 +344,21 @@ export default function ProductsPage() {
       </section>
 
       <ProductModal
-        key={editingProduct?.id ?? "new"}
+        key={`${editingProduct?.id ?? "new"}-${pendingSellingPrice ?? ""}`}
         open={productModalOpen}
         product={editingProduct}
-        onClose={() => { setProductModalOpen(false); setEditingProduct(null); }}
+        initialSellingPrice={pendingSellingPrice}
+        onClose={() => {
+          setProductModalOpen(false);
+          setEditingProduct(null);
+          setPendingSellingPrice(null);
+        }}
         onSave={(input) => {
           const saved = editingProduct ? updateProduct(editingProduct.id, input) : createProduct(input);
           if (!saved) return false;
           setProductModalOpen(false);
           setEditingProduct(null);
+          setPendingSellingPrice(null);
           setNotice("Product saved to your workspace.");
           return true;
         }}
@@ -308,11 +370,13 @@ export default function ProductsPage() {
 function ProductModal({
   open,
   product,
+  initialSellingPrice,
   onClose,
   onSave,
 }: {
   open: boolean;
   product: Product | null;
+  initialSellingPrice?: number | null;
   onClose: () => void;
   onSave: (input: {
     sku: string;
@@ -331,7 +395,9 @@ function ProductModal({
   const [hsn, setHsn] = useState(product?.hsn ?? "");
   const [gstRate, setGstRate] = useState(String((product?.gstRate ?? 0) * 100));
   const [purchasePrice, setPurchasePrice] = useState(String(product?.purchasePrice ?? 0));
-  const [sellingPrice, setSellingPrice] = useState(String(product?.sellingPrice ?? 0));
+  const [sellingPrice, setSellingPrice] = useState(
+    String(initialSellingPrice ?? product?.sellingPrice ?? 0),
+  );
   const [minStock, setMinStock] = useState(String(product?.minStock ?? 0));
   const [error, setError] = useState("");
 

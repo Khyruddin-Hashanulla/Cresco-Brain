@@ -2,6 +2,7 @@ import type {
   DemoState,
   Product,
   Purchase,
+  PurchaseLine,
   SaleCharge,
   SaleDocument,
   SaleLine,
@@ -130,6 +131,35 @@ export function purchaseTotal(purchase: Purchase) {
   return sum(purchase.lines.map((line) => line.total));
 }
 
+export function purchaseLineTaxable(line: PurchaseLine) {
+  return round2(line.taxable ?? line.qty * line.unitCost);
+}
+
+export function purchaseLineGst(line: PurchaseLine) {
+  return round2(line.gstAmount ?? 0);
+}
+
+export function purchaseTaxable(purchase: Purchase) {
+  return sum(purchase.lines.map(purchaseLineTaxable));
+}
+
+export function purchaseGst(purchase: Purchase) {
+  return sum(purchase.lines.map(purchaseLineGst));
+}
+
+export function purchasePaid(purchase: Purchase) {
+  const total = purchaseTotal(purchase);
+  if (purchase.paymentStatus === "paid") return total;
+  if (purchase.paymentStatus === "partial") {
+    return Math.min(total, round2(purchase.paymentAmount ?? 0));
+  }
+  return 0;
+}
+
+export function purchaseOutstanding(purchase: Purchase) {
+  return round2(purchaseTotal(purchase) - purchasePaid(purchase));
+}
+
 export function getProduct(state: DemoState, productId: string) {
   return state.products.find((product) => product.id === productId);
 }
@@ -158,7 +188,11 @@ export function getStockForProduct(state: DemoState, productId: string) {
       );
     }
 
-    if (document.status === "issued" && document.stockReturnStatus === "received") {
+    if (
+      document.type === "credit_note" &&
+      document.status === "issued" &&
+      document.stockReturnStatus === "received"
+    ) {
       return (
         docTotal -
         document.lines
@@ -348,11 +382,8 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
 
   const cashPurchases = sum(
     state.purchases
-      .filter(
-        (purchase) =>
-          isDateInPeriod(purchase.date, from, to) && purchase.paymentStatus === "paid",
-      )
-      .map(purchaseTotal),
+      .filter((purchase) => isDateInPeriod(purchase.date, from, to))
+      .map(purchasePaid),
   );
 
   const cashExpenses = sum(
@@ -385,7 +416,9 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     ),
   );
 
-  const lowStock = state.products
+  const activeProducts = state.products.filter((product) => product.status === "active");
+
+  const lowStock = activeProducts
     .map((product) => {
       const current = getStockForProduct(state, product.id);
       return { product, current, status: productStockStatus(product, current) };
@@ -393,7 +426,7 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     .filter((item) => item.status !== "In stock");
 
   const stockValue = sum(
-    state.products.map((product) => getStockForProduct(state, product.id) * product.purchasePrice),
+    activeProducts.map((product) => getStockForProduct(state, product.id) * product.purchasePrice),
   );
 
   return {

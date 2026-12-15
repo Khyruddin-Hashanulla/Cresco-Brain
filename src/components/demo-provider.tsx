@@ -23,9 +23,11 @@ import type {
   PricingDefaults,
   Expense,
   ImportRow,
+  NewPurchaseInput,
   SaleDocument,
   SettlementStatus,
   StockReturnStatus,
+  SupplierStatus,
 } from "@/lib/types";
 
 const STORAGE_KEY = "cresco.demo.v1";
@@ -41,17 +43,6 @@ type NewSaleInput = {
   taxType: "igst" | "cgst_sgst" | "exempt";
   documentDate: string;
   orderId?: string;
-  paymentStatus: "pending" | "paid";
-};
-
-type NewPurchaseInput = {
-  supplierId: string;
-  productId: string;
-  qty: number;
-  unitCost: number;
-  invoiceNo: string;
-  date: string;
-  paymentMode: "Cash" | "UPI" | "Bank Transfer";
   paymentStatus: "pending" | "paid";
 };
 
@@ -93,6 +84,8 @@ type DemoStore = {
   setRole: (role: Role) => void;
   createProduct: (input: NewProductInput) => boolean;
   createSupplier: (input: NewSupplierInput) => boolean;
+  updateSupplier: (supplierId: string, input: NewSupplierInput) => boolean;
+  setSupplierStatus: (supplierId: string, status: SupplierStatus) => void;
   updateProduct: (productId: string, input: NewProductInput) => boolean;
   setProductStatus: (productId: string, status: "active" | "inactive") => void;
   recordSale: (input: NewSaleInput) => void;
@@ -436,13 +429,77 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const createSupplier = useCallback((input: NewSupplierInput) => {
     const current = stateRef.current;
-    if (isReadOnly(current.role) || !input.name.trim()) return false;
+    const name = input.name.trim();
+    const duplicate = (suppliers: typeof current.suppliers, excludeId?: string) =>
+      suppliers.some(
+        (supplier) =>
+          supplier.id !== excludeId &&
+          supplier.name.trim().toLowerCase() === name.toLowerCase(),
+      );
+    if (isReadOnly(current.role) || !name || duplicate(current.suppliers)) return false;
     updateStore((latest) => {
-      if (isReadOnly(latest.role)) return latest;
-      const supplier = { id: newRecordId("supplier"), ...input, name: input.name.trim(), area: input.area.trim(), contact: input.contact.trim(), status: "active" as const };
+      if (isReadOnly(latest.role) || duplicate(latest.suppliers)) return latest;
+      const supplier = { id: newRecordId("supplier"), ...input, name, area: input.area.trim(), contact: input.contact.trim(), status: "active" as const };
       return { ...latest, suppliers: [...latest.suppliers, supplier], audit: audit(latest, "Supplier created", `${supplier.name} added to the supplier directory.`) };
     });
     return true;
+  }, [updateStore]);
+
+  const updateSupplier = useCallback((supplierId: string, input: NewSupplierInput) => {
+    const current = stateRef.current;
+    const name = input.name.trim();
+    const duplicate = (suppliers: typeof current.suppliers) =>
+      suppliers.some(
+        (supplier) =>
+          supplier.id !== supplierId &&
+          supplier.name.trim().toLowerCase() === name.toLowerCase(),
+      );
+    if (
+      isReadOnly(current.role) ||
+      !name ||
+      !current.suppliers.some((supplier) => supplier.id === supplierId) ||
+      duplicate(current.suppliers)
+    ) {
+      return false;
+    }
+    updateStore((latest) => {
+      if (isReadOnly(latest.role) || duplicate(latest.suppliers)) return latest;
+      return {
+        ...latest,
+        suppliers: latest.suppliers.map((supplier) =>
+          supplier.id === supplierId
+            ? {
+                ...supplier,
+                name,
+                area: input.area.trim(),
+                contact: input.contact.trim(),
+                supplyType: input.supplyType,
+              }
+            : supplier,
+        ),
+        audit: audit(latest, "Supplier updated", `${name} supplier details updated.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const setSupplierStatus = useCallback((supplierId: string, status: SupplierStatus) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const supplier = current.suppliers.find((item) => item.id === supplierId);
+      if (!supplier || supplier.status === status) return current;
+      return {
+        ...current,
+        suppliers: current.suppliers.map((item) =>
+          item.id === supplierId ? { ...item, status } : item,
+        ),
+        audit: audit(
+          current,
+          status === "inactive" ? "Supplier deactivated" : "Supplier reactivated",
+          supplier.name,
+        ),
+      };
+    });
   }, [updateStore]);
 
   const updateProduct = useCallback((productId: string, input: NewProductInput) => {
@@ -536,41 +593,83 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const recordPurchase = useCallback((input: NewPurchaseInput) => {
     const current = stateRef.current;
-    const validSupplier = !input.supplierId || current.suppliers.some((supplier) => supplier.id === input.supplierId);
-    const product = current.products.find((item) => item.id === input.productId);
-    if (isReadOnly(current.role) || !product || product.status !== "active" || !validSupplier || !Number.isFinite(input.qty) || input.qty <= 0 || !Number.isFinite(input.unitCost) || input.unitCost < 0 || !isValidIsoDate(input.date)) return false;
-    updateStore((current) => {
-      if (isReadOnly(current.role)) return current;
-      const product = current.products.find((item) => item.id === input.productId);
-      if (!product || product.status !== "active") return current;
+    const validSupplier =
+      Boolean(input.supplierId) &&
+      current.suppliers.some((supplier) => supplier.id === input.supplierId);
+    const lineIsValid = (line: NewPurchaseInput["lines"][number]) => {
+      const product = current.products.find((item) => item.id === line.productId);
+      return Boolean(
+        product &&
+          product.status === "active" &&
+          Number.isFinite(line.qty) &&
+          line.qty > 0 &&
+          Number.isFinite(line.unitCost) &&
+          line.unitCost >= 0 &&
+          Number.isFinite(line.gstRate) &&
+          line.gstRate >= 0 &&
+          line.gstRate <= 1,
+      );
+    };
+    if (
+      isReadOnly(current.role) ||
+      !validSupplier ||
+      input.lines.length === 0 ||
+      !input.lines.every(lineIsValid) ||
+      !isValidIsoDate(input.date)
+    ) {
+      return false;
+    }
+
+    updateStore((latest) => {
+      if (isReadOnly(latest.role)) return latest;
+      const lines = input.lines.flatMap((line) => {
+        const product = latest.products.find((item) => item.id === line.productId);
+        if (!product || product.status !== "active") return [];
+        const taxable = round2(line.qty * line.unitCost);
+        const gstAmount = round2(taxable * line.gstRate);
+        return [
+          {
+            id: newRecordId("purchase_line"),
+            productId: product.id,
+            description: product.name,
+            qty: line.qty,
+            unitCost: round2(line.unitCost),
+            taxable,
+            gstRate: line.gstRate,
+            gstAmount,
+            total: round2(taxable + gstAmount),
+          },
+        ];
+      });
+      if (lines.length !== input.lines.length) return latest;
+
+      const total = round2(lines.reduce((lineTotal, line) => lineTotal + line.total, 0));
+      const paymentAmount =
+        input.paymentStatus === "paid"
+          ? total
+          : input.paymentStatus === "partial"
+            ? Math.min(total, round2(input.paymentAmount ?? 0))
+            : 0;
 
       return {
-        ...current,
+        ...latest,
         purchases: [
           {
             id: newRecordId("purchase"),
             date: input.date,
-            invoiceNo: input.invoiceNo || "Nil",
+            invoiceNo: input.invoiceNo.trim() || "Nil",
             supplierId: input.supplierId,
             paymentMode: input.paymentMode,
             paymentStatus: input.paymentStatus,
-            lines: [
-              {
-                id: newRecordId("purchase_line"),
-                productId: product.id,
-                description: product.name,
-                qty: input.qty,
-                unitCost: input.unitCost,
-                total: round2(input.qty * input.unitCost),
-              },
-            ],
+            paymentAmount,
+            lines,
           },
-          ...current.purchases,
+          ...latest.purchases,
         ],
         audit: audit(
-          current,
+          latest,
           "Purchase recorded",
-          `${input.qty} × ${product.name} added at ₹${input.unitCost}.`,
+          `${lines.length} line${lines.length === 1 ? "" : "s"} totalling ₹${total} recorded.`,
         ),
       };
     });
@@ -969,6 +1068,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setRole,
       createProduct,
       createSupplier,
+      updateSupplier,
+      setSupplierStatus,
       updateProduct,
       setProductStatus,
       recordSale,
@@ -999,6 +1100,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setRole,
       createProduct,
       createSupplier,
+      updateSupplier,
+      setSupplierStatus,
       updateProduct,
       setProductStatus,
       recordSale,

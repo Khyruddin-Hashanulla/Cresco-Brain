@@ -17,6 +17,8 @@ import {
   PageHeader,
   inputClass,
   labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
 } from "@/components/ui";
 import { formatINR, formatPercent, getStockForProduct } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
@@ -216,6 +218,26 @@ export default function CalculatorPage() {
                 {formatINR(suggestedGross)}
               </p>
               <p className="mt-1 text-[12px] text-[#24526f]">MRP including {formatPercent(gst)} GST</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  href={`/products?add=1&sell=${suggestedGross.toFixed(2)}`}
+                  className={primaryButtonClass}
+                >
+                  Create product at this price
+                </Link>
+                {product ? (
+                  <Link
+                    href={`/products?edit=${product.id}&sell=${suggestedGross.toFixed(2)}`}
+                    className={secondaryButtonClass}
+                  >
+                    Update {product.sku} price
+                  </Link>
+                ) : null}
+              </div>
+              <p className="mt-2 text-[11px] leading-4 text-[#24526f]">
+                Opens the product form with this GST-inclusive selling price filled in. You still
+                confirm the save.
+              </p>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <Metric label="Break-even" value={formatINR(breakEvenGross)} />
                 <Metric label="Net revenue" value={formatINR(suggestedNet)} />

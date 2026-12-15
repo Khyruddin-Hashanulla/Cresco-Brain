@@ -199,6 +199,7 @@ export async function persistLiveChanges(
       invoice_no: purchase.invoiceNo,
       payment_mode: paymentModeValue(purchase.paymentMode),
       payment_status: purchase.paymentStatus,
+      payment_amount: purchase.paymentAmount ?? 0,
     })),
   );
   await upsert(
@@ -213,6 +214,9 @@ export async function persistLiveChanges(
         description: line.description,
         qty: line.qty,
         unit_cost: line.unitCost,
+        taxable: line.taxable ?? line.qty * line.unitCost,
+        gst_rate: line.gstRate ?? 0,
+        gst_amount: line.gstAmount ?? 0,
         total: line.total,
       })),
     ),

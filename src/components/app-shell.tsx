@@ -54,13 +54,6 @@ const NAV_ITEMS: NavItem[] = [
     subtitle: "Account notices and platform updates",
   },
   {
-    href: "/sales",
-    label: "Sales",
-    icon: ShoppingBag,
-    permission: "view:sales",
-    subtitle: "Invoices, credit notes and GST documents",
-  },
-  {
     href: "/purchases",
     label: "Purchases",
     icon: Truck,
@@ -73,6 +66,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: Package,
     permission: "view:products",
     subtitle: "Product master, HSN and live stock",
+  },
+  {
+    href: "/sales",
+    label: "Sales",
+    icon: ShoppingBag,
+    permission: "view:sales",
+    subtitle: "Invoices, credit notes and GST documents",
   },
   {
     href: "/calculator",
@@ -273,47 +273,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex shrink-0 items-center gap-2">
               <div className="relative hidden sm:block">
                 {state.workspace.isDemo ? <>
-                <button
-                  type="button"
-                  onClick={() => setRoleOpen((open) => !open)}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-left text-[12px] font-bold text-on-surface hover:bg-surface-container-low"
-                  aria-haspopup="listbox"
-                  aria-expanded={roleOpen}
-                >
-                  <ShieldCheck className="size-4 text-primary" aria-hidden />
-                  <span className="hidden md:inline">Viewing as </span>
-                  {ROLE_LABELS[state.role]}
-                  <ChevronDown className="size-3.5" aria-hidden />
-                </button>
-                {roleOpen ? (
-                  <div className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-outline-variant bg-surface-container-lowest p-2 shadow-[0_12px_32px_rgba(25,27,35,0.12)]">
-                    <p className="px-2 pb-2 pt-1 text-[11px] leading-4 text-on-surface-variant">
-                      Demo-only role switch. In production, roles come from
-                      workspace membership and RLS.
-                    </p>
-                    {roleOptions().map((role) => (
-                      <button
-                        key={role}
-                        type="button"
-                        onClick={() => {
-                          setRole(role);
-                          setRoleOpen(false);
-                        }}
-                        className={cn(
-                          "flex w-full flex-col rounded-lg px-2 py-2 text-left hover:bg-surface-container-low",
-                          state.role === role && "bg-surface-container-low",
-                        )}
-                      >
-                        <span className="text-[13px] font-bold text-on-surface">
-                          {ROLE_LABELS[role]}
-                        </span>
-                        <span className="text-[11px] leading-4 text-on-surface-variant">
-                          {ROLE_DESCRIPTIONS[role]}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setRoleOpen((open) => !open)}
+                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-left text-[12px] font-bold text-on-surface hover:bg-surface-container-low"
+                    aria-haspopup="listbox"
+                    aria-expanded={roleOpen}
+                  >
+                    <ShieldCheck className="size-4 text-primary" aria-hidden />
+                    <span className="hidden md:inline">Viewing as </span>
+                    {ROLE_LABELS[state.role]}
+                    <ChevronDown className="size-3.5" aria-hidden />
+                  </button>
+                  {roleOpen ? (
+                    <div className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-outline-variant bg-surface-container-lowest p-2 shadow-[0_12px_32px_rgba(25,27,35,0.12)]">
+                      <p className="px-2 pb-2 pt-1 text-[11px] leading-4 text-on-surface-variant">
+                        Demo-only role switch. In production, roles come from
+                        workspace membership and RLS.
+                      </p>
+                      {roleOptions().map((role) => (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() => {
+                            setRole(role);
+                            setRoleOpen(false);
+                          }}
+                          className={cn(
+                            "flex w-full flex-col rounded-lg px-2 py-2 text-left hover:bg-surface-container-low",
+                            state.role === role && "bg-surface-container-low",
+                          )}
+                        >
+                          <span className="text-[13px] font-bold text-on-surface">
+                            {ROLE_LABELS[role]}
+                          </span>
+                          <span className="text-[11px] leading-4 text-on-surface-variant">
+                            {ROLE_DESCRIPTIONS[role]}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </> : <div className="inline-flex h-10 items-center gap-2 px-2 text-[12px] font-bold text-on-surface-variant"><ShieldCheck className="size-4 text-primary" aria-hidden />{ROLE_LABELS[state.role]}</div>}
               </div>
               <Link href="/sales" className={cn(primaryButtonClass, "h-9 px-3 sm:h-10 sm:px-4")}>

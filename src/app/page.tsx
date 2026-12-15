@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 import { ArrowDown, ArrowRight, BarChart3, Boxes, Check, ChevronRight, CircleDollarSign, FileCheck2, Layers3, PackageCheck, ReceiptText, ShieldCheck, Sparkles, Target, TrendingUp } from "lucide-react";
@@ -30,6 +30,12 @@ export default function HomePage() {
   const [signedIn, setSignedIn] = useState(false);
   const [dashboardHref, setDashboardHref] = useState("/dashboard");
   const [checkingSession, setCheckingSession] = useState(() => !isDemoMode());
+  const yearRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (yearRef.current) {
+      yearRef.current.textContent = `© ${new Date().getFullYear()} Cresco Business Ledger`;
+    }
+  }, []);
   useEffect(() => {
     if (isDemoMode()) return;
     const supabase = createSupabaseBrowserClient();
@@ -94,7 +100,7 @@ export default function HomePage() {
       <section id="our-direction" className="border-y border-outline-variant/40 bg-surface-container-lowest/80 px-6 py-16 sm:py-20 lg:px-10"><div className="mx-auto max-w-7xl"><div className="grid gap-10 lg:grid-cols-[.8fr_1.2fr] lg:items-end"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-secondary">Our future goal</p><h2 className="mt-3 max-w-lg font-display text-3xl font-extrabold tracking-tight sm:text-4xl">A more connected operating space for growing sellers.</h2></div><p className="max-w-xl text-base leading-7 text-on-surface-variant lg:justify-self-end">We want Cresco to help independent businesses move from keeping records to understanding them, with practical tools that grow alongside their needs.</p></div><div className="mt-9 grid gap-4 md:grid-cols-3">{goals.map(({icon:Icon,title,text})=><article key={title} className="rounded-2xl border border-outline-variant/50 bg-background p-6"><span className="flex size-11 items-center justify-center rounded-xl bg-secondary-container/60 text-secondary"><Icon className="size-5" /></span><h3 className="mt-5 font-display text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-on-surface-variant">{text}</p><span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-surface-container-low px-3 py-1 text-[11px] font-bold text-on-surface-variant">Planned direction</span></article>)}</div></div></section>
 
       <section className="px-6 py-16 sm:py-20 lg:px-10"><div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 rounded-3xl bg-gradient-to-r from-primary to-[#315c83] p-7 text-on-primary shadow-xl shadow-primary/15 sm:p-10 lg:flex-row lg:items-center"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-white/65">A clearer next step starts here</p><h2 className="mt-3 max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Bring your business records into focus.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/75">Create your account and set up a workspace around the way your business operates.</p></div><div className="flex shrink-0 flex-wrap gap-3"><Link href={accountHref} className="group inline-flex h-12 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-primary transition hover:-translate-y-0.5 hover:bg-white/90">{accountLabel}<ArrowRight className="size-4 transition-transform group-hover:translate-x-1" /></Link>{!signedIn?<Link href="/auth/login" className="inline-flex h-12 items-center rounded-full border border-white/30 px-5 text-sm font-bold text-white transition hover:bg-white/10">Sign in</Link>:null}</div></div></section>
-      <footer className="border-t border-outline-variant/40 bg-surface-container-lowest/70"><div className="mx-auto flex max-w-7xl flex-col gap-3 px-6 py-7 text-xs text-on-surface-variant sm:flex-row sm:items-center sm:justify-between lg:px-10"><div><p className="font-display text-sm font-extrabold text-primary">CRESCO<span className="text-secondary">.</span></p><p className="mt-1">Business records for clearer decisions.</p></div><div className="flex gap-5"><a href="#benefits" className="hover:text-primary">Benefits</a><a href="#how-it-works" className="hover:text-primary">How it works</a><Link href="/auth/login" className="hover:text-primary">Sign in</Link></div><span>© {new Date().getFullYear()} Cresco Business Ledger</span></div></footer>
+      <footer className="border-t border-outline-variant/40 bg-surface-container-lowest/70"><div className="mx-auto flex max-w-7xl flex-col gap-3 px-6 py-7 text-xs text-on-surface-variant sm:flex-row sm:items-center sm:justify-between lg:px-10"><div><p className="font-display text-sm font-extrabold text-primary">CRESCO<span className="text-secondary">.</span></p><p className="mt-1">Business records for clearer decisions.</p></div><div className="flex gap-5"><a href="#benefits" className="hover:text-primary">Benefits</a><a href="#how-it-works" className="hover:text-primary">How it works</a><Link href="/auth/login" className="hover:text-primary">Sign in</Link></div><span ref={yearRef}>© Cresco Business Ledger</span></div></footer>
     </main>
   );
 }

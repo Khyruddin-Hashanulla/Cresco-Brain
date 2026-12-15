@@ -206,24 +206,31 @@ export async function loadLiveState(
   }));
 
   const purchaseLines = rows(purchaseLinesResult.data);
-  const purchases: Purchase[] = rows(purchasesResult.data).map((purchase) => ({
-    id: String(purchase.id),
-    date: String(purchase.purchase_date),
-    invoiceNo: String(purchase.invoice_no ?? "Nil"),
-    supplierId: String(purchase.supplier_id ?? ""),
-    paymentMode: paymentMode(purchase.payment_mode),
-    paymentStatus: purchase.payment_status === "paid" ? "paid" : "pending",
-    lines: purchaseLines
-      .filter((line) => line.purchase_id === purchase.id)
-      .map((line) => ({
-        id: String(line.id),
-        productId: String(line.product_id),
-        description: String(line.description ?? ""),
-        qty: number(line.qty),
-        unitCost: number(line.unit_cost),
-        total: number(line.total),
-      })),
-  }));
+  const purchases: Purchase[] = rows(purchasesResult.data).map((purchase) => {
+    const status = String(purchase.payment_status ?? "pending");
+    return {
+      id: String(purchase.id),
+      date: String(purchase.purchase_date),
+      invoiceNo: String(purchase.invoice_no ?? "Nil"),
+      supplierId: String(purchase.supplier_id ?? ""),
+      paymentMode: paymentMode(purchase.payment_mode),
+      paymentStatus: (status === "paid" || status === "partial" ? status : "pending") as Purchase["paymentStatus"],
+      paymentAmount: number(purchase.payment_amount),
+      lines: purchaseLines
+        .filter((line) => line.purchase_id === purchase.id)
+        .map((line) => ({
+          id: String(line.id),
+          productId: String(line.product_id),
+          description: String(line.description ?? ""),
+          qty: number(line.qty),
+          unitCost: number(line.unit_cost),
+          taxable: line.taxable == null ? number(line.total) : number(line.taxable),
+          gstRate: number(line.gst_rate),
+          gstAmount: number(line.gst_amount),
+          total: number(line.total),
+        })),
+    };
+  });
 
   const saleLineRows = rows(saleLinesResult.data);
   const chargeRows = rows(chargesResult.data);
