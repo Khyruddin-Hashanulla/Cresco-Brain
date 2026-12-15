@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   ReceiptText,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   Truck,
@@ -36,11 +37,18 @@ import {
   purchaseGst,
   purchaseOutstanding,
   purchasePaid,
+  purchaseBillStatus,
   purchaseTotal,
   round2,
+  isValidIsoDate,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
-import type { NewPurchaseInput, NewPurchaseLineInput, PurchasePaymentStatus } from "@/lib/types";
+import type {
+  NewPurchaseInput,
+  NewPurchaseLineInput,
+  NewPurchasePaymentInput,
+  PurchasePaymentMethod,
+} from "@/lib/types";
 
 type SupplierForm = {
   name: string;
@@ -56,6 +64,11 @@ const EMPTY_SUPPLIER_FORM: SupplierForm = {
   supplyType: "Product",
 };
 
+function purchaseBillStatusLabel(state: Parameters<typeof purchaseBillStatus>[0], purchase: Parameters<typeof purchaseBillStatus>[1]) {
+  const status = purchaseBillStatus(state, purchase);
+  return status === "pending" ? "Unpaid / Pending" : status === "partial" ? "Part Paid" : "Paid in Full";
+}
+
 export default function PurchasesPage() {
   const {
     state,
@@ -63,6 +76,9 @@ export default function PurchasesPage() {
     createSupplier,
     updateSupplier,
     setSupplierStatus,
+    recordPurchasePayment,
+    updatePurchaseReference,
+    reversePurchasePayment,
   } = useDemo();
   const [modalOpen, setModalOpen] = useState(false);
   const [supplierFormOpen, setSupplierFormOpen] = useState(false);
@@ -70,27 +86,30 @@ export default function PurchasesPage() {
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const [supplierError, setSupplierError] = useState("");
   const [notice, setNotice] = useState("");
+  const [detailsPurchaseId, setDetailsPurchaseId] = useState<string | null>(null);
+  const [paymentPurchaseId, setPaymentPurchaseId] = useState<string | null>(null);
+  const [referencePurchaseId, setReferencePurchaseId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "partial" | "paid">("all");
 
   if (!can(state.role, "view:purchases")) {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
   }
 
-  const purchases = [...state.purchases].sort((a, b) => b.date.localeCompare(a.date));
+  const purchases = [...state.purchases]
+    .filter((purchase) => statusFilter === "all" || purchaseBillStatus(state, purchase) === statusFilter)
+    .sort((a, b) => b.date.localeCompare(a.date));
   const activeProducts = state.products.filter((product) => product.status === "active");
   const activeSuppliers = state.suppliers.filter((supplier) => supplier.status === "active");
-  const totalPurchases = purchases.reduce((total, purchase) => total + purchaseTotal(purchase), 0);
-  const totalUnits = purchases.reduce(
-    (total, purchase) =>
-      total + purchase.lines.reduce((lineTotal, line) => lineTotal + line.qty, 0),
-    0,
-  );
-  const totalGst = purchases.reduce((total, purchase) => total + purchaseGst(purchase), 0);
-  const paid = purchases.reduce((total, purchase) => total + purchasePaid(purchase), 0);
-  const outstanding = purchases.reduce(
-    (total, purchase) => total + purchaseOutstanding(purchase),
+  const allPurchases = state.purchases;
+  const totalPurchases = allPurchases.reduce((total, purchase) => total + purchaseTotal(purchase), 0);
+  const totalGst = allPurchases.reduce((total, purchase) => total + purchaseGst(purchase), 0);
+  const paid = allPurchases.reduce((total, purchase) => total + purchasePaid(state, purchase), 0);
+  const outstanding = allPurchases.reduce(
+    (total, purchase) => total + purchaseOutstanding(state, purchase),
     0,
   );
   const canManage = can(state.role, "manage:purchases");
+  const referenceCorrectionAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
 
   const openSupplierForm = (supplierId?: string) => {
     setSupplierError("");
@@ -176,6 +195,9 @@ export default function PurchasesPage() {
           {notice}
         </div>
       ) : null}
+      {!referenceCorrectionAvailable && state.purchases.some((purchase) => !purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? (
+        <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Legacy bill reference corrections are temporarily disabled until database migration 0008 is applied. Existing bills remain unchanged.</div>
+      ) : null}
 
       {activeProducts.length === 0 ? (
         <Card>
@@ -212,16 +234,16 @@ export default function PurchasesPage() {
         <StatCard
           label="Purchases recorded"
           value={formatINR(totalPurchases)}
-          detail={`${purchases.length} supplier bills · GST ${formatINR(totalGst)}`}
+          detail={`${allPurchases.length} supplier bills · GST ${formatINR(totalGst)}`}
           icon={Truck}
           tone="primary"
         />
         <StatCard
-          label="Units received"
-          value={`${totalUnits}`}
-          detail="Physical stock-in quantity"
+          label="Unpaid bills"
+          value={`${allPurchases.filter((purchase) => purchaseBillStatus(state, purchase) === "pending").length}`}
+          detail="Across all supplier bills"
           icon={Boxes}
-          tone="neutral"
+          tone="warning"
         />
         <StatCard
           label="Paid to suppliers"
@@ -241,14 +263,23 @@ export default function PurchasesPage() {
 
       <Card>
         <CardHeader
-          title="Supplier bills"
+          title="Supplier Bills"
           description={state.workspace.isDemo
             ? "October opening stock and purchase bills are still a known gap; the demo starts with one stock-in batch."
-            : "Supplier bills recorded in this workspace. Each bill can hold multiple products, input GST and the amount paid."}
-          action={state.workspace.isDemo ? <Badge tone="warning">Opening stock pending</Badge> : null}
+            : "Supplier bills recorded in this workspace, with payment history and outstanding balances calculated from the ledger."}
+          action={state.workspace.isDemo ? <Badge tone="warning">Opening stock Pending</Badge> : null}
         />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-5 py-3">
+          <p className="text-[12px] text-on-surface-variant">Showing {purchases.length} of {allPurchases.length} bill{allPurchases.length === 1 ? "" : "s"}</p>
+          <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-status-filter">
+            Payment status
+            <select id="purchase-status-filter" className={inputClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}>
+              <option value="all">All statuses</option><option value="pending">Unpaid / pending</option><option value="partial">Part paid</option><option value="paid">Paid in full</option>
+            </select>
+          </label>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-left text-[13px]">
+          <table className="w-full min-w-[1120px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
               <tr>
                 <th className="px-5 py-2.5 font-bold">Date</th>
@@ -258,12 +289,13 @@ export default function PurchasesPage() {
                 <th className="px-3 py-2.5 text-right font-bold">Units</th>
                 <th className="px-3 py-2.5 text-right font-bold">Value</th>
                 <th className="px-5 py-2.5 font-bold">Payment</th>
+                <th className="min-w-[470px] px-3 py-2.5 text-right font-bold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
               {purchases.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">
+                  <td colSpan={8} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">
                     No purchases recorded in this workspace yet.
                   </td>
                 </tr>
@@ -271,8 +303,7 @@ export default function PurchasesPage() {
               {purchases.map((purchase) => {
                 const supplier = getSupplier(state, purchase.supplierId);
                 const units = purchase.lines.reduce((total, line) => total + line.qty, 0);
-                const billPaid = purchasePaid(purchase);
-                const due = purchaseOutstanding(purchase);
+                const due = purchaseOutstanding(state, purchase);
                 return (
                   <tr key={purchase.id} className="hover:bg-surface-container-low/60">
                     <td className="px-5 py-3 text-on-surface-variant">
@@ -311,11 +342,24 @@ export default function PurchasesPage() {
                     </td>
                     <td className="px-5 py-3">
                       <Badge tone={due === 0 ? "success" : "warning"}>
-                        {purchase.paymentStatus} · {purchase.paymentMode}
+                        {purchaseBillStatusLabel(state, purchase)}
                       </Badge>
                       <p className="mt-1 text-[11px] text-on-surface-variant">
-                        Paid {formatINR(billPaid)} · Due {formatINR(due)}
+                        Paid {formatINR(purchasePaid(state, purchase))} · Due {formatINR(due)}
                       </p>
+                    </td>
+                    <td className="min-w-[470px] px-3 py-3">
+                      <div className="flex flex-nowrap items-center justify-end gap-2">
+                        {canManage && referenceCorrectionAvailable && (!purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
+                        <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setDetailsPurchaseId(purchase.id)}>
+                          Payment history
+                        </button>
+                        {canManage && due > 0 ? (
+                          <button type="button" className={`${primaryButtonClass} whitespace-nowrap`} onClick={() => setPaymentPurchaseId(purchase.id)}>
+                            Record payment
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -516,6 +560,70 @@ export default function PurchasesPage() {
           return true;
         }}
       />
+      {detailsPurchaseId ? (() => {
+        const purchase = state.purchases.find((item) => item.id === detailsPurchaseId);
+        if (!purchase) return null;
+        const supplier = getSupplier(state, purchase.supplierId);
+        const history = state.purchasePayments
+          .filter((payment) => payment.purchaseId === purchase.id)
+          .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
+        const due = purchaseOutstanding(state, purchase);
+        return (
+          <Modal open title={`Payment history · ${purchase.invoiceNo}`} description={`${supplier?.name ?? "Supplier"} · Bill dated ${formatDate(purchase.date)}`} onClose={() => setDetailsPurchaseId(null)} wide>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <PaymentMetric label="Bill total" value={formatINR(purchaseTotal(purchase))} />
+              <PaymentMetric label="Total paid" value={formatINR(purchasePaid(state, purchase))} />
+              <PaymentMetric label="Outstanding" value={formatINR(due)} />
+              <div><p className="text-[11px] text-on-surface-variant">Status</p><Badge tone={due === 0 ? "success" : "warning"}>{purchaseBillStatusLabel(state, purchase)}</Badge></div>
+            </div>
+            <div className="mt-5 overflow-x-auto rounded-lg border border-outline-variant">
+              <table className="w-full min-w-[680px] text-left text-[12px]">
+                <thead className="bg-surface-container-low text-[10px] uppercase text-on-surface-variant"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Method</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Notes</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Action</th></tr></thead>
+                <tbody className="divide-y divide-outline-variant">
+                  {history.length ? history.map((payment) => <tr key={payment.id} className={payment.status === "reversed" ? "opacity-60" : ""}>
+                    <td className="px-3 py-2.5">{formatDate(payment.paymentDate)}</td><td className="px-3 py-2.5 text-right font-semibold">{formatINR(payment.amount)}</td><td className="px-3 py-2.5">{payment.method}</td><td className="px-3 py-2.5">{payment.reference || "—"}</td><td className="px-3 py-2.5">{payment.notes || "—"}</td><td className="px-3 py-2.5">{payment.status === "reversed" ? `Reversed · ${payment.reversalReason ?? ""}` : "Posted"}</td><td className="px-3 py-2.5">{canManage && payment.status === "posted" ? <button type="button" className={secondaryButtonClass} onClick={() => { const reason = window.prompt("Reason for reversing this payment?"); if (reason === null) return; if (reversePurchasePayment(payment.id, reason)) setNotice("Payment reversed and payment balances updated."); }}><RotateCcw className="size-3.5" aria-hidden /> Reverse</button> : "—"}</td>
+                  </tr>) : <tr><td colSpan={7} className="px-3 py-8 text-center text-on-surface-variant">No payments recorded yet. The bill is currently unpaid.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              {canManage && due > 0 ? <button type="button" className={primaryButtonClass} onClick={() => { setDetailsPurchaseId(null); setPaymentPurchaseId(purchase.id); }}>Record payment</button> : null}
+              <button type="button" className={secondaryButtonClass} onClick={() => setDetailsPurchaseId(null)}>Close</button>
+            </div>
+          </Modal>
+        );
+      })() : null}
+      {paymentPurchaseId ? (() => {
+        const purchase = state.purchases.find((item) => item.id === paymentPurchaseId);
+        if (!purchase) return null;
+        const due = purchaseOutstanding(state, purchase);
+        return <RecordPaymentModal open purchaseId={purchase.id} billNumber={purchase.invoiceNo} outstanding={due} onClose={() => setPaymentPurchaseId(null)} onSave={(input) => {
+          const saved = recordPurchasePayment(input);
+          if (saved) {
+            setPaymentPurchaseId(null);
+            setNotice("Supplier payment recorded. Bill balance and status updated.");
+          }
+          return saved;
+        }} />;
+      })() : null}
+      {referencePurchaseId ? (() => {
+        const purchase = state.purchases.find((item) => item.id === referencePurchaseId);
+        if (!purchase) return null;
+        return <PurchaseReferenceModal
+          key={purchase.id}
+          open
+          purchaseLabel={`${getSupplier(state, purchase.supplierId)?.name ?? "Supplier"} · ${formatDate(purchase.date)}`}
+          onClose={() => setReferencePurchaseId(null)}
+          onSave={(invoiceNo) => {
+            const saved = updatePurchaseReference(purchase.id, invoiceNo);
+            if (saved) {
+              setReferencePurchaseId(null);
+              setNotice("Supplier bill reference updated. The original bill totals and payments were not changed.");
+            }
+            return saved;
+          }}
+        />;
+      })() : null}
     </div>
   );
 }
@@ -569,11 +677,13 @@ function PurchaseModal({
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? "");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [date, setDate] = useState("");
-  const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Bank Transfer">("UPI");
-  const [paymentStatus, setPaymentStatus] = useState<PurchasePaymentStatus>(
-    isDemo ? "paid" : "pending",
-  );
-  const [paymentAmount, setPaymentAmount] = useState("");
+  const [initialPayment, setInitialPayment] = useState<{
+    amount: number;
+    paymentDate: string;
+    method: PurchasePaymentMethod;
+    reference?: string;
+    notes?: string;
+  } | undefined>(undefined);
   const [lines, setLines] = useState<LineDraft[]>(() => [makeLine(products, "line-1")]);
   const [formError, setFormError] = useState("");
 
@@ -594,13 +704,6 @@ function PurchaseModal({
   const taxableTotal = round2(lineNumbers.reduce((total, line) => total + line.taxable, 0));
   const gstTotal = round2(lineNumbers.reduce((total, line) => total + line.gstAmount, 0));
   const invoiceTotal = round2(taxableTotal + gstTotal);
-  const paidAmount =
-    paymentStatus === "paid"
-      ? invoiceTotal
-      : paymentStatus === "partial"
-        ? Math.min(invoiceTotal, round2(Number(paymentAmount) || 0))
-        : 0;
-  const outstanding = round2(invoiceTotal - paidAmount);
 
   return (
     <Modal
@@ -610,8 +713,8 @@ function PurchaseModal({
       title={isDemo ? "Add a demo purchase" : "Record a purchase"}
       description={
         isDemo
-          ? "This demo form defaults supplier bills to paid."
-          : "Record the supplier bill, every product received, input GST and the amount actually paid."
+          ? "Record the supplier bill, products received, and any initial payment."
+          : "Record the supplier bill, products received, input GST, and an optional initial payment."
       }
     >
       <form
@@ -623,8 +726,12 @@ function PurchaseModal({
             setFormError("Select a supplier.");
             return;
           }
-          if (!date) {
+          if (!date || !isValidIsoDate(date)) {
             setFormError("Enter the invoice date.");
+            return;
+          }
+          if (!invoiceNo.trim() || invoiceNo.trim().toLowerCase() === "nil") {
+            setFormError("Enter the supplier invoice number or an approved internal bill reference.");
             return;
           }
           const parsed: NewPurchaseLineInput[] = [];
@@ -647,24 +754,42 @@ function PurchaseModal({
             }
             parsed.push({ productId: line.productId, qty, unitCost, gstRate: gstRate / 100 });
           }
-          if (paymentStatus === "partial") {
-            const amount = Number(paymentAmount);
-            if (!Number.isFinite(amount) || amount < 0 || amount > invoiceTotal) {
-              setFormError("Enter a part-payment between ₹0 and the invoice total.");
+          const ip = initialPayment;
+          if (ip) {
+            if (!Number.isFinite(ip.amount) || ip.amount <= 0) {
+              setFormError("Enter a valid payment amount.");
+              return;
+            }
+            if (!isValidIsoDate(ip.paymentDate)) {
+              setFormError("Enter a valid payment date.");
+              return;
+            }
+            if (ip.method !== "Cash" && !ip.reference?.trim()) {
+              setFormError("Enter the transaction or cheque reference for this payment method.");
+              return;
+            }
+            if (ip.amount > invoiceTotal + 0.001) {
+              setFormError("Payment amount exceeds invoice total.");
               return;
             }
           }
           const saved = onSave({
             supplierId,
-            invoiceNo: invoiceNo.trim() || "Nil",
+            invoiceNo: invoiceNo.trim(),
             date,
-            paymentMode,
-            paymentStatus,
-            paymentAmount: paymentStatus === "partial" ? Number(paymentAmount) : undefined,
             lines: parsed,
+            initialPayment: ip
+              ? {
+                amount: ip.amount,
+                paymentDate: ip.paymentDate,
+                method: ip.method,
+                reference: ip.reference?.trim() || undefined,
+                notes: ip.notes?.trim() || undefined,
+              }
+              : undefined,
           });
           if (!saved) {
-            setFormError("Purchase could not be added. Verify the supplier, products, quantities, costs, GST and date.");
+            setFormError("Purchase could not be added. Verify the supplier, unique invoice number, products, quantities, costs, GST, and date.");
           }
         }}
       >
@@ -699,7 +824,8 @@ function PurchaseModal({
               className={inputClass}
               value={invoiceNo}
               onChange={(event) => setInvoiceNo(event.target.value)}
-              placeholder={isDemo ? "Optional in demo" : "Enter supplier invoice number"}
+              placeholder="Supplier invoice number"
+              required
             />
           </div>
           <div>
@@ -713,22 +839,34 @@ function PurchaseModal({
               onChange={(event) => setDate(event.target.value)}
             />
           </div>
-          <div>
-            <label className={labelClass} htmlFor="purchase-payment">Payment mode</label>
-            <select
-              id="purchase-payment"
-              className={inputClass}
-              value={paymentMode}
-              onChange={(event) =>
-                setPaymentMode(event.target.value as "Cash" | "UPI" | "Bank Transfer")
-              }
-            >
-              <option>Cash</option>
-              <option>UPI</option>
-              <option>Bank Transfer</option>
-            </select>
-          </div>
         </div>
+
+        {initialPayment ? (
+          <div className="my-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelClass} htmlFor="purchase-amount">Initial payment (₹)</label>
+              <input id="purchase-amount" type="number" min="0.01" max={invoiceTotal} step="0.01" className={inputClass} value={initialPayment.amount || ""} onChange={(event) => setInitialPayment({ ...initialPayment, amount: Number(event.target.value) })} required />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="purchase-method">Payment method</label>
+              <select id="purchase-method" className={inputClass} value={initialPayment.method} onChange={(event) => setInitialPayment({ ...initialPayment, method: event.target.value as PurchasePaymentMethod })}>
+                <option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>NEFT / RTGS / IMPS</option><option>Cheque</option><option>Other</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="purchase-date2">Payment date</label>
+              <input id="purchase-date2" type="date" className={inputClass} value={initialPayment.paymentDate} onChange={(event) => setInitialPayment({ ...initialPayment, paymentDate: event.target.value })} required />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="purchase-reference">Transaction / cheque reference{initialPayment.method === "Cash" ? " (optional)" : ""}</label>
+              <input id="purchase-reference" className={inputClass} value={initialPayment.reference ?? ""} onChange={(event) => setInitialPayment({ ...initialPayment, reference: event.target.value || undefined })} required={initialPayment.method !== "Cash"} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelClass} htmlFor="purchase-notes">Notes (optional)</label>
+              <textarea id="purchase-notes" className={inputClass} rows={2} value={initialPayment.notes ?? ""} onChange={(event) => setInitialPayment({ ...initialPayment, notes: event.target.value || undefined })} />
+            </div>
+          </div>
+        ) : null}
 
         <div className="rounded-lg border border-outline-variant">
           <div className="flex items-center justify-between gap-2 border-b border-outline-variant bg-surface-container-low px-3 py-2">
@@ -842,42 +980,13 @@ function PurchaseModal({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className={labelClass} htmlFor="purchase-payment-status">Bill status</label>
-            <select
-              id="purchase-payment-status"
-              className={inputClass}
-              value={paymentStatus}
-              onChange={(event) => setPaymentStatus(event.target.value as PurchasePaymentStatus)}
-            >
-              <option value="pending">Unpaid / pending</option>
-              <option value="partial">Part paid</option>
-              <option value="paid">Paid in full</option>
-            </select>
-          </div>
-          {paymentStatus === "partial" ? (
-            <div>
-              <label className={labelClass} htmlFor="purchase-payment-amount">Amount paid (₹)</label>
-              <input
-                id="purchase-payment-amount"
-                type="number"
-                min="0"
-                max={invoiceTotal}
-                step="0.01"
-                className={inputClass}
-                value={paymentAmount}
-                onChange={(event) => setPaymentAmount(event.target.value)}
-                required
-              />
-            </div>
-          ) : (
-            <div className="flex items-end">
-              <p className="text-[12px] text-on-surface-variant">
-                {paymentStatus === "paid" ? "Paying the full invoice." : "No payment recorded yet."}
-              </p>
-            </div>
-          )}
+        <div className="rounded-lg border border-outline-variant p-3">
+          {!initialPayment ? (
+            <button type="button" className={secondaryButtonClass} onClick={() => setInitialPayment({ amount: 0, paymentDate: new Date().toISOString().slice(0, 10), method: "Cash" })}>
+              <Plus className="size-3.5" aria-hidden /> Add initial payment
+            </button>
+          ) : <button type="button" className={secondaryButtonClass} onClick={() => setInitialPayment(undefined)}>Remove initial payment</button>}
+          <p className="mt-2 text-[11px] text-on-surface-variant">Payment status is calculated from payment records. You can record later payments from the bill history.</p>
         </div>
 
         <div className="grid gap-2 rounded-lg bg-surface-container-low p-3 text-[12px] leading-5 text-on-surface-variant sm:grid-cols-2">
@@ -887,8 +996,12 @@ function PurchaseModal({
             <p>Invoice total <strong className="text-on-surface">{formatINR(invoiceTotal)}</strong></p>
           </div>
           <div>
-            <p>Paid now <strong className="text-on-surface">{formatINR(paidAmount)}</strong></p>
-            <p>Outstanding <strong className="text-on-surface">{formatINR(outstanding)}</strong></p>
+            <p>Paid now <strong className="text-on-surface">{formatINR(
+              initialPayment ? initialPayment.amount : 0,
+            )}</strong></p>
+            <p>Outstanding <strong className="text-on-surface">{formatINR(
+              round2(invoiceTotal - (initialPayment ? initialPayment.amount : 0)),
+            )}</strong></p>
             <p className="text-[11px]">
               {isDemo ? "Demo only." : "This entry will be saved to your Supabase workspace."}
             </p>
@@ -903,6 +1016,99 @@ function PurchaseModal({
             Add purchase
           </button>
         </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PaymentMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-surface-container-low p-3">
+      <p className="text-[11px] text-on-surface-variant">{label}</p>
+      <p className="mt-1 font-display text-[15px] font-semibold tabular-nums text-on-surface">{value}</p>
+    </div>
+  );
+}
+
+function PurchaseReferenceModal({ open, purchaseLabel, onClose, onSave }: { open: boolean; purchaseLabel: string; onClose: () => void; onSave: (invoiceNo: string) => boolean }) {
+  const [invoiceNo, setInvoiceNo] = useState("");
+  const [error, setError] = useState("");
+  return <Modal open={open} title="Add supplier bill reference" description={`${purchaseLabel} · This corrects the legacy “Nil” reference only.`} onClose={onClose}>
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      const value = invoiceNo.trim();
+      if (!value || value.toLowerCase() === "nil") { setError("Enter the supplier invoice number or a unique internal bill reference."); return; }
+      if (!onSave(value)) setError("That reference is already used for this supplier, or the bill is no longer eligible for correction.");
+    }}>
+      {error ? <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800" role="alert">{error}</p> : null}
+      <div><label className={labelClass} htmlFor="purchase-reference-fix">Supplier invoice / internal bill reference</label><input id="purchase-reference-fix" className={inputClass} value={invoiceNo} onChange={(event) => setInvoiceNo(event.target.value)} required autoFocus /></div>
+      <p className="text-[11px] text-on-surface-variant">This only labels the existing bill; it does not alter the date, products, tax, stock, payments, or balance.</p>
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-3"><button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button><button type="submit" className={primaryButtonClass}>Save reference</button></div>
+    </form>
+  </Modal>;
+}
+
+function RecordPaymentModal({
+  open,
+  purchaseId,
+  billNumber,
+  outstanding,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  purchaseId: string;
+  billNumber: string;
+  outstanding: number;
+  onClose: () => void;
+  onSave: (input: NewPurchasePaymentInput) => boolean;
+}) {
+  const [amount, setAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState<PurchasePaymentMethod>("Cash");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+
+  return (
+    <Modal open={open} title={`Record payment · ${billNumber}`} description={`Outstanding balance: ${formatINR(outstanding)}`} onClose={onClose}>
+      <form className="space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        const parsedAmount = Number(amount);
+        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > outstanding) {
+          setError(`Enter an amount greater than ₹0 and no more than ${formatINR(outstanding)}.`);
+          return;
+        }
+        if (!isValidIsoDate(paymentDate)) {
+          setError("Enter a valid payment date.");
+          return;
+        }
+        if (method !== "Cash" && !reference.trim()) {
+          setError("Enter the transaction or cheque reference for this payment method.");
+          return;
+        }
+        setIsSubmitting(true);
+        const saved = onSave({
+          purchaseId,
+          amount: round2(parsedAmount),
+          paymentDate,
+          method,
+          reference: reference.trim() || undefined,
+          notes: notes.trim() || undefined,
+          idempotencyKey,
+        });
+        setIsSubmitting(false);
+        if (!saved) setError("Payment was not recorded. The balance may have changed; refresh and try again.");
+      }}>
+        {error ? <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800" role="alert">{error}</p> : null}
+        <div><label className={labelClass} htmlFor="payment-amount">Payment amount (₹)</label><input id="payment-amount" className={inputClass} type="number" min="0.01" max={outstanding} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required autoFocus /></div>
+        <div><label className={labelClass} htmlFor="payment-date">Payment date</label><input id="payment-date" className={inputClass} type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} required /></div>
+        <div><label className={labelClass} htmlFor="payment-method">Payment method</label><select id="payment-method" className={inputClass} value={method} onChange={(event) => setMethod(event.target.value as PurchasePaymentMethod)}><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>NEFT / RTGS / IMPS</option><option>Cheque</option><option>Other</option></select></div>
+        <div><label className={labelClass} htmlFor="payment-reference">Transaction / cheque reference{method === "Cash" ? " (optional)" : ""}</label><input id="payment-reference" className={inputClass} value={reference} onChange={(event) => setReference(event.target.value)} required={method !== "Cash"} /></div>
+        <div><label className={labelClass} htmlFor="payment-notes">Notes (optional)</label><textarea id="payment-notes" className={inputClass} rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} /></div>
+        <div className="flex justify-end gap-2 border-t border-outline-variant pt-3"><button type="button" className={secondaryButtonClass} onClick={onClose} disabled={isSubmitting}>Cancel</button><button type="submit" className={primaryButtonClass} disabled={isSubmitting}>{isSubmitting ? "Recording…" : "Record payment"}</button></div>
       </form>
     </Modal>
   );

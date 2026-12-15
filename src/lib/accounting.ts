@@ -2,7 +2,9 @@ import type {
   DemoState,
   Product,
   Purchase,
+  PurchaseBillStatus,
   PurchaseLine,
+  PurchasePayment,
   SaleCharge,
   SaleDocument,
   SaleLine,
@@ -147,17 +149,62 @@ export function purchaseGst(purchase: Purchase) {
   return sum(purchase.lines.map(purchaseLineGst));
 }
 
-export function purchasePaid(purchase: Purchase) {
-  const total = purchaseTotal(purchase);
-  if (purchase.paymentStatus === "paid") return total;
-  if (purchase.paymentStatus === "partial") {
-    return Math.min(total, round2(purchase.paymentAmount ?? 0));
-  }
-  return 0;
+export function purchaseLegacyPaid(purchase: Purchase) {
+  return round2(purchase.legacyPaidAmount ?? 0);
 }
 
-export function purchaseOutstanding(purchase: Purchase) {
-  return round2(purchaseTotal(purchase) - purchasePaid(purchase));
+export function postedPurchasePayments(state: DemoState, purchaseId: string): PurchasePayment[] {
+  return state.purchasePayments.filter(
+    (payment) => payment.purchaseId === purchaseId && payment.status === "posted",
+  );
+}
+
+export function purchasePaid(state: DemoState, purchase: Purchase) {
+  return round2(
+    purchaseLegacyPaid(purchase) +
+      sum(postedPurchasePayments(state, purchase.id).map((payment) => payment.amount)),
+  );
+}
+
+export function purchaseOutstanding(state: DemoState, purchase: Purchase) {
+  return Math.max(0, round2(purchaseTotal(purchase) - purchasePaid(state, purchase)));
+}
+
+export function purchaseBillStatus(
+  state: DemoState,
+  purchase: Purchase,
+): PurchaseBillStatus {
+  const paid = purchasePaid(state, purchase);
+  const total = purchaseTotal(purchase);
+  if (paid <= 0) return "pending";
+  if (total <= 0 || paid >= total) return "paid";
+  return "partial";
+}
+
+export function purchasePaymentFits(state: DemoState, purchase: Purchase, amount: number) {
+  return (
+    Number.isFinite(amount) &&
+    amount > 0 &&
+    amount <= purchaseOutstanding(state, purchase) + 0.001
+  );
+}
+
+export function supplierLedger(state: DemoState, supplierId: string) {
+  const purchases = state.purchases.filter((purchase) => purchase.supplierId === supplierId);
+  const purchaseIds = new Set(purchases.map((purchase) => purchase.id));
+  const total = sum(purchases.map(purchaseTotal));
+  const paid = sum(purchases.map((purchase) => purchasePaid(state, purchase)));
+  const payments = state.purchasePayments
+    .filter((payment) => purchaseIds.has(payment.purchaseId))
+    .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
+
+  return {
+    purchases,
+    payments,
+    total,
+    paid,
+    outstanding: round2(total - paid),
+  };
 }
 
 export function getProduct(state: DemoState, productId: string) {
@@ -204,7 +251,25 @@ export function getStockForProduct(state: DemoState, productId: string) {
     return docTotal;
   }, 0);
 
-  return purchased - sold;
+  const adjusted = (state.inventoryAdjustments ?? []).reduce(
+    (total, adjustment) => total + (adjustment.productId === productId ? adjustment.quantityDelta : 0),
+    0,
+  );
+  return purchased - sold + adjusted;
+}
+
+export function getAverageRecordedUnitCost(state: DemoState, productId: string, asOfDate?: string) {
+  const eligiblePurchases = state.purchases.filter((purchase) => !asOfDate || purchase.date <= asOfDate);
+  const purchaseLines = eligiblePurchases.flatMap((purchase) => purchase.lines)
+    .filter((line) => line.productId === productId);
+  const positiveAdjustments = (state.inventoryAdjustments ?? [])
+    .filter((adjustment) => adjustment.productId === productId && adjustment.quantityDelta > 0 && (!asOfDate || adjustment.date <= asOfDate));
+  const qty = purchaseLines.reduce((sum, line) => sum + line.qty, 0) +
+    positiveAdjustments.reduce((sum, adjustment) => sum + adjustment.quantityDelta, 0);
+  if (qty <= 0) return state.products.find((product) => product.id === productId)?.purchasePrice ?? 0;
+  const value = purchaseLines.reduce((sum, line) => sum + line.qty * line.unitCost, 0) +
+    positiveAdjustments.reduce((sum, adjustment) => sum + adjustment.quantityDelta * adjustment.unitCost, 0);
+  return round2(value / qty);
 }
 
 export function productStockStatus(product: Product, current: number) {
@@ -217,7 +282,9 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
 
 export function isValidIsoDate(value: string) {
-  return ISO_DATE.test(value) && !Number.isNaN(new Date(`${value}T00:00:00`).getTime());
+  if (!ISO_DATE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 export function monthBounds(period: string) {
@@ -383,7 +450,7 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
   const cashPurchases = sum(
     state.purchases
       .filter((purchase) => isDateInPeriod(purchase.date, from, to))
-      .map(purchasePaid),
+      .map((purchase) => purchasePaid(state, purchase)),
   );
 
   const cashExpenses = sum(
@@ -404,14 +471,14 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     invoices.flatMap((document) =>
       document.lines.map((line) => {
         const product = getProduct(state, line.productId);
-        return (product?.purchasePrice || 0) * line.qty;
+        return (product ? getAverageRecordedUnitCost(state, product.id, document.documentDate) : 0) * line.qty;
       }),
     ),
   ) - sum(
     creditNotes.flatMap((document) =>
       document.lines.map((line) => {
         const product = getProduct(state, line.productId);
-        return (product?.purchasePrice || 0) * line.qty;
+        return (product ? getAverageRecordedUnitCost(state, product.id, document.documentDate) : 0) * line.qty;
       }),
     ),
   );
@@ -426,7 +493,7 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     .filter((item) => item.status !== "In stock");
 
   const stockValue = sum(
-    activeProducts.map((product) => getStockForProduct(state, product.id) * product.purchasePrice),
+    activeProducts.map((product) => getStockForProduct(state, product.id) * getAverageRecordedUnitCost(state, product.id)),
   );
 
   return {

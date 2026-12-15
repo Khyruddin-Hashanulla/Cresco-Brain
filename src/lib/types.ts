@@ -101,17 +101,53 @@ export interface PurchaseLine {
   total: number;
 }
 
-export type PurchasePaymentStatus = "paid" | "pending" | "partial";
+export type PurchasePaymentMethod = "Cash" | "UPI" | "Bank Transfer" | "NEFT / RTGS / IMPS" | "Cheque" | "Other";
+
+export type PurchasePaymentStatus = "posted" | "reversed";
+
+export type PurchaseBillStatus = "paid" | "pending" | "partial";
 
 export interface Purchase {
   id: string;
   date: string;
   invoiceNo: string;
   supplierId: string;
-  paymentMode: "Cash" | "UPI" | "Bank Transfer";
-  paymentStatus: PurchasePaymentStatus;
-  paymentAmount?: number;
+  paymentMode: PurchasePaymentMethod;
+  legacyPaidAmount?: number;
   lines: PurchaseLine[];
+}
+
+export interface PurchasePayment {
+  id: string;
+  purchaseId: string;
+  amount: number;
+  paymentDate: string;
+  method: PurchasePaymentMethod;
+  reference?: string;
+  notes?: string;
+  status: PurchasePaymentStatus;
+  idempotencyKey?: string;
+  reversedAt?: string;
+  reversalReason?: string;
+}
+
+export interface InventoryAdjustment {
+  id: string;
+  productId: string;
+  date: string;
+  quantityDelta: number;
+  unitCost: number;
+  reason: string;
+  notes?: string;
+}
+
+export interface NewInventoryAdjustmentInput {
+  productId: string;
+  date: string;
+  quantityDelta: number;
+  unitCost: number;
+  reason: string;
+  notes?: string;
 }
 
 export interface NewPurchaseLineInput {
@@ -121,14 +157,38 @@ export interface NewPurchaseLineInput {
   gstRate: number;
 }
 
+export interface NewPurchaseInitialPayment {
+  amount: number;
+  paymentDate: string;
+  method: PurchasePaymentMethod;
+  reference?: string;
+  notes?: string;
+}
+
 export interface NewPurchaseInput {
   supplierId: string;
   invoiceNo: string;
   date: string;
-  paymentMode: "Cash" | "UPI" | "Bank Transfer";
-  paymentStatus: PurchasePaymentStatus;
-  paymentAmount?: number;
   lines: NewPurchaseLineInput[];
+  initialPayment?: NewPurchaseInitialPayment;
+}
+
+export interface NewPurchasePaymentInput {
+  purchaseId: string;
+  amount: number;
+  paymentDate: string;
+  method: PurchasePaymentMethod;
+  reference?: string;
+  notes?: string;
+  idempotencyKey: string;
+}
+
+export interface UpdatePurchasePaymentInput {
+  amount: number;
+  paymentDate: string;
+  method: PurchasePaymentMethod;
+  reference?: string;
+  notes?: string;
 }
 
 export interface SaleLine {
@@ -188,7 +248,7 @@ export interface Expense {
   type: string;
   description: string;
   amount: number;
-  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+  paymentMode: PurchasePaymentMethod;
   includeInCashFlow: boolean;
 }
 
@@ -233,6 +293,9 @@ export interface DemoState {
   products: Product[];
   suppliers: Supplier[];
   purchases: Purchase[];
+  purchasePayments: PurchasePayment[];
+  inventoryAdjustments: InventoryAdjustment[];
+  inventoryAdjustmentsAvailable?: boolean;
   saleDocuments: SaleDocument[];
   expenses: Expense[];
   importRows: ImportRow[];

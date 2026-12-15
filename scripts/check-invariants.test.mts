@@ -6,12 +6,16 @@ import {
   isDateInPeriod,
   documentTotals,
   getStockForProduct,
+  getAverageRecordedUnitCost,
+  isValidIsoDate,
   buildGstSummary,
   purchaseTotal,
   purchaseTaxable,
   purchaseGst,
   purchasePaid,
   purchaseOutstanding,
+  purchaseBillStatus,
+  purchasePaymentFits,
 } from "../src/lib/accounting.ts";
 import { toCsv } from "../src/lib/csv.ts";
 
@@ -102,7 +106,13 @@ test("isDateInPeriod handles YYYY-MM ends and fails closed", () => {
 
 test("credit notes stay in their own period", () => {
   const state = {
-    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 0, periodStart: "2026-10-01" },
+    workspace: {
+      id: "w",
+      state: "Karnataka",
+      stateCode: "29",
+      capital: 0,
+      periodStart: "2026-10-01",
+    },
     role: "owner",
     products: [product("P01")],
     suppliers: [],
@@ -111,15 +121,20 @@ test("credit notes stay in their own period", () => {
     importRows: [],
     audit: [],
     saleDocuments: [
-      saleDoc({ id: "inv1", documentDate: "2026-10-10", lines: [line("P01", 1, 499)] }),
+      saleDoc({
+        id: "inv1",
+        documentDate: "2026-10-10",
+        lines: [line("P01", 1, 499)],
+      }),
       saleDoc({
         id: "cn1",
         type: "credit_note",
         documentDate: "2026-11-02",
-        stockReturnStatus: "pending",
+        stockReturnStatus: "Pending",
         lines: [line("P01", 1, 499)],
       }),
     ],
+    inventoryAdjustments: [],
   };
   const oct = buildGstSummary(state, "2026-10-01", "2026-10");
   assert.equal(oct.monthly.length, 1);
@@ -131,7 +146,13 @@ test("credit notes stay in their own period", () => {
 
 test("stock counts only issued invoices; received returns add back", () => {
   const base = {
-    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 0, periodStart: "2026-10-01" },
+    workspace: {
+      id: "w",
+      state: "Karnataka",
+      stateCode: "29",
+      capital: 0,
+      periodStart: "2026-10-01",
+    },
     role: "owner",
     products: [product("P01")],
     suppliers: [],
@@ -146,12 +167,30 @@ test("stock counts only issued invoices; received returns add back", () => {
         supplierId: "s",
         paymentMode: "Cash",
         paymentStatus: "paid",
-        lines: [{ id: "pl1", productId: "P01", description: "P01", qty: 10, unitCost: 100, total: 1000 }],
+        lines: [
+          {
+            id: "pl1",
+            productId: "P01",
+            description: "P01",
+            qty: 10,
+            unitCost: 100,
+            total: 1000,
+          },
+        ],
       },
     ],
     saleDocuments: [
-      saleDoc({ id: "issued", documentDate: "2026-10-02", lines: [line("P01", 3, 499)] }),
-      saleDoc({ id: "draft", documentDate: "2026-10-03", status: "draft", lines: [line("P01", 2, 499)] }),
+      saleDoc({
+        id: "issued",
+        documentDate: "2026-10-02",
+        lines: [line("P01", 3, 499)],
+      }),
+      saleDoc({
+        id: "draft",
+        documentDate: "2026-10-03",
+        status: "draft",
+        lines: [line("P01", 2, 499)],
+      }),
       saleDoc({
         id: "cnrecv",
         type: "credit_note",
@@ -163,7 +202,7 @@ test("stock counts only issued invoices; received returns add back", () => {
         id: "cnpend",
         type: "credit_note",
         documentDate: "2026-10-05",
-        stockReturnStatus: "pending",
+        stockReturnStatus: "Pending",
         lines: [line("P01", 1, 499)],
       }),
     ],
@@ -171,27 +210,47 @@ test("stock counts only issued invoices; received returns add back", () => {
   assert.equal(getStockForProduct(base, "P01"), 10 - 3 + 1);
 });
 
-test("purchase totals separate taxable and input GST, and track part payments", () => {
+test("purchase totals separate taxable and input GST, and derive payment balance from the ledger", () => {
   const purchase = {
     id: "pur-gst",
     date: "2026-10-10",
     invoiceNo: "INV-1",
     supplierId: "s",
     paymentMode: "UPI",
-    paymentStatus: "partial",
-    paymentAmount: 500,
+    legacyPaidAmount: 0,
     lines: [
-      { id: "l1", productId: "P01", description: "P01", qty: 2, unitCost: 100, taxable: 200, gstRate: 0.18, gstAmount: 36, total: 236 },
-      { id: "l2", productId: "P02", description: "P02", qty: 1, unitCost: 300, taxable: 300, gstRate: 0.05, gstAmount: 15, total: 315 },
+      {
+        id: "l1",
+        productId: "P01",
+        description: "P01",
+        qty: 2,
+        unitCost: 100,
+        taxable: 200,
+        gstRate: 0.18,
+        gstAmount: 36,
+        total: 236,
+      },
+      {
+        id: "l2",
+        productId: "P02",
+        description: "P02",
+        qty: 1,
+        unitCost: 300,
+        taxable: 300,
+        gstRate: 0.05,
+        gstAmount: 15,
+        total: 315,
+      },
     ],
   };
+  const state = { purchasePayments: [{ id: "pay1", purchaseId: purchase.id, amount: 500, paymentDate: "2026-10-10", method: "UPI", status: "posted" }] };
   assert.equal(purchaseTaxable(purchase), 500);
   assert.equal(purchaseGst(purchase), 51);
   assert.equal(purchaseTotal(purchase), 551);
-  assert.equal(purchasePaid(purchase), 500);
-  assert.equal(purchaseOutstanding(purchase), 51);
-  assert.equal(purchasePaid({ ...purchase, paymentStatus: "paid" }), 551);
-  assert.equal(purchaseOutstanding({ ...purchase, paymentStatus: "pending" }), 551);
+  assert.equal(purchasePaid(state, purchase), 500);
+  assert.equal(purchaseOutstanding(state, purchase), 51);
+  assert.equal(purchaseBillStatus(state, purchase), "partial");
+  assert.equal(purchaseOutstanding({ purchasePayments: [] }, purchase), 551);
 });
 
 test("legacy purchase lines without GST keep their total as taxable", () => {
@@ -201,17 +260,79 @@ test("legacy purchase lines without GST keep their total as taxable", () => {
     invoiceNo: "Nil",
     supplierId: "s",
     paymentMode: "Cash",
-    paymentStatus: "paid",
-    lines: [{ id: "l1", productId: "P01", description: "P01", qty: 2, unitCost: 100, total: 200 }],
+    legacyPaidAmount: 200,
+    lines: [
+      {
+        id: "l1",
+        productId: "P01",
+        description: "P01",
+        qty: 2,
+        unitCost: 100,
+        total: 200,
+      },
+    ],
   };
   assert.equal(purchaseTaxable(purchase), 200);
   assert.equal(purchaseGst(purchase), 0);
   assert.equal(purchaseTotal(purchase), 200);
-  assert.equal(purchaseOutstanding(purchase), 0);
+  assert.equal(purchasePaid({ purchasePayments: [] }, purchase), 200);
+  assert.equal(purchaseOutstanding({ purchasePayments: [] }, purchase), 0);
+});
+
+test("supplier payment ledger handles full, partial, zero, final and overpayment scenarios", () => {
+  const purchase = {
+    id: "bill-1",
+    date: "2026-12-10",
+    invoiceNo: "INV-1",
+    supplierId: "supplier-1",
+    paymentMode: "Cash",
+    legacyPaidAmount: 0,
+    lines: [{ id: "line-1", productId: "P01", description: "Item", qty: 1, unitCost: 10000, total: 10000 }],
+  };
+  const payment = (id, amount) => ({ id, purchaseId: purchase.id, amount, paymentDate: "2026-12-10", method: "UPI", status: "posted" });
+  const state = (...payments) => ({ purchasePayments: payments });
+
+  assert.equal(purchaseBillStatus(state(payment("full", 5000)), { ...purchase, lines: [{ ...purchase.lines[0], total: 5000 }] }), "paid");
+  assert.equal(purchaseBillStatus(state(), { ...purchase, lines: [{ ...purchase.lines[0], total: 8000 }] }), "pending");
+  const partial = { ...purchase, lines: [{ ...purchase.lines[0], total: 20000 }] };
+  const partState = state(payment("a", 5000), payment("b", 7000), payment("c", 3000));
+  assert.equal(purchasePaid(partState, partial), 15000);
+  assert.equal(purchaseOutstanding(partState, partial), 5000);
+  assert.equal(purchaseBillStatus(partState, partial), "partial");
+
+  const finalBill = { ...purchase, lines: [{ ...purchase.lines[0], total: 10000 }] };
+  const previous = state(payment("previous", 6000));
+  assert.equal(purchasePaymentFits(previous, finalBill, 4000), true);
+  assert.equal(purchaseBillStatus(state(payment("previous", 6000), payment("final", 4000)), finalBill), "paid");
+  assert.equal(purchasePaymentFits(state(payment("old", 8000)), finalBill, 3000), false);
+});
+
+test("stock balance, adjustment and average recorded acquisition cost reconcile", () => {
+  const state = {
+    products: [product("P01")],
+    purchases: [
+      { id: "b1", lines: [{ id: "l1", productId: "P01", qty: 2, unitCost: 100, total: 236 }] },
+      { id: "b2", lines: [{ id: "l2", productId: "P01", qty: 1, unitCost: 160, total: 188 }] },
+    ],
+    saleDocuments: [saleDoc({ id: "sale", lines: [line("P01", 1, 200)] })],
+    inventoryAdjustments: [{ id: "a1", productId: "P01", quantityDelta: 2, unitCost: 130 }],
+  };
+  assert.equal(getStockForProduct(state, "P01"), 4);
+  assert.equal(getAverageRecordedUnitCost(state, "P01"), 124);
+});
+
+test("ISO date validation rejects normalized invalid calendar days", () => {
+  assert.equal(isValidIsoDate("2026-02-28"), true);
+  assert.equal(isValidIsoDate("2026-02-31"), false);
+  assert.equal(isValidIsoDate("2026-13-01"), false);
 });
 
 test("documentTotals sums lines plus charges", () => {
-  const doc = saleDoc({ id: "d", documentDate: "2026-10-10", lines: [line("P01", 2, 499)] });
+  const doc = saleDoc({
+    id: "d",
+    documentDate: "2026-10-10",
+    lines: [line("P01", 2, 499)],
+  });
   doc.charges = [
     {
       id: "c1",

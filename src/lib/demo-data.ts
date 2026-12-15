@@ -5,6 +5,7 @@ import type {
   ImportRow,
   Product,
   Purchase,
+  PurchasePayment,
   SaleDocument,
   Supplier,
 } from "./types";
@@ -122,7 +123,7 @@ const purchases: Purchase[] = [
     invoiceNo: "Nil",
     supplierId: "sup_rahman",
     paymentMode: "UPI",
-    paymentStatus: "paid",
+    legacyPaidAmount: 0,
     lines: [
       {
         id: "pur_001_l1",
@@ -140,7 +141,7 @@ const purchases: Purchase[] = [
     invoiceNo: "93",
     supplierId: "sup_shahid",
     paymentMode: "UPI",
-    paymentStatus: "paid",
+    legacyPaidAmount: 0,
     lines: [
       {
         id: "pur_002_l1",
@@ -158,7 +159,7 @@ const purchases: Purchase[] = [
     invoiceNo: "93",
     supplierId: "sup_shahid",
     paymentMode: "UPI",
-    paymentStatus: "paid",
+    legacyPaidAmount: 0,
     lines: [
       {
         id: "pur_003_l1",
@@ -176,7 +177,7 @@ const purchases: Purchase[] = [
     invoiceNo: "93",
     supplierId: "sup_shahid",
     paymentMode: "UPI",
-    paymentStatus: "paid",
+    legacyPaidAmount: 0,
     lines: [
       {
         id: "pur_004_l1",
@@ -188,6 +189,13 @@ const purchases: Purchase[] = [
       },
     ],
   },
+];
+
+const purchasePayments: PurchasePayment[] = [
+  { id: "demo_pay_001", purchaseId: "pur_001", amount: 2700, paymentDate: "2026-10-20", method: "UPI", notes: "Existing demo payment", status: "posted", idempotencyKey: "demo_pay_001" },
+  { id: "demo_pay_002", purchaseId: "pur_002", amount: 475, paymentDate: "2026-10-20", method: "UPI", notes: "Existing demo payment", status: "posted", idempotencyKey: "demo_pay_002" },
+  { id: "demo_pay_003", purchaseId: "pur_003", amount: 600, paymentDate: "2026-10-20", method: "UPI", notes: "Existing demo payment", status: "posted", idempotencyKey: "demo_pay_003" },
+  { id: "demo_pay_004", purchaseId: "pur_004", amount: 180, paymentDate: "2026-10-20", method: "UPI", notes: "Existing demo payment", status: "posted", idempotencyKey: "demo_pay_004" },
 ];
 
 const invoice1: SaleDocument = {
@@ -467,6 +475,8 @@ export const DEMO_STATE: DemoState = {
   products,
   suppliers,
   purchases,
+  purchasePayments,
+  inventoryAdjustments: [],
   saleDocuments: [invoice1, invoice2, invoice3, creditNote1],
   expenses,
   importRows,

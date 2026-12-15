@@ -4,9 +4,11 @@ import type {
   DemoState,
   Expense,
   ImportRow,
+  InventoryAdjustment,
   Platform,
   Product,
   Purchase,
+  PurchasePayment,
   Role,
   SaleDocument,
   SaleLine,
@@ -37,10 +39,13 @@ function platform(value: unknown): Platform {
   return platforms[normalized] ?? "Meesho";
 }
 
-function paymentMode(value: unknown): "Cash" | "UPI" | "Bank Transfer" {
+function paymentMode(value: unknown): Purchase["paymentMode"] {
   const normalized = String(value ?? "cash").toLowerCase().replaceAll("_", " ");
   if (normalized === "upi") return "UPI";
   if (normalized === "bank transfer") return "Bank Transfer";
+  if (normalized === "neft_rtgs_imps" || normalized === "neft / rtgs / imps") return "NEFT / RTGS / IMPS";
+  if (normalized === "cheque") return "Cheque";
+  if (normalized === "other") return "Other";
   return "Cash";
 }
 
@@ -135,6 +140,8 @@ export async function loadLiveState(
     suppliersResult,
     purchasesResult,
     purchaseLinesResult,
+    purchasePaymentsResult,
+    inventoryAdjustmentsResult,
     documentsResult,
     saleLinesResult,
     chargesResult,
@@ -148,6 +155,8 @@ export async function loadLiveState(
     client.from("suppliers").select("*").eq("workspace_id", workspaceId).order("name"),
     client.from("purchases").select("*").eq("workspace_id", workspaceId).order("purchase_date", { ascending: false }),
     client.from("purchase_lines").select("*").eq("workspace_id", workspaceId),
+    client.from("purchase_payments").select("*").eq("workspace_id", workspaceId).order("payment_date", { ascending: false }),
+    client.from("inventory_adjustments").select("*").eq("workspace_id", workspaceId).order("effective_date", { ascending: false }),
     client.from("sale_documents").select("*").eq("workspace_id", workspaceId).order("document_date", { ascending: false }),
     client.from("sale_lines").select("*").eq("workspace_id", workspaceId),
     client.from("sale_charges").select("*").eq("workspace_id", workspaceId),
@@ -156,6 +165,11 @@ export async function loadLiveState(
     client.from("audit_logs").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(100),
   ]);
 
+  const inventoryAdjustmentsMigrationPending = Boolean(
+    inventoryAdjustmentsResult.error &&
+    ["42P01", "PGRST205"].includes(inventoryAdjustmentsResult.error.code ?? ""),
+  );
+
   for (const result of [
     workspaceResult,
     productsResult,
@@ -163,6 +177,8 @@ export async function loadLiveState(
     suppliersResult,
     purchasesResult,
     purchaseLinesResult,
+    purchasePaymentsResult,
+    ...(inventoryAdjustmentsMigrationPending ? [] : [inventoryAdjustmentsResult]),
     documentsResult,
     saleLinesResult,
     chargesResult,
@@ -206,31 +222,51 @@ export async function loadLiveState(
   }));
 
   const purchaseLines = rows(purchaseLinesResult.data);
-  const purchases: Purchase[] = rows(purchasesResult.data).map((purchase) => {
-    const status = String(purchase.payment_status ?? "pending");
-    return {
-      id: String(purchase.id),
-      date: String(purchase.purchase_date),
-      invoiceNo: String(purchase.invoice_no ?? "Nil"),
-      supplierId: String(purchase.supplier_id ?? ""),
-      paymentMode: paymentMode(purchase.payment_mode),
-      paymentStatus: (status === "paid" || status === "partial" ? status : "pending") as Purchase["paymentStatus"],
-      paymentAmount: number(purchase.payment_amount),
-      lines: purchaseLines
-        .filter((line) => line.purchase_id === purchase.id)
-        .map((line) => ({
-          id: String(line.id),
-          productId: String(line.product_id),
-          description: String(line.description ?? ""),
-          qty: number(line.qty),
-          unitCost: number(line.unit_cost),
-          taxable: line.taxable == null ? number(line.total) : number(line.taxable),
-          gstRate: number(line.gst_rate),
-          gstAmount: number(line.gst_amount),
-          total: number(line.total),
-        })),
-    };
-  });
+  const purchases: Purchase[] = rows(purchasesResult.data).map((purchase) => ({
+    id: String(purchase.id),
+    date: String(purchase.purchase_date),
+    invoiceNo: String(purchase.invoice_no ?? "Nil"),
+    supplierId: String(purchase.supplier_id ?? ""),
+    paymentMode: paymentMode(purchase.payment_mode),
+    legacyPaidAmount: number(purchase.legacy_paid_amount),
+    lines: purchaseLines
+      .filter((line) => line.purchase_id === purchase.id)
+      .map((line) => ({
+        id: String(line.id),
+        productId: String(line.product_id),
+        description: String(line.description ?? ""),
+        qty: number(line.qty),
+        unitCost: number(line.unit_cost),
+        taxable: line.taxable == null ? number(line.total) : number(line.taxable),
+        gstRate: number(line.gst_rate),
+        gstAmount: number(line.gst_amount),
+        total: number(line.total),
+      })),
+  }));
+
+  const purchasePayments: PurchasePayment[] = rows(purchasePaymentsResult.data).map((payment) => ({
+    id: String(payment.id),
+    purchaseId: String(payment.purchase_id),
+    amount: number(payment.amount),
+    paymentDate: String(payment.payment_date),
+    method: paymentMode(payment.payment_method),
+    reference: payment.reference ? String(payment.reference) : undefined,
+    notes: payment.notes ? String(payment.notes) : undefined,
+    status: payment.status === "reversed" ? "reversed" : "posted",
+    idempotencyKey: payment.idempotency_key ? String(payment.idempotency_key) : undefined,
+    reversedAt: payment.reversed_at ? String(payment.reversed_at) : undefined,
+    reversalReason: payment.reversal_reason ? String(payment.reversal_reason) : undefined,
+  }));
+
+  const inventoryAdjustments: InventoryAdjustment[] = rows(inventoryAdjustmentsResult.data).map((adjustment) => ({
+    id: String(adjustment.id),
+    productId: String(adjustment.product_id),
+    date: String(adjustment.effective_date),
+    quantityDelta: number(adjustment.quantity_delta),
+    unitCost: number(adjustment.unit_cost),
+    reason: String(adjustment.reason ?? ""),
+    notes: adjustment.notes ? String(adjustment.notes) : undefined,
+  }));
 
   const saleLineRows = rows(saleLinesResult.data);
   const chargeRows = rows(chargesResult.data);
@@ -363,6 +399,9 @@ export async function loadLiveState(
     products,
     suppliers,
     purchases,
+    purchasePayments,
+    inventoryAdjustments,
+    inventoryAdjustmentsAvailable: !inventoryAdjustmentsMigrationPending,
     saleDocuments,
     expenses,
     importRows,
@@ -389,6 +428,9 @@ export function emptyLiveState(): DemoState {
     products: [],
     suppliers: [],
     purchases: [],
+    purchasePayments: [],
+    inventoryAdjustments: [],
+    inventoryAdjustmentsAvailable: false,
     saleDocuments: [],
     expenses: [],
     importRows: [],

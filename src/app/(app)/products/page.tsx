@@ -33,14 +33,17 @@ import {
   formatINR,
   formatPercent,
   getStockForProduct,
+  getAverageRecordedUnitCost,
   productStockStatus,
 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import type { Product } from "@/lib/types";
 
 export default function ProductsPage() {
-  const { state, createProduct, updateProduct, setProductStatus } = useDemo();
+  const { state, createProduct, updateProduct, setProductStatus, recordInventoryAdjustment } = useDemo();
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [stockModalOpen, setStockModalOpen] = useState(false);
+  const [stockAdjustmentDate, setStockAdjustmentDate] = useState("");
   const [editingProduct, setEditingProduct] = useState<(typeof state.products)[number] | null>(null);
   const [pendingSellingPrice, setPendingSellingPrice] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
@@ -99,17 +102,22 @@ export default function ProductsPage() {
             .reduce((sum, line) => sum + line.qty, 0)
         );
       }, 0),
+      returned: state.saleDocuments.reduce((total, document) => document.type === "credit_note" && document.status === "issued" && document.stockReturnStatus === "received"
+        ? total + document.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.qty, 0)
+        : total, 0),
+      adjusted: state.inventoryAdjustments.reduce((total, adjustment) => total + (adjustment.productId === product.id ? adjustment.quantityDelta : 0), 0),
     };
   });
 
   const activeRows = rows.filter((row) => row.product.status === "active");
   const totalUnits = activeRows.reduce((total, row) => total + row.current, 0);
   const stockValue = activeRows.reduce(
-    (total, row) => total + row.current * row.product.purchasePrice,
+    (total, row) => total + row.current * getAverageRecordedUnitCost(state, row.product.id),
     0,
   );
   const lowStock = activeRows.filter((row) => row.status !== "In stock");
   const canManage = can(state.role, "manage:products");
+  const adjustmentsAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
 
   return (
     <div className="space-y-5">
@@ -120,8 +128,11 @@ export default function ProductsPage() {
         actions={canManage ? <div className="flex flex-wrap gap-2">
           <Link href="/purchases" className={secondaryButtonClass}>
             <Plus className="size-4" aria-hidden />
-            Stock in
+            Record purchase / stock-in
           </Link>
+          <button type="button" className={secondaryButtonClass} disabled={activeRows.length === 0 || !adjustmentsAvailable} onClick={() => { setStockAdjustmentDate(new Date().toISOString().slice(0, 10)); setStockModalOpen(true); }}>
+            Adjust stock
+          </button>
           <button type="button" className={primaryButtonClass} onClick={() => { setEditingProduct(null); setPendingSellingPrice(null); setProductModalOpen(true); }}>
             <Plus className="size-4" aria-hidden />
             Add product
@@ -130,6 +141,7 @@ export default function ProductsPage() {
       />
 
       {notice ? <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] text-on-success-container">{notice}</div> : null}
+      {!adjustmentsAvailable ? <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Stock adjustments are temporarily disabled until database migration 0008 is applied. Purchases and sales remain available.</div> : null}
 
       {rows.length === 0 ? (
         <Card>
@@ -175,7 +187,7 @@ export default function ProductsPage() {
         <StatCard
           label="Stock value"
           value={formatINR(stockValue)}
-          detail="At last purchase cost"
+          detail="At weighted average recorded cost"
           icon={CircleDollarSign}
           tone="neutral"
         />
@@ -195,23 +207,25 @@ export default function ProductsPage() {
           action={<Badge tone="primary">HSN reviewed</Badge>}
         />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-[13px]">
+          <table className="w-full min-w-[1160px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
               <tr>
                 <th className="px-5 py-2.5 font-bold">Product</th>
                 <th className="px-3 py-2.5 font-bold">HSN / GST</th>
                 <th className="px-3 py-2.5 text-right font-bold">Buy</th>
                 <th className="px-3 py-2.5 text-right font-bold">Sell</th>
-                <th className="px-3 py-2.5 text-right font-bold">In</th>
-                <th className="px-3 py-2.5 text-right font-bold">Out</th>
+                <th className="px-3 py-2.5 text-right font-bold">Purchased</th>
+                <th className="px-3 py-2.5 text-right font-bold">Sold</th>
+                <th className="px-3 py-2.5 text-right font-bold">Returns</th>
+                <th className="px-3 py-2.5 text-right font-bold">Adjustments</th>
                 <th className="px-3 py-2.5 text-right font-bold">On hand</th>
                 <th className="px-5 py-2.5 font-bold">Status</th>
                 {canManage ? <th className="px-5 py-2.5 text-right font-bold">Actions</th> : null}
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {rows.length === 0 ? <tr><td colSpan={canManage ? 9 : 8} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">No products yet. Add your first product to start recording purchases and sales.</td></tr> : null}
-              {rows.map(({ product, current, status, purchased, sold }) => (
+              {rows.length === 0 ? <tr><td colSpan={canManage ? 11 : 10} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">No products yet. Add your first product to start recording purchases and sales.</td></tr> : null}
+              {rows.map(({ product, current, status, purchased, sold, returned, adjusted }) => (
                 <tr key={product.id} className="hover:bg-surface-container-low/60">
                   <td className="px-5 py-3">
                     <div className="flex items-start gap-2">
@@ -244,6 +258,8 @@ export default function ProductsPage() {
                   <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">
                     {sold}
                   </td>
+                  <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">{returned}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">{adjusted > 0 ? "+" : ""}{adjusted}</td>
                   <td className="px-3 py-3 text-right font-bold tabular-nums">{current}</td>
                   <td className="px-5 py-3">
                     <Badge
@@ -273,6 +289,18 @@ export default function ProductsPage() {
                   </td> : null}
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="Stock adjustments" description="Opening quantities and physical corrections, with a dated reason." action={<Badge tone="secondary">{state.inventoryAdjustments.length} entries</Badge>} />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-[13px]">
+            <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant"><tr><th className="px-5 py-2.5">Date</th><th className="px-3 py-2.5">Product</th><th className="px-3 py-2.5 text-right">Change</th><th className="px-3 py-2.5 text-right">Unit cost</th><th className="px-3 py-2.5">Reason / notes</th></tr></thead>
+            <tbody className="divide-y divide-outline-variant">
+              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded. Use Adjust stock for opening balances and physical corrections.</td></tr> : [...state.inventoryAdjustments].sort((a, b) => b.date.localeCompare(a.date)).map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{adjustment.date}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{adjustment.reason}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
             </tbody>
           </table>
         </div>
@@ -363,8 +391,75 @@ export default function ProductsPage() {
           return true;
         }}
       />
+      <StockAdjustmentModal
+        key={`${stockAdjustmentDate}-${activeRows.map((row) => row.product.id).join(",")}`}
+        open={stockModalOpen}
+        initialDate={stockAdjustmentDate}
+        products={activeRows.map((row) => row.product)}
+        onClose={() => setStockModalOpen(false)}
+        onSave={(input) => {
+          const saved = recordInventoryAdjustment(input);
+          if (!saved) return false;
+          setStockModalOpen(false);
+          setNotice("Stock adjustment recorded and added to the movement history.");
+          return true;
+        }}
+      />
     </div>
   );
+}
+
+function StockAdjustmentModal({
+  open,
+  products,
+  initialDate,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  products: Product[];
+  initialDate: string;
+  onClose: () => void;
+  onSave: (input: { productId: string; date: string; quantityDelta: number; unitCost: number; reason: string; notes?: string }) => boolean;
+}) {
+  const [productId, setProductId] = useState(products[0]?.id ?? "");
+  const [date, setDate] = useState(initialDate);
+  const [quantity, setQuantity] = useState("");
+  const [direction, setDirection] = useState<"add" | "remove">("add");
+  const [unitCost, setUnitCost] = useState("");
+  const [reason, setReason] = useState("Physical count correction");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+
+  return <Modal open={open} title="Adjust stock" description="Record opening stock or a physical correction. Purchases and sales should be recorded in their own registers." onClose={onClose}>
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      setError("");
+      const qty = Number(quantity);
+      const cost = Number(unitCost);
+      if (!productId || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(cost) || cost < 0 || reason.trim().length < 3) {
+        setError("Choose a product, enter a quantity greater than zero and a valid cost, and give the adjustment a reason.");
+        return;
+      }
+      const quantityDelta = direction === "remove" ? -qty : qty;
+      if (!onSave({ productId, date, quantityDelta, unitCost: cost, reason: reason.trim(), notes: notes.trim() || undefined })) {
+        setError(direction === "remove" ? "Could not remove that quantity. Check the date, cost, and current stock." : "Could not add that quantity. Check the date and cost.");
+      }
+    }}>
+      {error ? <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800" role="alert">{error}</p> : null}
+      <div><Label htmlFor="adjust-product">Product</Label><select id="adjust-product" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={productId} onChange={(event) => setProductId(event.target.value)} required>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}</select></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div><Label htmlFor="adjust-date">Effective date</Label><Input id="adjust-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
+        <div><Label htmlFor="adjust-qty">Quantity</Label><Input id="adjust-qty" type="number" min="0.001" step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} required /></div>
+        <div><Label htmlFor="adjust-direction">Stock movement</Label><select id="adjust-direction" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={direction} onChange={(event) => setDirection(event.target.value as "add" | "remove")}><option value="add">Add stock</option><option value="remove">Remove stock</option></select></div>
+        <div><Label htmlFor="adjust-cost">Unit cost (₹)</Label><Input id="adjust-cost" type="number" min="0" step="0.01" value={unitCost} onChange={(event) => setUnitCost(event.target.value)} required /></div>
+        <div><Label htmlFor="adjust-reason">Reason</Label><select id="adjust-reason" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={reason} onChange={(event) => { const nextReason = event.target.value; setReason(nextReason); if (nextReason === "Damage or loss") setDirection("remove"); else if (nextReason === "Opening stock" || nextReason === "Found stock") setDirection("add"); }}><option>Opening stock</option><option>Physical count correction</option><option>Damage or loss</option><option>Found stock</option><option>Other</option></select></div>
+      </div>
+      <div><Label htmlFor="adjust-notes">Notes</Label><Input id="adjust-notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Add supporting detail" /></div>
+      <p className="text-[11px] leading-5 text-on-surface-variant">Choose Add stock or Remove stock, then enter the quantity as a positive number. Damage or loss selects Remove stock automatically. Stock cannot be reduced below zero. For adjustments without a supplier invoice, explain the source here.</p>
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-3"><button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button><button type="submit" className={primaryButtonClass}>Save adjustment</button></div>
+    </form>
+  </Modal>;
 }
 
 function ProductModal({

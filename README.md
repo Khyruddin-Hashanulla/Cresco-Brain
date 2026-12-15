@@ -4,7 +4,7 @@ A multi-tenant seller ledger for Indian marketplace sellers. The first target is
 
 ## Current status
 
-This repository is a **working demo** with synthetic data. It does not connect to Supabase yet and it is not filing-ready software.
+This repository includes a local demo mode and a Supabase-backed multi-tenant path. It is not yet certified for production or filing use: production rollout still requires applying and validating all migrations, database integration and concurrency tests, workload testing, backups, monitoring, and operational procedures.
 
 - Next.js `16.5.1` App Router, React `19.3.1`, Tailwind CSS v4, TypeScript.
 - Demo state is stored in browser `localStorage` under `cresco.demo.v1`.
@@ -47,14 +47,15 @@ Use the role switcher to review owner, staff, CA and platform-admin views. Staff
 - Customer prices are **GST-inclusive**. Tax is extracted from the document value, not added on top.
 - GST period follows the **document date**. Credit notes are reported in their own period.
 - Credit notes link to an original invoice. A financial credit note does not automatically add stock; physical return is separate.
-- Stock = purchases − invoiced quantities + received returns.
-- Purchases are assumed paid on the invoice date, clearly marked as an import assumption.
+- Stock = purchase receipts − issued invoices + received returns + audited stock adjustments.
+- Stock value and estimated COGS use the weighted average of recorded acquisition costs; missing historic costs remain estimates.
+- Supplier bills and payments are separate ledger records. New bills require a supplier-unique invoice or internal reference; non-cash payments require a transaction reference.
 - Issued sales documents are immutable in the database; corrections use credit notes.
 
 ## Supabase setup
 
 1. Create a Supabase project.
-2. Run `supabase/migrations/0001_initial_schema.sql` in the SQL editor or through the Supabase CLI.
+2. Apply every SQL migration in `supabase/migrations/` in numeric order, including `0009_retry_safe_inventory_adjustments.sql`, before deploying the corresponding app version. Migrations after `0001_initial_schema.sql` add business fields, payment controls, inventory adjustments, retry safety, and tighter write permissions.
 3. Create the first auth user, then promote the platform admin by user id:
 
 ```sql
@@ -69,6 +70,10 @@ Promotion is intentionally not automatic by email. Do not grant admin access fro
 5. Keep the service role key server-side only. All browser reads/writes must be governed by RLS.
 
 The migration creates a private `workspace-documents` Storage bucket. Files must be stored under `<workspace_id>/...`.
+
+## Production readiness
+
+The current browser store loads workspace ledger tables into client memory. This is suitable for a small workspace but needs server-side pagination and aggregate queries before large ledgers or high-volume use. GitHub Actions now runs lint, typecheck, invariant checks, and a production build; database integration/concurrency tests, browser end-to-end tests, load tests, production monitoring, and backup/restore checks are still required. Do not treat a passing local build as evidence of production capacity.
 
 ## Data caveats carried into the demo
 

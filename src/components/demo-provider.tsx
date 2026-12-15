@@ -14,7 +14,14 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
 import { emptyLiveState, loadLiveState } from "@/lib/supabase/live-data";
 import { persistLiveChanges } from "@/lib/supabase/persist-live-changes";
-import { isValidIsoDate, makeSaleLine, round2 } from "@/lib/accounting";
+import {
+  isValidIsoDate,
+  makeSaleLine,
+  purchaseOutstanding,
+  purchasePaymentFits,
+  getStockForProduct,
+  round2,
+} from "@/lib/accounting";
 import { isReadOnly } from "@/lib/permissions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
@@ -24,10 +31,15 @@ import type {
   Expense,
   ImportRow,
   NewPurchaseInput,
+  NewPurchasePaymentInput,
+  NewInventoryAdjustmentInput,
+  PurchasePayment,
+  PurchasePaymentMethod,
   SaleDocument,
   SettlementStatus,
   StockReturnStatus,
   SupplierStatus,
+  UpdatePurchasePaymentInput,
 } from "@/lib/types";
 
 const STORAGE_KEY = "cresco.demo.v1";
@@ -51,7 +63,7 @@ type NewExpenseInput = {
   type: string;
   description: string;
   amount: number;
-  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+  paymentMode: PurchasePaymentMethod;
 };
 
 type NewProductInput = {
@@ -90,6 +102,11 @@ type DemoStore = {
   setProductStatus: (productId: string, status: "active" | "inactive") => void;
   recordSale: (input: NewSaleInput) => void;
   recordPurchase: (input: NewPurchaseInput) => boolean;
+  updatePurchaseReference: (purchaseId: string, invoiceNo: string) => boolean;
+  recordPurchasePayment: (input: NewPurchasePaymentInput) => boolean;
+  recordInventoryAdjustment: (input: NewInventoryAdjustmentInput) => boolean;
+  updatePurchasePayment: (paymentId: string, input: UpdatePurchasePaymentInput) => boolean;
+  reversePurchasePayment: (paymentId: string, reason: string) => boolean;
   recordExpense: (input: NewExpenseInput) => void;
   updateMapping: (rowId: string, productId: string) => void;
   ignoreImportRow: (rowId: string) => void;
@@ -151,6 +168,7 @@ function isValidState(value: unknown): value is DemoState {
     "products",
     "suppliers",
     "purchases",
+    "purchasePayments",
     "saleDocuments",
     "expenses",
     "importRows",
@@ -165,6 +183,7 @@ function loadFromLocalStorage(): DemoState | null {
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (isValidState(parsed)) {
+        parsed.inventoryAdjustments ??= [];
         return parsed;
       }
     }
@@ -613,6 +632,9 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     if (
       isReadOnly(current.role) ||
       !validSupplier ||
+      !input.invoiceNo.trim() ||
+      input.invoiceNo.trim().toLowerCase() === "nil" ||
+      current.purchases.some((item) => item.supplierId === input.supplierId && item.invoiceNo.trim().toLowerCase() === input.invoiceNo.trim().toLowerCase()) ||
       input.lines.length === 0 ||
       !input.lines.every(lineIsValid) ||
       !isValidIsoDate(input.date)
@@ -621,7 +643,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     }
 
     updateStore((latest) => {
-      if (isReadOnly(latest.role)) return latest;
+      if (isReadOnly(latest.role) || latest.purchases.some((item) => item.supplierId === input.supplierId && item.invoiceNo.trim().toLowerCase() === input.invoiceNo.trim().toLowerCase())) return latest;
       const lines = input.lines.flatMap((line) => {
         const product = latest.products.find((item) => item.id === line.productId);
         if (!product || product.status !== "active") return [];
@@ -644,37 +666,273 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       if (lines.length !== input.lines.length) return latest;
 
       const total = round2(lines.reduce((lineTotal, line) => lineTotal + line.total, 0));
-      const paymentAmount =
-        input.paymentStatus === "paid"
-          ? total
-          : input.paymentStatus === "partial"
-            ? Math.min(total, round2(input.paymentAmount ?? 0))
-            : 0;
+      const initialPayment = input.initialPayment;
+      if (
+        initialPayment &&
+        (!Number.isFinite(initialPayment.amount) ||
+          initialPayment.amount <= 0 ||
+          initialPayment.amount > total + 0.001 ||
+          !isValidIsoDate(initialPayment.paymentDate) ||
+          (initialPayment.method !== "Cash" && !initialPayment.reference?.trim()))
+      ) {
+        return latest;
+      }
+
+      const purchaseId = newRecordId("purchase");
+      const supplier = latest.suppliers.find((item) => item.id === input.supplierId);
+      const payment: PurchasePayment | null = initialPayment
+        ? {
+            id: newRecordId("purchase_payment"),
+            purchaseId,
+            amount: round2(initialPayment.amount),
+            paymentDate: initialPayment.paymentDate,
+            method: initialPayment.method,
+            reference: initialPayment.reference?.trim() || undefined,
+            notes: initialPayment.notes?.trim() || undefined,
+            status: "posted",
+            idempotencyKey: newRecordId("payment_key"),
+          }
+        : null;
 
       return {
         ...latest,
         purchases: [
           {
-            id: newRecordId("purchase"),
+            id: purchaseId,
             date: input.date,
             invoiceNo: input.invoiceNo.trim() || "Nil",
             supplierId: input.supplierId,
-            paymentMode: input.paymentMode,
-            paymentStatus: input.paymentStatus,
-            paymentAmount,
+            paymentMode: payment?.method ?? "Cash",
+            legacyPaidAmount: 0,
             lines,
           },
           ...latest.purchases,
         ],
+        purchasePayments: payment
+          ? [payment, ...latest.purchasePayments]
+          : latest.purchasePayments,
         audit: audit(
           latest,
           "Purchase recorded",
-          `${lines.length} line${lines.length === 1 ? "" : "s"} totalling ₹${total} recorded.`,
+          `${lines.length} line${lines.length === 1 ? "" : "s"} totalling ₹${total} recorded${
+            supplier ? ` from ${supplier.name}` : ""
+          }${payment ? ` with an initial payment of ₹${payment.amount}` : ""}.`,
         ),
       };
     });
     return true;
   }, [updateStore]);
+
+  const recordPurchasePayment = useCallback((input: NewPurchasePaymentInput) => {
+    const current = stateRef.current;
+    const purchase = current.purchases.find((item) => item.id === input.purchaseId);
+    if (
+      isReadOnly(current.role) ||
+      !purchase ||
+      !isValidIsoDate(input.paymentDate) ||
+      (input.method !== "Cash" && !input.reference?.trim()) ||
+      !input.idempotencyKey.trim() ||
+      current.purchasePayments.some((payment) => payment.idempotencyKey === input.idempotencyKey) ||
+      !purchasePaymentFits(current, purchase, input.amount)
+    ) {
+      return false;
+    }
+
+    updateStore((latest) => {
+      if (isReadOnly(latest.role)) return latest;
+      const target = latest.purchases.find((item) => item.id === input.purchaseId);
+      if (!target || !purchasePaymentFits(latest, target, input.amount)) return latest;
+      const supplier = latest.suppliers.find((item) => item.id === target.supplierId);
+      const payment: PurchasePayment = {
+        id: newRecordId("purchase_payment"),
+        purchaseId: target.id,
+        amount: round2(input.amount),
+        paymentDate: input.paymentDate,
+        method: input.method,
+        reference: input.reference?.trim() || undefined,
+        notes: input.notes?.trim() || undefined,
+        status: "posted",
+        idempotencyKey: input.idempotencyKey.trim(),
+      };
+      return {
+        ...latest,
+        purchasePayments: [payment, ...latest.purchasePayments],
+        audit: audit(
+          latest,
+          "Purchase payment recorded",
+          `₹${payment.amount} paid${supplier ? ` to ${supplier.name}` : ""} against invoice ${target.invoiceNo}.`,
+        ),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const updatePurchaseReference = useCallback((purchaseId: string, invoiceNo: string) => {
+    const current = stateRef.current;
+    const purchase = current.purchases.find((item) => item.id === purchaseId);
+    const reference = invoiceNo.trim();
+    if (
+      isReadOnly(current.role) || !purchase || !reference || reference.toLowerCase() === "nil" ||
+      (purchase.invoiceNo.trim().toLowerCase() !== "nil" && purchase.invoiceNo.trim() !== "") ||
+      current.purchases.some((item) => item.id !== purchaseId && item.supplierId === purchase.supplierId && item.invoiceNo.trim().toLowerCase() === reference.toLowerCase())
+    ) return false;
+    updateStore((latest) => {
+      const target = latest.purchases.find((item) => item.id === purchaseId);
+      if (!target || (target.invoiceNo.trim().toLowerCase() !== "nil" && target.invoiceNo.trim() !== "") || latest.purchases.some((item) => item.id !== purchaseId && item.supplierId === target.supplierId && item.invoiceNo.trim().toLowerCase() === reference.toLowerCase())) return latest;
+      return {
+        ...latest,
+        purchases: latest.purchases.map((item) => item.id === purchaseId ? { ...item, invoiceNo: reference } : item),
+        audit: audit(latest, "Supplier bill reference corrected", `${target.invoiceNo} → ${reference}.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const recordInventoryAdjustment = useCallback((input: NewInventoryAdjustmentInput) => {
+    const current = stateRef.current;
+    const product = current.products.find((item) => item.id === input.productId);
+    if (
+      isReadOnly(current.role) || current.inventoryAdjustmentsAvailable === false || !product || product.status !== "active" ||
+      !isValidIsoDate(input.date) || !Number.isFinite(input.quantityDelta) || input.quantityDelta === 0 ||
+      !Number.isFinite(input.unitCost) || input.unitCost < 0 || input.reason.trim().length < 3 ||
+      getStockForProduct(current, input.productId) + input.quantityDelta < -0.0001
+    ) return false;
+
+    updateStore((latest) => {
+      const latestProduct = latest.products.find((item) => item.id === input.productId);
+      if (
+        isReadOnly(latest.role) || latest.inventoryAdjustmentsAvailable === false || !latestProduct || latestProduct.status !== "active" ||
+        getStockForProduct(latest, input.productId) + input.quantityDelta < -0.0001
+      ) return latest;
+      const adjustment = {
+        id: newRecordId("stock_adjustment"),
+        productId: input.productId,
+        date: input.date,
+        quantityDelta: input.quantityDelta,
+        unitCost: round2(input.unitCost),
+        reason: input.reason.trim(),
+        notes: input.notes?.trim() || undefined,
+      };
+      return {
+        ...latest,
+        inventoryAdjustments: [adjustment, ...latest.inventoryAdjustments],
+        audit: audit(latest, "Stock adjusted", `${latestProduct.sku}: ${adjustment.quantityDelta > 0 ? "+" : ""}${adjustment.quantityDelta} · ${adjustment.reason}.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const updatePurchasePayment = useCallback(
+    (paymentId: string, input: UpdatePurchasePaymentInput) => {
+      const current = stateRef.current;
+      const original = current.purchasePayments.find((payment) => payment.id === paymentId);
+      const purchase = original
+        ? current.purchases.find((item) => item.id === original.purchaseId)
+        : undefined;
+      if (
+        isReadOnly(current.role) ||
+        !original ||
+        original.status !== "posted" ||
+        !purchase ||
+        !isValidIsoDate(input.paymentDate) ||
+        (input.method !== "Cash" && !input.reference?.trim()) ||
+        !Number.isFinite(input.amount) ||
+        input.amount <= 0 ||
+        input.amount > purchaseOutstanding(current, purchase) + original.amount + 0.001
+      ) {
+        return false;
+      }
+
+      updateStore((latest) => {
+        if (isReadOnly(latest.role)) return latest;
+        const target = latest.purchasePayments.find((payment) => payment.id === paymentId);
+        const targetPurchase = target
+          ? latest.purchases.find((item) => item.id === target.purchaseId)
+          : undefined;
+        if (!target || target.status !== "posted" || !targetPurchase) return latest;
+        if (
+          !Number.isFinite(input.amount) ||
+          input.amount <= 0 ||
+          input.amount > purchaseOutstanding(latest, targetPurchase) + target.amount + 0.001
+        ) {
+          return latest;
+        }
+
+        const correctedAt = new Date().toISOString();
+        const replacement: PurchasePayment = {
+          id: newRecordId("purchase_payment"),
+          purchaseId: target.purchaseId,
+          amount: round2(input.amount),
+          paymentDate: input.paymentDate,
+          method: input.method,
+          reference: input.reference?.trim() || undefined,
+          notes: input.notes?.trim() || undefined,
+          status: "posted",
+          idempotencyKey: newRecordId("payment_key"),
+        };
+        const reversedOriginal: PurchasePayment = {
+          ...target,
+          status: "reversed",
+          reversedAt: correctedAt,
+          reversalReason: "Corrected entry",
+        };
+
+        return {
+          ...latest,
+          purchasePayments: [
+            reversedOriginal,
+            replacement,
+            ...latest.purchasePayments.filter((payment) => payment.id !== paymentId),
+          ],
+          audit: audit(
+            latest,
+            "Purchase payment corrected",
+            `₹${target.amount} payment against invoice ${targetPurchase.invoiceNo} was reversed and replaced with ₹${replacement.amount}.`,
+          ),
+        };
+      });
+      return true;
+    },
+    [updateStore],
+  );
+
+  const reversePurchasePayment = useCallback(
+    (paymentId: string, reason: string) => {
+      const current = stateRef.current;
+      const payment = current.purchasePayments.find((item) => item.id === paymentId);
+      if (isReadOnly(current.role) || !payment || payment.status !== "posted") {
+        return false;
+      }
+
+      updateStore((latest) => {
+        if (isReadOnly(latest.role)) return latest;
+        const target = latest.purchasePayments.find((item) => item.id === paymentId);
+        if (!target || target.status !== "posted") return latest;
+        const purchase = latest.purchases.find((item) => item.id === target.purchaseId);
+        const reversedAt = new Date().toISOString();
+        return {
+          ...latest,
+          purchasePayments: latest.purchasePayments.map((item) =>
+            item.id === paymentId
+              ? {
+                  ...item,
+                  status: "reversed" as const,
+                  reversedAt,
+                  reversalReason: reason.trim() || "Reversed",
+                }
+              : item,
+          ),
+          audit: audit(
+            latest,
+            "Purchase payment reversed",
+            `₹${target.amount} payment against invoice ${purchase?.invoiceNo ?? "unknown"} was reversed.`,
+          ),
+        };
+      });
+      return true;
+    },
+    [updateStore],
+  );
 
   const recordExpense = useCallback((input: NewExpenseInput) => {
     updateStore((current) => {
@@ -1042,6 +1300,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       try {
         const parsed = JSON.parse(json) as unknown;
         if (!isValidState(parsed)) return false;
+        parsed.inventoryAdjustments ??= [];
         if (isReadOnly(state.role)) return false;
         const next = {
           ...parsed,
@@ -1074,6 +1333,11 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setProductStatus,
       recordSale,
       recordPurchase,
+      updatePurchaseReference,
+      recordPurchasePayment,
+      recordInventoryAdjustment,
+      updatePurchasePayment,
+      reversePurchasePayment,
       recordExpense,
       updateMapping,
       ignoreImportRow,
@@ -1106,6 +1370,11 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setProductStatus,
       recordSale,
       recordPurchase,
+      updatePurchaseReference,
+      recordPurchasePayment,
+      recordInventoryAdjustment,
+      updatePurchasePayment,
+      reversePurchasePayment,
       recordExpense,
       updateMapping,
       ignoreImportRow,

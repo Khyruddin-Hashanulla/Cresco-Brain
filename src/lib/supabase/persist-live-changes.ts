@@ -11,7 +11,9 @@ function platformValue(value: Platform) {
 }
 
 function paymentModeValue(value: string) {
-  return value.toLowerCase().replaceAll(" ", "_");
+  const normalized = value.toLowerCase();
+  if (normalized === "neft / rtgs / imps") return "neft_rtgs_imps";
+  return normalized.replaceAll(" ", "_");
 }
 
 async function upsert(
@@ -188,39 +190,84 @@ export async function persistLiveChanges(
   );
 
   const purchases = changed(before.purchases, after.purchases);
-  await upsert(
-    client,
-    "purchases",
-    purchases.map((purchase) => ({
-      id: purchase.id,
-      workspace_id: workspaceId,
-      supplier_id: purchase.supplierId || null,
-      purchase_date: purchase.date,
-      invoice_no: purchase.invoiceNo,
-      payment_mode: paymentModeValue(purchase.paymentMode),
-      payment_status: purchase.paymentStatus,
-      payment_amount: purchase.paymentAmount ?? 0,
-    })),
+  const previousPurchases = new Set(before.purchases.map((purchase) => purchase.id));
+  const createdPurchases = purchases.filter((purchase) => !previousPurchases.has(purchase.id));
+  const initialPaymentByPurchase = new Map(
+    changed(before.purchasePayments, after.purchasePayments)
+      .filter((payment) => payment.status === "posted")
+      .map((payment) => [payment.purchaseId, payment]),
   );
-  await upsert(
-    client,
-    "purchase_lines",
-    purchases.flatMap((purchase) =>
-      purchase.lines.map((line) => ({
+  for (const purchase of createdPurchases) {
+    const payment = initialPaymentByPurchase.get(purchase.id);
+    const { error } = await client.rpc("create_purchase_with_lines", {
+      p_purchase_id: purchase.id,
+      p_workspace_id: workspaceId,
+      p_supplier_id: purchase.supplierId,
+      p_purchase_date: purchase.date,
+      p_invoice_no: purchase.invoiceNo,
+      p_payment_mode: paymentModeValue(purchase.paymentMode),
+      p_lines: purchase.lines.map((line) => ({
         id: line.id,
-        workspace_id: workspaceId,
-        purchase_id: purchase.id,
-        product_id: line.productId,
+        productId: line.productId,
         description: line.description,
         qty: line.qty,
-        unit_cost: line.unitCost,
+        unitCost: line.unitCost,
         taxable: line.taxable ?? line.qty * line.unitCost,
-        gst_rate: line.gstRate ?? 0,
-        gst_amount: line.gstAmount ?? 0,
+        gstRate: line.gstRate ?? 0,
+        gstAmount: line.gstAmount ?? 0,
         total: line.total,
       })),
-    ),
-  );
+      p_initial_payment: payment ? {
+        id: payment.id,
+        amount: payment.amount,
+        paymentDate: payment.paymentDate,
+        method: paymentModeValue(payment.method),
+        reference: payment.reference ?? null,
+        notes: payment.notes ?? null,
+        idempotencyKey: payment.idempotencyKey ?? payment.id,
+      } : null,
+    } as never);
+    if (error) throw error;
+  }
+
+  const changedExistingPurchases = purchases.filter((purchase) => previousPurchases.has(purchase.id));
+  const previousPurchaseById = new Map(before.purchases.map((purchase) => [purchase.id, purchase]));
+  for (const purchase of changedExistingPurchases) {
+    const previousPurchase = previousPurchaseById.get(purchase.id);
+    if (!previousPurchase || previousPurchase.invoiceNo === purchase.invoiceNo) continue;
+    const { error } = await client.rpc("update_purchase_invoice_reference", {
+      p_purchase_id: purchase.id,
+      p_invoice_no: purchase.invoiceNo,
+    } as never);
+    if (error) throw error;
+  }
+
+  const createdPurchaseIds = new Set(createdPurchases.map((purchase) => purchase.id));
+  const purchasePayments = changed(before.purchasePayments, after.purchasePayments)
+    .filter((payment) => !createdPurchaseIds.has(payment.purchaseId));
+  const previousPayments = new Map(before.purchasePayments.map((payment) => [payment.id, payment]));
+  for (const payment of purchasePayments) {
+    const previous = previousPayments.get(payment.id);
+    if (!previous && payment.status === "posted") {
+      const { error } = await client.rpc("record_purchase_payment", {
+        p_payment_id: payment.id,
+        p_purchase_id: payment.purchaseId,
+        p_amount: payment.amount,
+        p_payment_date: payment.paymentDate,
+        p_payment_method: paymentModeValue(payment.method),
+        p_reference: payment.reference || null,
+        p_notes: payment.notes || null,
+        p_idempotency_key: payment.idempotencyKey ?? payment.id,
+      } as never);
+      if (error) throw error;
+    } else if (previous?.status === "posted" && payment.status === "reversed") {
+      const { error } = await client.rpc("reverse_purchase_payment", {
+        p_payment_id: payment.id,
+        p_reason: payment.reversalReason || "Reversed",
+      } as never);
+      if (error) throw error;
+    }
+  }
 
   const documents = changed(before.saleDocuments, after.saleDocuments);
   await upsert(client, "sale_documents", documents.map((document) => saleDocumentRow(document, workspaceId)));
@@ -260,4 +307,20 @@ export async function persistLiveChanges(
     })),
   );
   await upsert(client, "import_rows", imports.map((row) => importRowRecord(row, workspaceId)));
+
+  const adjustments = changed(before.inventoryAdjustments, after.inventoryAdjustments)
+    .filter((adjustment) => !before.inventoryAdjustments.some((existing) => existing.id === adjustment.id));
+  for (const adjustment of adjustments) {
+    const { error } = await client.rpc("record_inventory_adjustment", {
+      p_adjustment_id: adjustment.id,
+      p_workspace_id: workspaceId,
+      p_product_id: adjustment.productId,
+      p_effective_date: adjustment.date,
+      p_quantity_delta: adjustment.quantityDelta,
+      p_unit_cost: adjustment.unitCost,
+      p_reason: adjustment.reason,
+      p_notes: adjustment.notes ?? null,
+    } as never);
+    if (error) throw error;
+  }
 }

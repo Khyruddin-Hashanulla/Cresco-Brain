@@ -117,7 +117,7 @@ export default function DashboardPage() {
         <StatCard
           label="Stock attention"
           value={`${metrics.lowStock.length} SKUs`}
-          detail={`Stock value ${formatINR(metrics.stockValue)} at last cost`}
+          detail={`Stock value ${formatINR(metrics.stockValue)} at average recorded cost`}
           icon={PackageOpen}
           tone={metrics.lowStock.length > 0 ? "warning" : "success"}
         />
@@ -133,7 +133,7 @@ export default function DashboardPage() {
           <div className="divide-y divide-outline-variant px-5 py-1 text-[14px]">
             <Row label="Net taxable sales" value={formatINR(metrics.netTaxable)} />
             <Row
-              label="Less: estimated COGS at last purchase cost"
+              label="Less: estimated COGS at average recorded cost"
               value={`- ${formatINR(metrics.estimatedCogs)}`}
               muted
             />
@@ -152,7 +152,7 @@ export default function DashboardPage() {
           <div className="border-t border-outline-variant px-5 py-3 text-[11px] leading-4 text-on-surface-variant">
             {state.workspace.isDemo
               ? "COGS is an estimate until October opening stock and purchase bills are imported. Meesho settlement and bank remittance data are also pending, so cash is a working estimate."
-              : "COGS uses the purchase costs recorded in this workspace. Reconcile stock movements, marketplace settlements and bank remittances before relying on the cash estimate."}
+              : "Estimated COGS and stock value use average recorded acquisition costs. Reconcile stock movements, marketplace settlements and bank remittances before relying on the cash estimate."}
           </div>
         </Card>
 

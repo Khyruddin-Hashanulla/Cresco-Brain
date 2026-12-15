@@ -90,7 +90,7 @@ export default function CalculatorPage() {
         eyebrow="Pricing simulator"
         title="Product pricing calculator"
         description="Enter your unit costs and expected return rate. Set a profit target to calculate your GST-inclusive MRP."
-        actions={<Badge tone="primary">CA-reviewed direction</Badge>}
+        actions={<Badge tone="primary">CA-Reviewed Direction</Badge>}
       />
 
       {defaults?.returnChargePerProduct == null ? (
@@ -223,14 +223,14 @@ export default function CalculatorPage() {
                   href={`/products?add=1&sell=${suggestedGross.toFixed(2)}`}
                   className={primaryButtonClass}
                 >
-                  Create product at this price
+                  Create Product At This Price
                 </Link>
                 {product ? (
                   <Link
                     href={`/products?edit=${product.id}&sell=${suggestedGross.toFixed(2)}`}
                     className={secondaryButtonClass}
                   >
-                    Update {product.sku} price
+                    Update {product.sku} Price
                   </Link>
                 ) : null}
               </div>
@@ -258,7 +258,7 @@ export default function CalculatorPage() {
                   Unit economics
                 </h2>
                 <Badge tone={margin >= targetMargin ? "success" : "warning"}>
-                  {formatPercent(margin)} margin
+                  {formatPercent(margin)} Margin
                 </Badge>
               </div>
               <div className="mt-3 space-y-2 text-[12px]">
@@ -363,9 +363,8 @@ function Metric({
         {label}
       </p>
       <p
-        className={`mt-0.5 text-[13px] font-bold tabular-nums ${
-          tone === "error" ? "text-error" : tone === "success" ? "text-success" : "text-[#003352]"
-        }`}
+        className={`mt-0.5 text-[13px] font-bold tabular-nums ${tone === "error" ? "text-error" : tone === "success" ? "text-success" : "text-[#003352]"
+          }`}
       >
         {value}
       </p>
