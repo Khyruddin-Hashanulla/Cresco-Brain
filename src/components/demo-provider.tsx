@@ -1,0 +1,1032 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { DEMO_STATE } from "@/lib/demo-data";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isDemoMode } from "@/lib/supabase/config";
+import { emptyLiveState, loadLiveState } from "@/lib/supabase/live-data";
+import { persistLiveChanges } from "@/lib/supabase/persist-live-changes";
+import { isValidIsoDate, makeSaleLine, round2 } from "@/lib/accounting";
+import { isReadOnly } from "@/lib/permissions";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
+import type {
+  DemoState,
+  PricingDefaults,
+  Expense,
+  ImportRow,
+  SaleDocument,
+  SettlementStatus,
+  StockReturnStatus,
+} from "@/lib/types";
+
+const STORAGE_KEY = "cresco.demo.v1";
+
+type NewSaleInput = {
+  productId: string;
+  qty: number;
+  gross: number;
+  discount?: number;
+  platform: "Meesho" | "Offline" | "Website" | "Amazon" | "Flipkart";
+  customerState: string;
+  placeOfSupplyCode: string;
+  taxType: "igst" | "cgst_sgst" | "exempt";
+  documentDate: string;
+  orderId?: string;
+  paymentStatus: "pending" | "paid";
+};
+
+type NewPurchaseInput = {
+  supplierId: string;
+  productId: string;
+  qty: number;
+  unitCost: number;
+  invoiceNo: string;
+  date: string;
+  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+  paymentStatus: "pending" | "paid";
+};
+
+type NewExpenseInput = {
+  date: string;
+  type: string;
+  description: string;
+  amount: number;
+  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+};
+
+type NewProductInput = {
+  sku: string;
+  name: string;
+  category: "Kitchen" | "Jewellery" | "Other";
+  hsn: string;
+  gstRate: number;
+  purchasePrice: number;
+  sellingPrice: number;
+  minStock: number;
+};
+
+type NewSupplierInput = { name: string; area: string; contact: string; supplyType: "Product" | "Packaging" | "Other" };
+
+type NewCreditNoteInput = {
+  originalDocumentId: string;
+  documentDate: string;
+  reason?: string;
+};
+
+type Role = "owner" | "staff" | "ca";
+
+type DemoStore = {
+  state: DemoState;
+  hydrated: boolean;
+  connectionStatus: "loading" | "demo" | "live" | "signed_out" | "needs_workspace" | "error";
+  connectionError: string;
+  signOut: () => Promise<boolean>;
+  setRole: (role: Role) => void;
+  createProduct: (input: NewProductInput) => boolean;
+  createSupplier: (input: NewSupplierInput) => boolean;
+  updateProduct: (productId: string, input: NewProductInput) => boolean;
+  setProductStatus: (productId: string, status: "active" | "inactive") => void;
+  recordSale: (input: NewSaleInput) => void;
+  recordPurchase: (input: NewPurchaseInput) => boolean;
+  recordExpense: (input: NewExpenseInput) => void;
+  updateMapping: (rowId: string, productId: string) => void;
+  ignoreImportRow: (rowId: string) => void;
+  postReadyImports: () => number;
+  resetDemo: () => void;
+  stageImportRows: (rows: ImportRow[]) => void;
+  setCapital: (amount: number, note?: string) => void;
+  updateWorkspaceConfiguration: (filingFrequency: "monthly" | "quarterly", periodStart: string) => boolean;
+  updatePricingDefaults: (defaults: PricingDefaults) => boolean;
+  dismissPricingDefaultsPrompt: () => void;
+  setSettlementStatus: (documentId: string, status: SettlementStatus) => void;
+  recordCreditNote: (input: NewCreditNoteInput) => void;
+  setStockReturnStatus: (documentId: string, status: StockReturnStatus) => void;
+  recordAudit: (action: string, detail: string) => void;
+  restoreState: (json: string) => boolean;
+  getArchive: () => string;
+};
+
+const DemoContext = createContext<DemoStore | null>(null);
+
+function cloneSeed() {
+  return structuredClone(DEMO_STATE);
+}
+
+function newRecordId(prefix: string) {
+  return isDemoMode() ? `${prefix}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}` : crypto.randomUUID();
+}
+
+function currentDocumentOrderExists(documents: SaleDocument[], row: ImportRow) {
+  return documents.some((document) => document.notes === `Imported from staging row ${row.id}.`);
+}
+
+function taxTreatmentForPlaceOfSupply(placeCode: string, workspaceCode: string) {
+  const place = placeCode.trim().padStart(2, "0");
+  const business = workspaceCode.trim().padStart(2, "0");
+  return place && business && place === business ? "cgst_sgst" as const : "igst" as const;
+}
+
+export function audit(state: DemoState, action: string, detail: string): DemoState["audit"] {
+  return [
+    {
+      id: `audit_${Date.now()}`,
+      at: new Date().toISOString(),
+      actor: state.role === "owner" ? "Owner" : state.role === "staff" ? "Staff" : "CA reviewer",
+      action,
+      detail,
+    },
+    ...state.audit,
+  ];
+}
+
+function isValidState(value: unknown): value is DemoState {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<DemoState>;
+  if (!candidate.workspace || typeof candidate.workspace !== "object" || !candidate.workspace.id) {
+    return false;
+  }
+  const requiredArrays = [
+    "products",
+    "suppliers",
+    "purchases",
+    "saleDocuments",
+    "expenses",
+    "importRows",
+    "audit",
+  ] as const;
+  return requiredArrays.every((key) => Array.isArray(candidate[key]));
+}
+
+function loadFromLocalStorage(): DemoState | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (isValidState(parsed)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore malformed local demo data and keep the seed.
+  }
+  return null;
+}
+
+function saveToLocalStorage(state: DemoState) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Local demo still works in memory if storage is unavailable.
+  }
+}
+
+export function DemoProvider({ children }: { children: React.ReactNode }) {
+  const [hydrated, setHydrated] = useState(false);
+  const [state, setState] = useState<DemoState>(() => isDemoMode() ? cloneSeed() : emptyLiveState());
+  const [connectionStatus, setConnectionStatus] = useState<DemoStore["connectionStatus"]>("loading");
+  const [connectionError, setConnectionError] = useState("");
+  const stateRef = useRef(state);
+  const supabaseRef = useRef<SupabaseClient | null>(null);
+  const persistedStateRef = useRef<DemoState | null>(null);
+  const queuedStateRef = useRef<DemoState | null>(null);
+  const persistenceQueue = useRef<Promise<void>>(Promise.resolve());
+
+  const updateStore = useCallback((updater: (current: DemoState) => DemoState) => {
+    const current = stateRef.current;
+    const next = updater(current);
+    if (next === current) return;
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    if (isDemoMode()) {
+      queueMicrotask(() => {
+        if (!active) return;
+        const persistedState = loadFromLocalStorage();
+        const next = persistedState ?? cloneSeed();
+        next.workspace.isDemo = true;
+        stateRef.current = next;
+        setState(next);
+        setConnectionStatus("demo");
+        setHydrated(true);
+      });
+      return () => { active = false; };
+    }
+
+    let client: SupabaseClient;
+    try {
+      client = createSupabaseBrowserClient();
+      supabaseRef.current = client;
+      // Legacy local demo data must never be read or shown in live mode.
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // The live data source remains Supabase if browser storage is unavailable.
+      }
+    } catch (error) {
+      queueMicrotask(() => {
+        if (!active) return;
+        setConnectionError(error instanceof Error ? error.message : "Supabase configuration is invalid.");
+        setConnectionStatus("error");
+        setHydrated(true);
+      });
+      return () => { active = false; };
+    }
+
+    let initialAuthResolved = false;
+    let currentUserId: string | null | undefined;
+    let authRequest = 0;
+    let hydrationFinished = false;
+    const connectionDeadline = window.setTimeout(() => {
+      if (!active || hydrationFinished) return;
+      setConnectionError("Supabase did not finish restoring your session and ledger. Check your connection, then reload.");
+      setConnectionStatus("error");
+      setHydrated(true);
+    }, 20000);
+    const hydrateSession = async (session: Session | null, request: number) => {
+      if (!active) return;
+      if (!session?.user) {
+        if (request === authRequest) hydrationFinished = true;
+        const empty = emptyLiveState();
+        stateRef.current = empty;
+        persistedStateRef.current = null;
+        queuedStateRef.current = null;
+        setState(empty);
+        setConnectionError("");
+        setConnectionStatus("signed_out");
+        setHydrated(true);
+        return;
+      }
+
+      setConnectionStatus("loading");
+      setConnectionError("");
+      try {
+        const loaded = await loadLiveState(client, session.user);
+        if (!active || request !== authRequest) return;
+        if (!loaded) {
+          const empty = emptyLiveState();
+          stateRef.current = empty;
+          persistedStateRef.current = null;
+          queuedStateRef.current = null;
+          setState(empty);
+          setConnectionStatus("needs_workspace");
+        } else {
+          stateRef.current = loaded;
+          persistedStateRef.current = loaded;
+          queuedStateRef.current = loaded;
+          setState(loaded);
+          setConnectionStatus("live");
+        }
+      } catch (error) {
+        if (!active || request !== authRequest) return;
+        const empty = emptyLiveState();
+        stateRef.current = empty;
+        setState(empty);
+        setConnectionError(error instanceof Error ? error.message : "Could not load your Supabase workspace.");
+        setConnectionStatus("error");
+      } finally {
+        if (active && request === authRequest) {
+          hydrationFinished = true;
+          window.clearTimeout(connectionDeadline);
+          setHydrated(true);
+        }
+      }
+    };
+
+    const acceptAuthSession = (session: Session | null) => {
+      const userId = session?.user.id ?? null;
+      if (currentUserId === userId && userId !== null) return;
+      currentUserId = userId;
+      void hydrateSession(session, ++authRequest);
+    };
+
+    const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
+      // Defer Supabase reads until its auth callback releases the internal lock.
+      initialAuthResolved = true;
+      queueMicrotask(() => { void acceptAuthSession(session); });
+    });
+
+    // INITIAL_SESSION is normally emitted immediately. getSession is a fallback
+    // for clients where that event was missed; the guard prevents double hydration.
+    const fallbackTimer = window.setTimeout(() => {
+      if (initialAuthResolved || !active) return;
+      void client.auth.getSession().then(({ data, error }) => {
+        if (!active || initialAuthResolved) return;
+        if (error) {
+          hydrationFinished = true;
+          window.clearTimeout(connectionDeadline);
+          setConnectionError(error.message);
+          setConnectionStatus("error");
+          setHydrated(true);
+          return;
+        }
+        initialAuthResolved = true;
+        void acceptAuthSession(data.session);
+      });
+    }, 1200);
+
+    return () => {
+      active = false;
+      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(connectionDeadline);
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !isDemoMode() || connectionStatus !== "demo") return;
+    saveToLocalStorage(state);
+  }, [hydrated, state, connectionStatus]);
+
+  useEffect(() => {
+    if (!hydrated || connectionStatus !== "live" || !supabaseRef.current) return;
+    const previous = queuedStateRef.current ?? persistedStateRef.current;
+    if (!previous || previous === state) return;
+    queuedStateRef.current = state;
+    const client = supabaseRef.current;
+    persistenceQueue.current = persistenceQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        // Always diff against what the database successfully persisted. If an
+        // earlier queued write failed, this retries its changes along with the
+        // latest state instead of silently skipping them.
+        const persisted = persistedStateRef.current;
+        if (!persisted) throw new Error("Your Supabase workspace is not ready to save changes.");
+        await persistLiveChanges(client, persisted, state);
+        persistedStateRef.current = state;
+        if (queuedStateRef.current === state) setConnectionError("");
+      })
+      .catch((error: unknown) => {
+        if (queuedStateRef.current === state) {
+          queuedStateRef.current = persistedStateRef.current;
+          if (stateRef.current === state && persistedStateRef.current) {
+            stateRef.current = persistedStateRef.current;
+            setState(persistedStateRef.current);
+          }
+        }
+        setConnectionError(error instanceof Error ? error.message : "Could not save changes to Supabase.");
+      });
+  }, [hydrated, state, connectionStatus]);
+
+  const setRole = useCallback((role: Role) => {
+    if (!isDemoMode()) return;
+    updateStore((current) => ({
+      ...current,
+      role,
+      audit: audit(current, "Role switched", `Demo view changed to ${role}.`),
+    }));
+  }, [updateStore]);
+
+  const signOut = useCallback(async () => {
+    if (isDemoMode()) return false;
+    const client = supabaseRef.current;
+    if (!client) return false;
+    const { error } = await client.auth.signOut({ scope: "local" });
+    if (error) {
+      setConnectionError(error.message);
+      return false;
+    }
+    setConnectionError("");
+    setConnectionStatus("signed_out");
+    return true;
+  }, []);
+
+  const createProduct = useCallback((input: NewProductInput) => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role) || current.products.some((product) => product.sku.toLowerCase() === input.sku.trim().toLowerCase())) {
+      return false;
+    }
+    updateStore((latest) => {
+      if (isReadOnly(latest.role) || latest.products.some((product) => product.sku.toLowerCase() === input.sku.trim().toLowerCase())) {
+        return latest;
+      }
+      const product = {
+        id: newRecordId("product"),
+        sku: input.sku.trim(),
+        name: input.name.trim(),
+        category: input.category,
+        hsn: input.hsn.trim(),
+        gstRate: input.gstRate / 100,
+        purchasePrice: round2(input.purchasePrice),
+        sellingPrice: round2(input.sellingPrice),
+        minStock: input.minStock,
+        status: "active" as const,
+        listings: [],
+      };
+      return {
+        ...latest,
+        products: [...latest.products, product],
+        audit: audit(latest, "Product created", `${product.sku} · ${product.name} added to the product master.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const createSupplier = useCallback((input: NewSupplierInput) => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role) || !input.name.trim()) return false;
+    updateStore((latest) => {
+      if (isReadOnly(latest.role)) return latest;
+      const supplier = { id: newRecordId("supplier"), ...input, name: input.name.trim(), area: input.area.trim(), contact: input.contact.trim(), status: "active" as const };
+      return { ...latest, suppliers: [...latest.suppliers, supplier], audit: audit(latest, "Supplier created", `${supplier.name} added to the supplier directory.`) };
+    });
+    return true;
+  }, [updateStore]);
+
+  const updateProduct = useCallback((productId: string, input: NewProductInput) => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role) || current.products.some((product) => product.id !== productId && product.sku.toLowerCase() === input.sku.trim().toLowerCase())) return false;
+    updateStore((latest) => {
+      if (isReadOnly(latest.role) || !latest.products.some((product) => product.id === productId) || latest.products.some((product) => product.id !== productId && product.sku.toLowerCase() === input.sku.trim().toLowerCase())) return latest;
+      return {
+        ...latest,
+        products: latest.products.map((product) => product.id === productId ? {
+          ...product,
+          sku: input.sku.trim(),
+          name: input.name.trim(),
+          category: input.category,
+          hsn: input.hsn.trim(),
+          gstRate: input.gstRate / 100,
+          purchasePrice: round2(input.purchasePrice),
+          sellingPrice: round2(input.sellingPrice),
+          minStock: input.minStock,
+        } : product),
+        audit: audit(latest, "Product updated", `${input.sku.trim()} · ${input.name.trim()} product master details updated.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const setProductStatus = useCallback((productId: string, status: "active" | "inactive") => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const product = current.products.find((item) => item.id === productId);
+      if (!product || product.status === status) return current;
+      return {
+        ...current,
+        products: current.products.map((item) => item.id === productId ? { ...item, status } : item),
+        audit: audit(current, status === "inactive" ? "Product archived" : "Product reactivated", `${product.sku} · ${product.name}.`),
+      };
+    });
+  }, [updateStore]);
+
+  const recordSale = useCallback((input: NewSaleInput) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const product = current.products.find((item) => item.id === input.productId);
+      if (!product || product.status !== "active") return current;
+
+      const taxType = taxTreatmentForPlaceOfSupply(input.placeOfSupplyCode, current.workspace.stateCode);
+
+      const documentId = newRecordId("doc");
+      const line = makeSaleLine({
+        id: newRecordId("line"),
+        product,
+        qty: input.qty,
+        gross: input.gross,
+        discount: input.discount || 0,
+        taxType,
+      });
+
+      const document: SaleDocument = {
+        id: documentId,
+        type: "invoice",
+        documentNumber: isDemoMode()
+          ? `demo-${String(Date.now()).slice(-6)}`
+          : `CSL-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+        documentDate: input.documentDate,
+        orderDate: input.documentDate,
+        orderId: input.orderId?.trim() || (isDemoMode() ? `DEMO-${Date.now()}` : ""),
+        platform: input.platform,
+        customerState: input.customerState,
+        placeOfSupplyCode: input.placeOfSupplyCode,
+        taxType,
+        status: "issued",
+        paymentStatus: input.paymentStatus,
+        settlementStatus: "not_settled",
+        stockReturnStatus: "not_applicable",
+        notes: isDemoMode() ? "Created from the demo sale form." : "Recorded from the sale form.",
+        lines: [line],
+        charges: [],
+      };
+
+      return {
+        ...current,
+        saleDocuments: [document, ...current.saleDocuments],
+        audit: audit(
+          current,
+          "Invoice recorded",
+          `${document.documentNumber} for ${product.name} was recorded.`,
+        ),
+      };
+    });
+  }, [updateStore]);
+
+  const recordPurchase = useCallback((input: NewPurchaseInput) => {
+    const current = stateRef.current;
+    const validSupplier = !input.supplierId || current.suppliers.some((supplier) => supplier.id === input.supplierId);
+    const product = current.products.find((item) => item.id === input.productId);
+    if (isReadOnly(current.role) || !product || product.status !== "active" || !validSupplier || !Number.isFinite(input.qty) || input.qty <= 0 || !Number.isFinite(input.unitCost) || input.unitCost < 0 || !isValidIsoDate(input.date)) return false;
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const product = current.products.find((item) => item.id === input.productId);
+      if (!product || product.status !== "active") return current;
+
+      return {
+        ...current,
+        purchases: [
+          {
+            id: newRecordId("purchase"),
+            date: input.date,
+            invoiceNo: input.invoiceNo || "Nil",
+            supplierId: input.supplierId,
+            paymentMode: input.paymentMode,
+            paymentStatus: input.paymentStatus,
+            lines: [
+              {
+                id: newRecordId("purchase_line"),
+                productId: product.id,
+                description: product.name,
+                qty: input.qty,
+                unitCost: input.unitCost,
+                total: round2(input.qty * input.unitCost),
+              },
+            ],
+          },
+          ...current.purchases,
+        ],
+        audit: audit(
+          current,
+          "Purchase recorded",
+          `${input.qty} × ${product.name} added at ₹${input.unitCost}.`,
+        ),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const recordExpense = useCallback((input: NewExpenseInput) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const expense: Expense = {
+        id: newRecordId("expense"),
+        date: input.date,
+        type: input.type,
+        description: input.description,
+        amount: input.amount,
+        paymentMode: input.paymentMode,
+        includeInCashFlow: true,
+      };
+      return {
+        ...current,
+        expenses: [expense, ...current.expenses],
+        audit: audit(
+          current,
+          "Expense recorded",
+          `${input.type} for ₹${input.amount} was added.`,
+        ),
+      };
+    });
+  }, [updateStore]);
+
+  const updateMapping = useCallback((rowId: string, productId: string) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      return {
+        ...current,
+        importRows: current.importRows.map((row) =>
+          row.id === rowId
+            ? {
+                ...row,
+                mappedProductId: productId,
+                status: "ready",
+              }
+            : row,
+        ),
+        audit: audit(
+          current,
+          "Import mapping confirmed",
+          `Row ${rowId} mapped to ${productId}. The raw platform value is preserved.`,
+        ),
+      };
+    });
+  }, [updateStore]);
+
+  const ignoreImportRow = useCallback((rowId: string) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      return {
+        ...current,
+        importRows: current.importRows.map((row) =>
+          row.id === rowId ? { ...row, status: "ignored" } : row,
+        ),
+        audit: audit(current, "Import row ignored", `Row ${rowId} was ignored.`),
+      };
+    });
+  }, [updateStore]);
+
+  const stageImportRows = useCallback((rows: ImportRow[]) => {
+    if (rows.length === 0) return;
+
+    const batchId = isDemoMode() ? rows[0].batchId : crypto.randomUUID();
+    const stagedRows = isDemoMode()
+      ? rows
+      : rows.map((row) => ({
+          ...row,
+          id: crypto.randomUUID(),
+          batchId,
+          suggestedProductId: stateRef.current.products.some((product) => product.id === row.suggestedProductId)
+            ? row.suggestedProductId
+            : "",
+          mappedProductId: stateRef.current.products.some((product) => product.id === row.mappedProductId)
+            ? row.mappedProductId
+            : undefined,
+        }));
+
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const existingOrderKeys = new Set(
+        current.importRows.map((row) => `${row.platform}:${row.platformOrderId}:${row.sourceLineNo ?? row.platformSku}:${row.platformSku}`),
+      );
+      const uniqueRows = stagedRows.filter((row) => {
+        const key = `${row.platform}:${row.platformOrderId}:${row.sourceLineNo ?? row.platformSku}:${row.platformSku}`;
+        if (existingOrderKeys.has(key)) return false;
+        existingOrderKeys.add(key);
+        return true;
+      });
+
+      if (uniqueRows.length === 0) return current;
+      return {
+        ...current,
+        importRows: [...uniqueRows, ...current.importRows],
+        audit: audit(
+          current,
+          "Import file staged",
+          `${uniqueRows.length} new rows were added for review; duplicates were skipped.`,
+        ),
+      };
+    });
+  }, [updateStore]);
+
+  const postReadyImports = useCallback(() => {
+    const readyRows = state.importRows.filter(
+      (row) =>
+        row.status === "ready" &&
+        row.mappedProductId &&
+        row.documentDate &&
+        isValidIsoDate(row.documentDate) &&
+        !currentDocumentOrderExists(state.saleDocuments, row),
+    );
+    if (readyRows.length === 0) return 0;
+
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const existing = new Set(current.saleDocuments.map((document) => document.id));
+      const documents: SaleDocument[] = [];
+      const postedRowIds: string[] = [];
+
+      for (const row of current.importRows) {
+        if (row.status !== "ready" || !row.mappedProductId) continue;
+        if (!row.documentDate || !isValidIsoDate(row.documentDate)) continue;
+        if (current.saleDocuments.some((document) => document.notes === `Imported from staging row ${row.id}.`)) continue;
+        const documentId = isDemoMode() ? `doc_imp_${row.id}` : newRecordId("document");
+        if (existing.has(documentId)) continue;
+        const product = current.products.find((item) => item.id === row.mappedProductId);
+        if (!product) continue;
+
+        const customerState = row.customerState?.trim() || current.workspace.state;
+        const placeOfSupplyCode = row.placeOfSupplyCode?.trim() || current.workspace.stateCode;
+        const taxType = taxTreatmentForPlaceOfSupply(placeOfSupplyCode, current.workspace.stateCode);
+
+        documents.push({
+          id: documentId,
+          type: "invoice",
+          documentNumber: isDemoMode()
+            ? `imp-${row.platformOrderId.slice(-6)}`
+            : `IMP-${Date.now()}-${documents.length + 1}`,
+          documentDate: row.documentDate,
+          orderDate: row.orderDate ?? row.documentDate,
+          orderId: row.platformOrderId,
+          platform: row.platform,
+          customerState,
+          placeOfSupplyCode,
+          taxType,
+          status: "issued",
+          paymentStatus: "pending",
+          settlementStatus: "not_settled",
+          stockReturnStatus: "not_applicable",
+          notes: `Imported from staging row ${row.id}.`,
+          lines: [
+            makeSaleLine({
+              id: newRecordId("line"),
+              product,
+              qty: row.qty,
+              gross: row.gross,
+              discount: row.discount,
+              taxType,
+            }),
+          ],
+          charges: [],
+        });
+        postedRowIds.push(row.id);
+        existing.add(documentId);
+      }
+
+      if (documents.length === 0) return current;
+
+      return {
+        ...current,
+        saleDocuments: [...documents, ...current.saleDocuments],
+        importRows: current.importRows.map((row) =>
+          postedRowIds.includes(row.id) ? { ...row, status: "imported" } : row,
+        ),
+        audit: audit(
+          current,
+          "Imports posted",
+          `${documents.length} staged rows were converted into invoices; duplicates and undated rows were skipped.`,
+        ),
+      };
+    });
+    return readyRows.length;
+  }, [state.importRows, state.saleDocuments, updateStore]);
+
+  const setCapital = useCallback((amount: number, note?: string) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const next = round2(amount);
+      return {
+        ...current,
+        workspace: { ...current.workspace, capital: next },
+        audit: audit(
+          current,
+          "Capital reconciled",
+          note?.trim()
+            ? `Capital set to ${next}. ${note.trim()}`
+            : `Capital set to ${next}.`,
+        ),
+      };
+    });
+  }, [updateStore]);
+
+  const updateWorkspaceConfiguration = useCallback((filingFrequency: "monthly" | "quarterly", periodStart: string) => {
+    const current = stateRef.current;
+    if (current.role !== "owner" || !isValidIsoDate(periodStart)) return false;
+    updateStore((latest) => {
+      if (latest.role !== "owner") return latest;
+      if (latest.workspace.settings?.filing_frequency === filingFrequency && latest.workspace.periodStart === periodStart) return latest;
+      return {
+        ...latest,
+        workspace: { ...latest.workspace, periodStart, settings: { ...latest.workspace.settings, filing_frequency: filingFrequency } },
+        audit: audit(latest, "GST configuration updated", `Filing frequency set to ${filingFrequency}; registration effective date set to ${periodStart}.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const updatePricingDefaults = useCallback((defaults: PricingDefaults) => {
+    const current = stateRef.current;
+    if (current.role !== "owner") return false;
+    updateStore((latest) => {
+      if (latest.role !== "owner") return latest;
+      return {
+        ...latest,
+        workspace: {
+          ...latest.workspace,
+          settings: {
+            ...latest.workspace.settings,
+            pricing_defaults: defaults,
+            pricing_defaults_prompt_pending: false,
+          },
+        },
+        audit: audit(latest, "Pricing defaults updated", `Default platform set to ${defaults.platform}; pricing calculator defaults saved.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
+  const dismissPricingDefaultsPrompt = useCallback(() => {
+    updateStore((latest) => {
+      if (latest.role !== "owner" || !latest.workspace.settings?.pricing_defaults_prompt_pending) return latest;
+      return {
+        ...latest,
+        workspace: {
+          ...latest.workspace,
+          settings: { ...latest.workspace.settings, pricing_defaults_prompt_pending: false },
+        },
+      };
+    });
+  }, [updateStore]);
+
+  const setSettlementStatus = useCallback(
+    (documentId: string, status: SettlementStatus) => {
+      updateStore((current) => {
+        if (isReadOnly(current.role)) return current;
+        return {
+          ...current,
+          saleDocuments: current.saleDocuments.map((doc) =>
+            doc.id === documentId ? { ...doc, settlementStatus: status } : doc,
+          ),
+          audit: audit(
+            current,
+            "Settlement updated",
+            `Document ${documentId} marked ${status.replace(/_/g, " ")}.`,
+          ),
+        };
+      });
+    },
+    [updateStore],
+  );
+
+  const recordCreditNote = useCallback((input: NewCreditNoteInput) => {
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const original = current.saleDocuments.find(
+        (doc) => doc.id === input.originalDocumentId && doc.type === "invoice",
+      );
+      if (!original) return current;
+
+      const documentId = newRecordId("credit_note");
+      const creditNote: SaleDocument = {
+        id: documentId,
+        type: "credit_note",
+        documentNumber: isDemoMode()
+          ? `cn-${String(Date.now()).slice(-6)}`
+          : `CN-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+        documentDate: input.documentDate,
+        orderDate: original.orderDate,
+        orderId: original.orderId,
+        platform: original.platform,
+        customerState: original.customerState,
+        placeOfSupplyCode: original.placeOfSupplyCode,
+        taxType: original.taxType,
+        status: "issued",
+        paymentStatus: "refunded",
+        settlementStatus: "not_settled",
+        stockReturnStatus: "pending",
+        originalDocumentId: original.id,
+        originalDocumentNumber: original.documentNumber,
+        notes:
+          input.reason?.trim() ||
+          `Credit note against ${original.documentNumber}.`,
+        lines: original.lines.map((line, index) => ({
+          ...line,
+          id: newRecordId(`credit_line_${index + 1}`),
+        })),
+        charges: original.charges.map((charge, index) => ({
+          ...charge,
+          id: newRecordId(`credit_charge_${index + 1}`),
+        })),
+      };
+
+      return {
+        ...current,
+        saleDocuments: [creditNote, ...current.saleDocuments],
+        audit: audit(
+          current,
+          "Credit note issued",
+          `${creditNote.documentNumber} corrects ${original.documentNumber}. Stock changes only when the return is physically received.`,
+        ),
+      };
+    });
+  }, [updateStore]);
+
+  const setStockReturnStatus = useCallback(
+    (documentId: string, status: StockReturnStatus) => {
+        updateStore((current) => {
+        if (isReadOnly(current.role)) return current;
+        return {
+          ...current,
+          saleDocuments: current.saleDocuments.map((doc) =>
+            doc.id === documentId ? { ...doc, stockReturnStatus: status } : doc,
+          ),
+          audit: audit(
+            current,
+            "Stock return updated",
+            `Document ${documentId} return marked ${status.replace(/_/g, " ")}.`,
+          ),
+        };
+      });
+    },
+    [updateStore],
+  );
+
+  const resetDemo = useCallback(() => {
+    if (!isDemoMode()) return;
+    window.localStorage.removeItem(STORAGE_KEY);
+    const seed = cloneSeed();
+    stateRef.current = seed;
+    setState(seed);
+  }, []);
+
+  const recordAudit = useCallback((action: string, detail: string) => {
+    if (!isDemoMode()) return;
+    updateStore((current) => ({ ...current, audit: audit(current, action, detail) }));
+  }, [updateStore]);
+
+  const getArchive = useCallback(() => JSON.stringify(state, null, 2), [state]);
+
+  const restoreState = useCallback(
+    (json: string) => {
+      if (!isDemoMode()) return false;
+      try {
+        const parsed = JSON.parse(json) as unknown;
+        if (!isValidState(parsed)) return false;
+        if (isReadOnly(state.role)) return false;
+        const next = {
+          ...parsed,
+          role: state.role,
+          audit: audit(parsed, "Books restored", "State restored from an archive file."),
+        };
+        stateRef.current = next;
+        setState(next);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [state.role],
+  );
+
+  const value = useMemo(
+    () => ({
+      state,
+      hydrated,
+      connectionStatus,
+      connectionError,
+      signOut,
+      setRole,
+      createProduct,
+      createSupplier,
+      updateProduct,
+      setProductStatus,
+      recordSale,
+      recordPurchase,
+      recordExpense,
+      updateMapping,
+      ignoreImportRow,
+      postReadyImports,
+      resetDemo,
+      stageImportRows,
+      setCapital,
+      updateWorkspaceConfiguration,
+      updatePricingDefaults,
+      dismissPricingDefaultsPrompt,
+      setSettlementStatus,
+      recordCreditNote,
+      setStockReturnStatus,
+      recordAudit,
+      restoreState,
+      getArchive,
+    }),
+    [
+      state,
+      hydrated,
+      connectionStatus,
+      connectionError,
+      signOut,
+      setRole,
+      createProduct,
+      createSupplier,
+      updateProduct,
+      setProductStatus,
+      recordSale,
+      recordPurchase,
+      recordExpense,
+      updateMapping,
+      ignoreImportRow,
+      postReadyImports,
+      resetDemo,
+      stageImportRows,
+      setCapital,
+      updateWorkspaceConfiguration,
+      updatePricingDefaults,
+      dismissPricingDefaultsPrompt,
+      setSettlementStatus,
+      recordCreditNote,
+      setStockReturnStatus,
+      recordAudit,
+      restoreState,
+      getArchive,
+    ],
+  );
+
+  return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
+}
+
+export function useDemo() {
+  const context = useContext(DemoContext);
+  if (!context) throw new Error("useDemo must be used inside DemoProvider");
+  return context;
+}

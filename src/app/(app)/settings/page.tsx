@@ -1,0 +1,603 @@
+"use client";
+
+import { useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Building2,
+  Crown,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Upload,
+  UserRoundCheck,
+} from "lucide-react";
+import { useDemo } from "@/components/demo-provider";
+import {
+  AccessDenied,
+  Badge,
+  Card,
+  CardHeader,
+  Input,
+  Label,
+  PageHeader,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/ui";
+import { formatDate, formatINR } from "@/lib/accounting";
+import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { SELLING_PLATFORMS } from "@/lib/types";
+import type { PricingDefaults, Role, SellingPlatform } from "@/lib/types";
+
+type PricingDefaultsForm = {
+  platform: SellingPlatform;
+  commissions: Record<SellingPlatform, string>;
+  gstPercent: string;
+  returnLossPercent: string;
+  returnChargePerProduct: string;
+  deliveryHomeToHub: string;
+  transportCost: string;
+  packagingCost: string;
+  targetProfitPercent: string;
+  openingCash: string;
+};
+
+const baseCommissions = Object.fromEntries(
+  SELLING_PLATFORMS.map((platform) => [platform, platform === "Amazon" || platform === "Flipkart" ? "5" : "0"]),
+) as Record<SellingPlatform, string>;
+
+function pricingFormFrom(defaults?: PricingDefaults, profilePlatform?: SellingPlatform): PricingDefaultsForm {
+  const commissions = { ...baseCommissions, ...defaults?.commissions };
+  return {
+    platform: defaults?.platform ?? profilePlatform ?? "Meesho",
+    commissions: Object.fromEntries(SELLING_PLATFORMS.map((platform) => [platform, String(commissions[platform] ?? 0)])) as Record<SellingPlatform, string>,
+    gstPercent: defaults?.gstPercent == null ? "" : String(defaults.gstPercent),
+    returnLossPercent: defaults?.returnLossPercent == null ? "" : String(defaults.returnLossPercent),
+    returnChargePerProduct: defaults?.returnChargePerProduct == null ? "" : String(defaults.returnChargePerProduct),
+    deliveryHomeToHub: defaults?.deliveryHomeToHub == null ? "" : String(defaults.deliveryHomeToHub),
+    transportCost: defaults?.transportCost == null ? "" : String(defaults.transportCost),
+    packagingCost: defaults?.packagingCost == null ? "" : String(defaults.packagingCost),
+    targetProfitPercent: defaults?.targetProfitPercent == null ? "" : String(defaults.targetProfitPercent),
+    openingCash: defaults?.openingCash == null ? "" : String(defaults.openingCash),
+  };
+}
+
+function optionalNumber(value: string) {
+  return value.trim() === "" ? null : Number(value);
+}
+
+export default function SettingsPage() {
+  const { state, setRole, resetDemo, setCapital, getArchive, restoreState, recordExpense, updatePricingDefaults } = useDemo();
+  const [notice, setNotice] = useState("");
+  const [pricingForm, setPricingForm] = useState(() => pricingFormFrom(state.workspace.settings?.pricing_defaults, state.workspace.sellingPlatform));
+  const [pricingWorkspaceId, setPricingWorkspaceId] = useState(state.workspace.id);
+  const [capitalValue, setCapitalValue] = useState("");
+  const [capitalNote, setCapitalNote] = useState("");
+  const [expenseType, setExpenseType] = useState("");
+  const [expenseDesc, setExpenseDesc] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expensePayment, setExpensePayment] = useState("Cash");
+  const archiveInput = useRef<HTMLInputElement>(null);
+
+  if (pricingWorkspaceId !== state.workspace.id) {
+    setPricingWorkspaceId(state.workspace.id);
+    setPricingForm(pricingFormFrom(state.workspace.settings?.pricing_defaults, state.workspace.sellingPlatform));
+  }
+
+  if (!can(state.role, "view:settings")) {
+    return <AccessDenied role={ROLE_LABELS[state.role]} />;
+  }
+
+  const canManage = can(state.role, "manage:settings");
+  const savePricingDefaults = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const percentageFields = [pricingForm.gstPercent, pricingForm.returnLossPercent, pricingForm.targetProfitPercent, ...SELLING_PLATFORMS.map((platform) => pricingForm.commissions[platform])];
+    const amountFields = [pricingForm.returnChargePerProduct, pricingForm.deliveryHomeToHub, pricingForm.transportCost, pricingForm.packagingCost, pricingForm.openingCash];
+    if (percentageFields.some((value) => value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)) || amountFields.some((value) => value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0))) {
+      setNotice("Enter percentages from 0 to 100 and non-negative cost amounts.");
+      return;
+    }
+    const defaults: PricingDefaults = {
+      platform: pricingForm.platform,
+      commissions: Object.fromEntries(SELLING_PLATFORMS.map((platform) => [platform, Number(pricingForm.commissions[platform]) || 0])) as Record<SellingPlatform, number>,
+      gstPercent: optionalNumber(pricingForm.gstPercent),
+      returnLossPercent: optionalNumber(pricingForm.returnLossPercent),
+      returnChargePerProduct: optionalNumber(pricingForm.returnChargePerProduct),
+      deliveryHomeToHub: optionalNumber(pricingForm.deliveryHomeToHub),
+      transportCost: optionalNumber(pricingForm.transportCost),
+      packagingCost: optionalNumber(pricingForm.packagingCost),
+      targetProfitPercent: optionalNumber(pricingForm.targetProfitPercent),
+      openingCash: optionalNumber(pricingForm.openingCash),
+    };
+    if (updatePricingDefaults(defaults)) setNotice("Pricing defaults saved. The calculator uses them whenever an input is left blank.");
+    else setNotice("Only the workspace Owner can update pricing defaults.");
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Workspace controls"
+        title="Settings, roles and audit"
+        description={state.workspace.isDemo
+          ? "Workspace identity, demo roles, data-source caveats and the audit trail."
+          : "Workspace identity, member access and the Supabase audit trail."}
+        actions={state.workspace.isDemo ? (
+  <Badge tone="warning">Demo workspace</Badge>
+) : null}
+      />
+
+      {notice ? (
+        <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] leading-5 text-on-success-container" role="status">
+          {notice}
+        </div>
+      ) : null}
+
+      <div id="default-configuration" className="scroll-mt-6">
+      <Card>
+        <CardHeader
+          title="Default configuration"
+          description="Pricing rates and costs fill blank calculator inputs and can be overridden per product. Opening cash is saved separately as a business reference."
+          action={<Badge tone="primary">Product pricing</Badge>}
+        />
+        <form onSubmit={savePricingDefaults} className="space-y-6 p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="default-platform">Main selling platform</Label>
+              <select id="default-platform" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={pricingForm.platform} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, platform: event.target.value as SellingPlatform })}>
+                {SELLING_PLATFORMS.map((platform) => <option key={platform} value={platform}>{platform}</option>)}
+              </select>
+              <p className="mt-1 text-[11px] text-on-surface-variant">Initially selected from your business profile.</p>
+            </div>
+            <div>
+              <Label htmlFor="default-gst">GST rate (%)</Label>
+              <Input id="default-gst" type="number" min="0" max="100" step="0.01" placeholder="Enter your usual GST rate" value={pricingForm.gstPercent} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, gstPercent: event.target.value })} />
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-3"><h3 className="text-sm font-bold text-on-surface">Platform commission</h3><p className="mt-1 text-xs text-on-surface-variant">Amazon and Flipkart start at 5%; other platforms start at 0%. Adjust these to match your actual plan.</p></div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {SELLING_PLATFORMS.map((platform) => <div key={platform}><Label htmlFor={`commission-${platform}`}>{platform} commission (%)</Label><Input id={`commission-${platform}`} type="number" min="0" max="100" step="0.01" value={pricingForm.commissions[platform]} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, commissions: { ...pricingForm.commissions, [platform]: event.target.value } })} /></div>)}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-3 text-sm font-bold text-on-surface">Costs and targets</h3>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div><Label htmlFor="default-return-loss">Expected return rate (%)</Label><Input id="default-return-loss" type="number" min="0" max="100" step="0.01" placeholder="For example, 20 returned orders per 100" value={pricingForm.returnLossPercent} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, returnLossPercent: event.target.value })} /></div>
+              <div><Label htmlFor="default-return-charge">Return charge per return (₹)</Label><Input id="default-return-charge" type="number" min="0" step="0.01" placeholder="Enter the fee for one returned order" value={pricingForm.returnChargePerProduct} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, returnChargePerProduct: event.target.value })} /></div>
+              <div><Label htmlFor="default-delivery">Delivery boy: home to hub (₹)</Label><Input id="default-delivery" type="number" min="0" step="0.01" placeholder="Enter delivery cost per product" value={pricingForm.deliveryHomeToHub} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, deliveryHomeToHub: event.target.value })} /></div>
+              <div><Label htmlFor="default-transport">Transport cost (₹)</Label><Input id="default-transport" type="number" min="0" step="0.01" placeholder="Enter transport cost per product" value={pricingForm.transportCost} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, transportCost: event.target.value })} /></div>
+              <div><Label htmlFor="default-packaging">Packaging cost (₹)</Label><Input id="default-packaging" type="number" min="0" step="0.01" placeholder="Enter packaging cost per product" value={pricingForm.packagingCost} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, packagingCost: event.target.value })} /></div>
+              <div><Label htmlFor="default-profit">Target profit (%)</Label><Input id="default-profit" type="number" min="0" max="100" step="0.01" placeholder="Enter target profit percentage" value={pricingForm.targetProfitPercent} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, targetProfitPercent: event.target.value })} /></div>
+              <div><Label htmlFor="default-opening-cash">Opening cash (₹)</Label><Input id="default-opening-cash" type="number" min="0" step="0.01" placeholder="Enter opening cash" value={pricingForm.openingCash} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, openingCash: event.target.value })} /></div>
+            </div>
+          <p className="mt-2 text-[11px] leading-4 text-on-surface-variant">Opening cash is saved as a business reference. It does not change the workspace owner-capital value or accounting records.</p>
+          </div>
+          {canManage ? <div className="flex justify-end border-t border-outline-variant pt-4"><button type="submit" className={primaryButtonClass}>Save default configuration</button></div> : <p className="border-t border-outline-variant pt-4 text-xs text-on-surface-variant">Only the Owner can change pricing defaults.</p>}
+        </form>
+      </Card>
+      </div>
+
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[0.95fr_1.05fr]">
+        <Card>
+          <CardHeader
+            title="Business profile"
+            description={state.workspace.isDemo ? "Confirmed identity for the Q3 pack. Read-only in the demo." : "Business identity stored in your Supabase workspace."}
+            action={<Badge tone="primary">GSTIN captured</Badge>}
+          />
+          <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <Field label="Trade name" value={state.workspace.tradeName} />
+            <Field label="Legal name" value={state.workspace.legalName} />
+            <Field label="GSTIN" value={state.workspace.gstin} mono />
+            <Field label="State / code" value={`${state.workspace.state} · ${state.workspace.stateCode}`} />
+            <Field label="Books start" value={formatDate(state.workspace.periodStart)} />
+            <Field label="Owner capital" value={formatINR(state.workspace.capital)} />
+            <Field label="Plan status" value="Subscriptions — Coming Soon" />
+            <Field label="Platform support" value="Contact your Cresco administrator" />
+          </div>
+          {state.workspace.isDemo ? <div className="border-t border-outline-variant px-5 py-3">
+            <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3 py-2 text-[11px] leading-4 text-on-warning-container">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Capital is {formatINR(state.workspace.capital)} here, but the workbook shows
+              ₹13,000 opening cash. Reconcile before importing real books.
+            </div>
+            {canManage ? (
+              <form
+                className="mt-3 space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const amount =
+                    capitalValue.trim() === ""
+                      ? state.workspace.capital
+                      : Number(capitalValue);
+                  if (!Number.isFinite(amount) || amount < 0) {
+                    setNotice("Enter a valid non-negative capital amount.");
+                    return;
+                  }
+                  setCapital(amount, capitalNote);
+                  setNotice(`Owner capital reconciled to ${formatINR(amount)}.`);
+                  setCapitalValue("");
+                  setCapitalNote("");
+                }}
+              >
+                <div className="flex flex-wrap items-end gap-2">
+                  <div>
+                    <Label htmlFor="capital">New capital (₹)</Label>
+                    <Input
+                      id="capital"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={capitalValue}
+                      onChange={(event) => setCapitalValue(event.target.value)}
+                      placeholder={String(state.workspace.capital)}
+                      className="w-40"
+                    />
+                  </div>
+                  <div className="min-w-48 flex-1">
+                    <Label htmlFor="capital-note">Reason (optional)</Label>
+                    <Input
+                      id="capital-note"
+                      value={capitalNote}
+                      onChange={(event) => setCapitalNote(event.target.value)}
+                      placeholder="e.g. Reconciled to workbook opening cash"
+                    />
+                  </div>
+                  <button type="submit" className={primaryButtonClass}>
+                    Update capital
+                  </button>
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    onClick={() => {
+                      setCapital(13000, "Reconciled to workbook opening cash ₹13,000.");
+                      setNotice("Owner capital set to ₹13,000 from the workbook.");
+                    }}
+                  >
+                    Use workbook ₹13,000
+                  </button>
+                </div>
+                <p className="text-[11px] leading-4 text-on-surface-variant">
+                  The original ₹26,000 vs ₹13,000 discrepancy stays flagged in the audit
+                  trail. This records your chosen opening capital, it does not hide the fact.
+                </p>
+              </form>
+            ) : null}
+          </div> : null}
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Subscriptions"
+            description="No billing, checkout or webhook flow is included in this build."
+            action={<Badge tone="neutral">Static card</Badge>}
+          />
+          <div className="p-5">
+            <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-low p-5 text-center">
+              <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-[#d7eaff] text-[#003352]">
+                <Sparkles className="size-5" aria-hidden />
+              </span>
+              <h3 className="mt-2 font-display text-[18px] font-semibold text-on-surface">
+                Subscriptions are coming soon
+              </h3>
+              <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-on-surface-variant">
+                {state.workspace.isDemo
+                  ? "The seller ledger is free during the demo. Plan limits, invoices and payment collection are intentionally out of scope for this phase."
+                  : "Plan limits, subscription invoices and payment collection are not enabled yet."}
+              </p>
+            </div>
+            <div className="mt-4 flex items-start gap-2 text-[11px] leading-4 text-on-surface-variant">
+              <Store className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+              {state.workspace.isDemo
+                ? "No plan gating is enforced in the demo. The production schema reserves a workspace subscription table for later."
+                : "Subscription billing is not enabled for this workspace yet."}
+            </div>
+          </div>
+        </Card>
+      </section>
+
+      <Card>
+        <CardHeader
+          title="Role model"
+          description={state.workspace.isDemo
+            ? "Explore the available role views. Live access is governed by membership and database RLS."
+            : "Your role comes from Supabase workspace membership and is enforced by database RLS."}
+          action={<Badge tone="secondary">{state.workspace.isDemo ? "3 workspace roles" : "Workspace role"}</Badge>}
+        />
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          {(state.workspace.isDemo ? Object.keys(ROLE_LABELS) as Role[] : [state.role]).map((role) => (
+            <div
+              key={role}
+              className={`rounded-xl border p-3 ${
+                state.role === role
+                  ? "border-primary-container bg-[#edf6ff]"
+                  : "border-outline-variant bg-surface-container-lowest"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[12px] font-bold text-on-surface">
+                  {role === "owner" ? (
+                    <Crown className="size-3.5 text-primary" aria-hidden />
+                  ) : role === "staff" ? (
+                    <UserRoundCheck className="size-3.5 text-primary" aria-hidden />
+                  ) : role === "ca" ? (
+                    <ShieldCheck className="size-3.5 text-primary" aria-hidden />
+                  ) : (
+                    <ShieldCheck className="size-3.5 text-primary" aria-hidden />
+                  )}
+                  {ROLE_LABELS[role]}
+                </span>
+                {state.role === role ? <Badge tone="primary">Active</Badge> : null}
+              </div>
+              <p className="mt-1 text-[11px] leading-4 text-on-surface-variant">
+                {ROLE_DESCRIPTIONS[role]}
+              </p>
+              {canManage && state.workspace.isDemo ? (
+                <button
+                  type="button"
+                  className="mt-2 text-[11px] font-bold text-primary hover:underline"
+                  onClick={() => {
+                    setRole(role);
+                    setNotice(`Demo view switched to ${ROLE_LABELS[role]}.`);
+                  }}
+                >
+                  Switch view
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+        <Card>
+          <CardHeader
+            title="Audit trail"
+            description={state.workspace.isDemo ? "Demo actions are shown here for this browser." : "Database triggers record workspace changes in Supabase."}
+            action={<Badge tone="neutral">{state.audit.length} entries</Badge>}
+          />
+          <div className="max-h-[360px] overflow-y-auto">
+            <table className="w-full min-w-[620px] text-left text-[12px]">
+              <thead className="sticky top-0 bg-surface-container-low text-[10px] uppercase tracking-[0.3px] text-on-surface-variant">
+                <tr>
+                  <th className="px-4 py-2.5 font-bold">When</th>
+                  <th className="px-3 py-2.5 font-bold">Actor</th>
+                  <th className="px-3 py-2.5 font-bold">Action</th>
+                  <th className="px-4 py-2.5 font-bold">Detail</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant">
+                {state.audit.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="px-4 py-2.5 font-mono text-[10px] text-on-surface-variant">
+                      {new Date(entry.at).toLocaleString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </td>
+                    <td className="px-3 py-2.5 text-on-surface">{entry.actor}</td>
+                    <td className="px-3 py-2.5">
+                      <Badge tone="neutral">{entry.action}</Badge>
+                    </td>
+                    <td className="px-4 py-2.5 leading-4 text-on-surface-variant">
+                      {entry.detail}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              title="Data and privacy"
+              description={state.workspace.isDemo ? "Demo defaults chosen for this phase." : "Supabase workspace data is protected by row-level security."}
+            />
+            <div className="space-y-3 p-4 text-[12px] leading-5 text-on-surface-variant">
+              <p className="flex gap-2">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                Only order, tax and product fields are extracted from PDFs. PII is
+                minimised and documents stay private.
+              </p>
+              <p className="flex gap-2">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                The browser uses only the public key; row-level security protects
+                authenticated writes. The service-role key stays server-only.
+              </p>
+              <p className="flex gap-2">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                Marketplace imports are one-way, idempotent and audited.
+              </p>
+            </div>
+          </Card>
+
+          {state.workspace.isDemo ? <Card>
+            <CardHeader title="Demo controls" description="Local browser state only." />
+            <div className="p-4">
+              <p className="text-[12px] leading-5 text-on-surface-variant">
+                State is stored under <code className="font-mono text-[11px]">cresco.demo.v1</code> in
+                this browser. Resetting restores the synthetic seed. Export a backup
+                before destructive changes, or restore from a saved archive.
+                <span className="ml-2 text-[10px] font-bold text-warning">
+                  November 2026 fixture (provisional) — GST rates and HSN inferred from
+                  demo‑data product master; flagged provisional — not for filing.
+                </span>
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  onClick={() => {
+                    const blob = new Blob([getArchive()], { type: "application/json" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = `cresco-books-${new Date().toISOString().slice(0, 10)}.json`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                    setNotice("Workspace archive downloaded.");
+                  }}
+                >
+                  <Download className="size-4" aria-hidden />
+                  Download backup
+                </button>
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  onClick={() => archiveInput.current?.click()}
+                >
+                  <Upload className="size-4" aria-hidden />
+                  Restore archive
+                </button>
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  onClick={() => {
+                    resetDemo();
+                    setNotice("Demo data restored to the original synthetic seed.");
+                  }}
+                >
+                  <RefreshCw className="size-4" aria-hidden />
+                  Reset demo data
+                </button>
+                <div className="mt-3 flex flex-col gap-2">
+                  <label className="text-[11px] font-bold text-on-surface">Add expense</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="expense-type">Type</Label>
+                      <Input
+                        id="expense-type"
+                        value={expenseType}
+                        onChange={(event) => setExpenseType(event.target.value)}
+                        placeholder="e.g. Travel, Packaging, Office"
+                        className="w-40"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="expense-amount">Amount (₹)</Label>
+                      <Input
+                        id="expense-amount"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={expenseAmount}
+                        onChange={(event) => setExpenseAmount(event.target.value)}
+                        className="w-40"
+                      />
+                    </div>
+                  </div>
+                  <Label htmlFor="expense-desc">Description</Label>
+                  <Input
+                    id="expense-desc"
+                    value={expenseDesc}
+                    onChange={(event) => setExpenseDesc(event.target.value)}
+                    placeholder="e.g. Travel to client site"
+                    className="w-full"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="expense-payment">Payment mode</Label>
+                      <select
+                        id="expense-payment"
+                        value={expensePayment}
+                        onChange={(event) => setExpensePayment(event.target.value)}
+                        className="rounded-lg border border-outline-variant bg-surface-container-lowest p-2"
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                      </select>
+                    </div>
+                    <div></div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!expenseType || !expenseAmount || Number(expenseAmount) <= 0) {
+                        setNotice("Enter valid expense type and amount > 0.");
+                        return;
+                      }
+                      recordExpense({
+                        date: new Date().toISOString().slice(0, 10),
+                        type: expenseType,
+                        description: expenseDesc,
+                        amount: Number(expenseAmount),
+                        paymentMode: expensePayment as "Cash" | "UPI" | "Bank Transfer",
+                      });
+                      setNotice(
+        `Expense recorded: ${expenseType} — ₹${expenseAmount}. Added to cash flow.`
+      );
+                      setExpenseType("");
+                      setExpenseDesc("");
+                      setExpenseAmount("");
+                      setExpensePayment("Cash");
+                    }}
+                  >
+                    <ShieldCheck className="size-4" aria-hidden />
+                    Record expense
+                  </button>
+                </div>
+              </div>
+              <input
+                ref={archiveInput}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  const text = await file.text();
+                  if (restoreState(text)) {
+                    setNotice("Workspace restored from archive.");
+                  } else {
+                    setNotice("Restore failed: invalid archive or role may not restore.");
+                  }
+                }}
+              />
+            </div>
+          </Card> : null}
+
+          <Card className="border-[#cfe3ff] bg-[#f5faff]">
+            <div className="p-4">
+              <div className="flex items-center gap-2">
+                <Building2 className="size-4 text-primary" aria-hidden />
+                <h2 className="font-display text-[15px] font-semibold text-[#003352]">
+                  Production note
+                </h2>
+              </div>
+              <p className="mt-1 text-[11px] leading-5 text-[#24526f]">
+                {state.workspace.isDemo
+                  ? "Workspace membership, RLS and audit triggers are defined in the Supabase migration."
+                  : "This workspace is connected to Supabase. Membership policies protect business records, and database triggers record changes."}
+              </p>
+            </div>
+          </Card>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div>
+      <p className="text-[10px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
+        {label}
+      </p>
+      <p
+        className={`mt-0.5 text-[13px] text-on-surface ${
+          mono ? "font-mono text-[12px]" : "font-semibold"
+        }`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}

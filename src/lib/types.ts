@@ -1,0 +1,217 @@
+export type WorkspaceRole = "owner" | "staff" | "ca";
+export type PlatformRole = "customer" | "admin";
+export type Role = WorkspaceRole;
+
+export type TaxType = "igst" | "cgst_sgst" | "exempt";
+
+export type DocumentType = "invoice" | "credit_note";
+
+export type DocumentStatus = "draft" | "issued" | "cancelled";
+
+export type PaymentStatus = "pending" | "paid" | "partial" | "refunded";
+
+export type SettlementStatus = "not_settled" | "pending" | "settled" | "partial";
+
+export type StockReturnStatus = "not_applicable" | "pending" | "received" | "not_returned";
+
+export type Platform = "Meesho" | "Amazon" | "Flipkart" | "Website" | "Offline";
+export const SELLING_PLATFORMS = ["Meesho", "Amazon", "Flipkart", "Shopify", "Own website", "Other"] as const;
+export type SellingPlatform = (typeof SELLING_PLATFORMS)[number];
+
+export interface PricingDefaults {
+  platform: SellingPlatform;
+  commissions: Record<SellingPlatform, number>;
+  gstPercent: number | null;
+  returnLossPercent: number | null;
+  returnChargePerProduct: number | null;
+  deliveryHomeToHub: number | null;
+  transportCost: number | null;
+  packagingCost: number | null;
+  targetProfitPercent: number | null;
+  openingCash: number | null;
+}
+
+export interface WorkspaceSettings {
+  filing_frequency?: "monthly" | "quarterly";
+  pricing_defaults?: PricingDefaults;
+  pricing_defaults_prompt_pending?: boolean;
+  [key: string]: unknown;
+}
+
+export type ProductStatus = "active" | "inactive" | "discontinued";
+
+export type SupplierStatus = "active" | "inactive";
+
+export type ImportStatus = "needs_review" | "ready" | "imported" | "ignored";
+
+export interface Workspace {
+  id: string;
+  name: string;
+  legalName: string;
+  tradeName: string;
+  gstin: string;
+  state: string;
+  stateCode: string;
+  periodStart: string;
+  capital: number;
+  isDemo: boolean;
+  sellingPlatform?: SellingPlatform;
+  settings?: WorkspaceSettings;
+}
+
+export interface PlatformListing {
+  platform: Platform;
+  platformSku: string;
+  platformDescription: string;
+  status: "active" | "inactive";
+}
+
+export interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  category: "Kitchen" | "Jewellery" | "Other";
+  hsn: string;
+  gstRate: number;
+  purchasePrice: number;
+  sellingPrice: number;
+  minStock: number;
+  status: ProductStatus;
+  listings: PlatformListing[];
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  area: string;
+  contact: string;
+  supplyType: "Product" | "Packaging" | "Other";
+  status: SupplierStatus;
+}
+
+export interface PurchaseLine {
+  id: string;
+  productId: string;
+  description: string;
+  qty: number;
+  unitCost: number;
+  total: number;
+}
+
+export interface Purchase {
+  id: string;
+  date: string;
+  invoiceNo: string;
+  supplierId: string;
+  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+  paymentStatus: "paid" | "pending";
+  lines: PurchaseLine[];
+}
+
+export interface SaleLine {
+  id: string;
+  productId: string;
+  description: string;
+  hsn: string;
+  qty: number;
+  gross: number;
+  discount: number;
+  taxable: number;
+  taxRate: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  total: number;
+}
+
+export interface SaleCharge {
+  id: string;
+  label: string;
+  hsn: string;
+  gross: number;
+  taxable: number;
+  taxRate: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  total: number;
+}
+
+export interface SaleDocument {
+  id: string;
+  type: DocumentType;
+  documentNumber: string;
+  documentDate: string;
+  orderId: string;
+  orderDate: string;
+  platform: Platform;
+  customerState: string;
+  placeOfSupplyCode: string;
+  taxType: TaxType;
+  status: DocumentStatus;
+  paymentStatus: PaymentStatus;
+  settlementStatus: SettlementStatus;
+  originalDocumentId?: string;
+  originalDocumentNumber?: string;
+  stockReturnStatus: StockReturnStatus;
+  notes?: string;
+  lines: SaleLine[];
+  charges: SaleCharge[];
+}
+
+export interface Expense {
+  id: string;
+  date: string;
+  type: string;
+  description: string;
+  amount: number;
+  paymentMode: "Cash" | "UPI" | "Bank Transfer";
+  includeInCashFlow: boolean;
+}
+
+export interface ImportRow {
+  id: string;
+  batchId: string;
+  sourceLineNo?: number;
+  platform: Platform;
+  platformOrderId: string;
+  platformSku: string;
+  description: string;
+  hsn: string;
+  qty: number;
+  gross: number;
+  discount: number;
+  taxable: number;
+  tax: number;
+  total: number;
+  suggestedProductId: string;
+  mappedProductId?: string;
+  confidence: number;
+  status: ImportStatus;
+  issues: string[];
+  documentDate?: string;
+  orderDate?: string;
+  customerState?: string;
+  placeOfSupplyCode?: string;
+  taxType?: TaxType;
+}
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+export interface DemoState {
+  workspace: Workspace;
+  role: Role;
+  products: Product[];
+  suppliers: Supplier[];
+  purchases: Purchase[];
+  saleDocuments: SaleDocument[];
+  expenses: Expense[];
+  importRows: ImportRow[];
+  audit: AuditEntry[];
+}

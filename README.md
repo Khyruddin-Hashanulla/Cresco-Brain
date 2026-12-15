@@ -1,0 +1,97 @@
+# Cresco Seller Ledger
+
+A multi-tenant seller ledger for Indian marketplace sellers. The first target is a Meesho seller in West Bengal, with GST-inclusive sales, credit notes, stock, expenses, import staging and a draft CA handoff.
+
+## Current status
+
+This repository is a **working demo** with synthetic data. It does not connect to Supabase yet and it is not filing-ready software.
+
+- Next.js `16.5.1` App Router, React `19.3.1`, Tailwind CSS v4, TypeScript.
+- Demo state is stored in browser `localStorage` under `cresco.demo.v1`.
+- A Supabase schema and RLS migration is included for the production path.
+- Subscriptions are a static “Coming Soon” card. There is no billing or checkout.
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. The home route redirects to `/dashboard`.
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
+
+## Demo pages
+
+| Route | Purpose |
+| --- | --- |
+| `/dashboard` | Net sales, GST, cash, stock and review flags |
+| `/sales` | Invoices and credit notes, GST-inclusive line detail |
+| `/purchases` | Supplier bills, stock-in and supplier directory |
+| `/products` | Product master, HSN, listing aliases and live stock |
+| `/calculator` | GST-inclusive break-even and margin simulator |
+| `/expenses` | Expense register and estimated cash reconciliation |
+| `/imports` | One-way import staging, SKU mapping and posting |
+| `/ca-pack` | Draft Q3 GST summary and CA review notes |
+| `/settings` | Profile, roles, audit trail and demo reset |
+
+Use the role switcher to review owner, staff, CA and platform-admin views. Staff cannot open the calculator, imports, CA pack or settings.
+
+## Accounting rules implemented
+
+- Customer prices are **GST-inclusive**. Tax is extracted from the document value, not added on top.
+- GST period follows the **document date**. Credit notes are reported in their own period.
+- Credit notes link to an original invoice. A financial credit note does not automatically add stock; physical return is separate.
+- Stock = purchases − invoiced quantities + received returns.
+- Purchases are assumed paid on the invoice date, clearly marked as an import assumption.
+- Issued sales documents are immutable in the database; corrections use credit notes.
+
+## Supabase setup
+
+1. Create a Supabase project.
+2. Run `supabase/migrations/0001_initial_schema.sql` in the SQL editor or through the Supabase CLI.
+3. Create the first auth user, then promote the platform admin by user id:
+
+```sql
+update public.profiles
+set is_platform_admin = true
+where id = (select id from auth.users where email = 'cresco.ecommerce@gmail.com');
+```
+
+Promotion is intentionally not automatic by email. Do not grant admin access from client-supplied values.
+
+4. Copy `.env.example` to `.env.local` and add the project URL, anon key and server-only service role key.
+5. Keep the service role key server-side only. All browser reads/writes must be governed by RLS.
+
+The migration creates a private `workspace-documents` Storage bucket. Files must be stored under `<workspace_id>/...`.
+
+## Data caveats carried into the demo
+
+- Owner-stated capital is **₹26,000**; the workbook shows **₹13,000** opening cash. Reconcile before real import.
+- October opening stock and purchase bills are missing. October COGS remains an estimate.
+- Meesho settlement, commission, TCS and bank remittance reports are deferred. Cash is explicitly partial.
+- October package: 22 invoices ₹10,037, 7 October credit notes ₹3,205, net ₹6,832, net taxable ₹5,789.83, net GST ₹1,042.17.
+- Four credit notes in the October folder are dated 5, 6 and 10 November and total ₹1,961. They belong to November.
+- Issued grinder invoices use HSN `761510`; the product master is `850940`. Preserve issued values and flag the mismatch.
+- TCS reports use `85094010`; normalise only for matching.
+- `taxable_shipping` is not additive in the source sample. Confirm with the CA before using it as revenue.
+- December order labels: 8 orders, ₹3,092.24, 7 COD / 1 prepaid, all IGST, no settlement.
+- Two November Meesho rows in the workbook are provisional.
+
+## Project layout
+
+```text
+src/app/(app)/*          Demo routes and shared shell
+src/components/*         Demo provider, shell and UI primitives
+src/lib/accounting.ts    GST extraction, stock, cash and summaries
+src/lib/demo-data.ts     Synthetic seed data
+src/lib/permissions.ts   Role permission map
+supabase/migrations/*    Production schema, RLS and audit
+```
+
+Source business files remain in the repository root: the workbook, GST reports, tax invoices and order labels.

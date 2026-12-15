@@ -1,0 +1,482 @@
+"use client";
+
+import { useRef, useState, useCallback } from "react";
+import type { ChangeEvent } from "react";
+import * as XLSX from "xlsx";
+import { useDemo } from "@/components/demo-provider";
+import {
+  AccessDenied,
+  Badge,
+  Card,
+  CardHeader,
+  PageHeader,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/ui";
+import { formatINR, round2 } from "@/lib/accounting";
+import { can, ROLE_LABELS } from "@/lib/permissions";
+import type { ImportRow, ImportStatus, Platform, Product } from "@/lib/types";
+
+type ImportFileResult = {
+  rows: ImportRow[];
+  errors: string[];
+};
+
+const PLATFORMS: Platform[] = ["Meesho", "Amazon", "Flipkart", "Website", "Offline"];
+
+function normalizeHeader(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function getField(row: Record<string, unknown>, aliases: string[]) {
+  const keys = new Set(aliases.map(normalizeHeader));
+  const entry = Object.entries(row).find(([header]) => keys.has(normalizeHeader(header)));
+  return entry?.[1];
+}
+
+function toText(value: unknown) {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+}
+
+function toNumber(value: unknown) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  const parsed = Number(toText(value).replace(/[₹,\s]/g, ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function toDate(value: unknown): string | null {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+
+  if (typeof value === "number") {
+    const serial = XLSX.SSF.parse_date_code(value);
+    if (!serial) return null;
+    return `${serial.y}-${String(serial.m).padStart(2, "0")}-${String(serial.d).padStart(2, "0")}`;
+  }
+
+  const text = toText(value);
+  if (!text) return null;
+  const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    const [, day, month, year] = dmy;
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (
+      date.getUTCFullYear() !== Number(year) ||
+      date.getUTCMonth() !== Number(month) - 1 ||
+      date.getUTCDate() !== Number(day)
+    ) {
+      return null;
+    }
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+function parsePlatform(value: unknown): Platform | null {
+  const normalized = normalizeHeader(toText(value));
+  return PLATFORMS.find((platform) => normalizeHeader(platform) === normalized) ?? null;
+}
+
+async function parseImportFile(file: File, products: Product[]): Promise<ImportFileResult> {
+  const workbook = XLSX.read(await file.arrayBuffer(), {
+    type: "array",
+    cellDates: true,
+  });
+  const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!firstSheet) return { rows: [], errors: ["The file does not contain a worksheet."] };
+
+  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, {
+    defval: "",
+  });
+  if (rawRows.length === 0) {
+    return { rows: [], errors: ["The first worksheet does not contain any data rows."] };
+  }
+
+  const batchId = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const rows: ImportRow[] = [];
+  const errors: string[] = [];
+
+  rawRows.forEach((rawRow, index) => {
+    const rowNumber = index + 2;
+    const platformValue = getField(rawRow, ["platform", "marketplace"]);
+    const platform = platformValue ? parsePlatform(platformValue) : "Meesho";
+    const orderId = toText(
+      getField(rawRow, ["order_id", "order id", "platform_order_id", "order number", "invoice no"]),
+    );
+    const platformSku = toText(
+      getField(rawRow, ["sku", "product_sku", "seller sku", "supplier sku"]),
+    );
+    const quantity = toNumber(getField(rawRow, ["qty", "quantity", "units"]));
+    const gross = toNumber(
+      getField(rawRow, ["gross", "gross amount", "total", "amount", "order amount"]),
+    );
+    const documentDate = toDate(
+      getField(rawRow, ["document date", "invoice date", "date", "order date", "created date"]),
+    );
+    const rowErrors: string[] = [];
+
+    if (!platform) rowErrors.push("Unknown marketplace.");
+    if (!orderId) rowErrors.push("Missing order ID.");
+    if (!platformSku) rowErrors.push("Missing product SKU.");
+    if (quantity <= 0) rowErrors.push("Quantity must be greater than zero.");
+    if (gross <= 0) rowErrors.push("Gross amount must be greater than zero.");
+    if (!documentDate) rowErrors.push("Missing or invalid document date.");
+
+    if (rowErrors.length > 0 || !platform || !documentDate) {
+      errors.push(`Row ${rowNumber}: ${rowErrors.join(" ")}`);
+      return;
+    }
+
+    const matchingProduct = products.find(
+      (product) =>
+        normalizeHeader(product.sku) === normalizeHeader(platformSku) ||
+        product.listings.some(
+          (listing) =>
+            listing.platform === platform &&
+            normalizeHeader(listing.platformSku) === normalizeHeader(platformSku),
+        ),
+    );
+    const discount = toNumber(getField(rawRow, ["discount", "discount amount"]));
+    const taxable = toNumber(getField(rawRow, ["taxable", "taxable amount"]));
+    const tax = toNumber(getField(rawRow, ["tax", "gst", "tax amount"]));
+    const total = toNumber(getField(rawRow, ["total", "total amount"])) || gross;
+    const orderDate = toDate(getField(rawRow, ["order date", "order_date"])) ?? documentDate;
+
+    rows.push({
+      id: `${batchId}_${index + 1}`,
+      batchId,
+      sourceLineNo: rowNumber,
+      platform,
+      platformOrderId: orderId,
+      platformSku,
+      description: toText(getField(rawRow, ["description", "product description", "item name"])),
+      hsn: toText(getField(rawRow, ["hsn", "hsn code", "hsn_code"])),
+      qty: quantity,
+      gross,
+      discount,
+      taxable,
+      tax,
+      total,
+      suggestedProductId: matchingProduct?.id ?? "",
+      mappedProductId: undefined,
+      confidence: matchingProduct ? 0.95 : 0,
+      status: "needs_review",
+      issues: matchingProduct ? [] : ["Choose the matching product."],
+      documentDate,
+      orderDate,
+    });
+  });
+
+  if (rows.length === 0 && errors.length === 0) {
+    errors.push("The worksheet does not contain importable rows.");
+  }
+  return { rows, errors };
+}
+
+export default function ImportsPage() {
+  const { state, ignoreImportRow, postReadyImports, stageImportRows, updateMapping } = useDemo();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+  const [uploadMessage, setUploadMessage] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const canManageImports = can(state.role, "manage:imports");
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !canManageImports) return;
+
+    setUploadErrors([]);
+    setUploadMessage("");
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadErrors(["Choose a file smaller than 15 MB."]);
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const result = await parseImportFile(file, state.products);
+      if (result.rows.length > 0) {
+        stageImportRows(result.rows);
+        setUploadMessage(`${result.rows.length} valid row(s) added to the review queue.`);
+      }
+      setUploadErrors(result.errors);
+      if (result.rows.length === 0 && result.errors.length === 0) {
+        setUploadErrors(["No valid rows were found in the file."]);
+      }
+    } catch (error) {
+      setUploadErrors([
+        `Could not read this file: ${error instanceof Error ? error.message : "unknown error"}`,
+      ]);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const reviewRows = state.importRows.filter((row) => row.status === "needs_review");
+  const readyCount = state.importRows.filter((row) => row.status === "ready").length;
+  const importedCount = state.importRows.filter((row) => row.status === "imported").length;
+  const ignoredCount = state.importRows.filter((row) => row.status === "ignored").length;
+
+  const importSampleRows = useCallback(() => {
+    const sampleRows: ImportRow[] = [
+      {
+        id: "sample_1",
+        batchId: "sample_batch",
+        platform: "Offline" as Platform,
+        platformOrderId: "DEMO001",
+        platformSku: "P01",
+        description: "Electric Grinder",
+        hsn: "850940",
+        qty: 4,
+        gross: 1720,
+        discount: 0,
+        taxable: round2(1720 / 1.18),
+        tax: round2(1720 - (1720 / 1.18)),
+        total: 1720,
+        suggestedProductId: "prod_p01",
+        mappedProductId: "prod_p01",
+        confidence: 0.95,
+        status: "ready" as ImportStatus,
+        issues: [],
+        documentDate: "2026-11-15",
+        orderDate: "2026-11-15",
+      },
+      {
+        id: "sample_2",
+        batchId: "sample_batch",
+        platform: "Offline" as Platform,
+        platformOrderId: "DEMO002",
+        platformSku: "P14",
+        description: "Gold-Plated Geometric Enamel & Rhinestone Floral Adjustable Finger Rings",
+        hsn: "711719",
+        qty: 2,
+        gross: 140,
+        discount: 0,
+        taxable: round2(140 / 1.03),
+        tax: round2(140 - (140 / 1.03)),
+        total: 140,
+        suggestedProductId: "prod_p04",
+        mappedProductId: "prod_p04",
+        confidence: 0.95,
+        status: "ready" as ImportStatus,
+        issues: [],
+        documentDate: "2026-11-15",
+        orderDate: "2026-11-15",
+      },
+      {
+        id: "sample_3",
+        batchId: "sample_batch",
+        platform: "Offline" as Platform,
+        platformOrderId: "DEMO003",
+        platformSku: "P12",
+        description: "Cherry Lace Bow Hair Clip",
+        hsn: "UNSPECIFIED",
+        qty: 1,
+        gross: 30,
+        discount: 0,
+        taxable: round2(30 / 1.03),
+        tax: round2(30 - (30 / 1.03)),
+        total: 30,
+        suggestedProductId: "prod_p12",
+        mappedProductId: "prod_p12",
+        confidence: 0.95,
+        status: "ready" as ImportStatus,
+        issues: [],
+        documentDate: "2026-11-15",
+        orderDate: "2026-11-15",
+      },
+    ];
+
+    stageImportRows(sampleRows);
+    setUploadMessage("Sample rows staged for review. Review and post them in a separate step.");
+  }, [stageImportRows]);
+
+  if (!can(state.role, "view:imports")) {
+    return <AccessDenied role={ROLE_LABELS[state.role]} />;
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="One-way import staging"
+        title="Marketplace imports and SKU mapping"
+        description={state.workspace.isDemo
+          ? "Raw platform values are preserved. Review and map rows before posting them to the demo ledger."
+          : "Raw platform values are preserved. Review, map and post marketplace rows into your Supabase workspace."}
+      />
+
+      {!canManageImports ? (
+        <div className="rounded-xl border border-warning-container bg-warning-container px-4 py-3 text-[12px] leading-5 text-on-warning-container">
+          Read-only view. Import actions are disabled for {ROLE_LABELS[state.role]}.
+        </div>
+      ) : null}
+
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-4"><p>Staged rows: {state.importRows.length}</p></Card>
+        <Card className="p-4"><p>Needs review: {reviewRows.length}</p></Card>
+        <Card className="p-4"><p>Ready to post: {readyCount}</p></Card>
+        <Card className="p-4"><p>Posted / ignored: {importedCount} / {ignoredCount}</p></Card>
+      </section>
+
+      {state.workspace.isDemo ? <Card>
+        <CardHeader
+          title="Import sample data"
+          description="Stages sample rows with product mapping for review. Posting is a separate, explicit action."
+        />
+        <div className="p-3">
+          <button
+            type="button"
+            onClick={() => importSampleRows()}
+            disabled={isUploading}
+            className={primaryButtonClass}
+          >
+            {isUploading ? "Processing…" : "Import sample rows"}
+          </button>
+        </div>
+      </Card> : null}
+
+      <Card>
+        <CardHeader
+          title="Import Excel or CSV"
+          description="Choose a file with order ID, date, SKU, quantity, and gross amount columns."
+          action={
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading || !canManageImports}
+              className={primaryButtonClass}
+            >
+              {isUploading ? "Reading file…" : "Choose file"}
+            </button>
+          }
+        />
+        <div className="space-y-3 p-5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={(event) => void handleFileChange(event)}
+            className="sr-only"
+            aria-label="Select an Excel or CSV import file"
+          />
+          {uploadMessage ? <p role="status" className="text-[13px] text-success">{uploadMessage}</p> : null}
+          {uploadErrors.length > 0 ? (
+            <ul role="alert" className="list-disc space-y-1 pl-5 text-[13px] text-error">
+              {uploadErrors.map((error, index) => <li key={`${index}-${error}`}>{error}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      </Card>
+
+      {reviewRows.length > 0 ? (
+        <Card>
+          <CardHeader
+            title="Review and map rows"
+            description={`${reviewRows.length} row(s) need product mapping before they can be posted.`}
+            action={
+              <button
+                type="button"
+                onClick={() => reviewRows.forEach((row) => ignoreImportRow(row.id))}
+                disabled={!canManageImports}
+                className={secondaryButtonClass}
+              >
+                Ignore all
+              </button>
+            }
+          />
+          <div className="overflow-x-auto p-4">
+            <table className="w-full text-left text-[12px]">
+              <thead>
+                <tr>
+                  <th className="border-b border-outline-variant p-2">Order</th>
+                  <th className="border-b border-outline-variant p-2">SKU / description</th>
+                  <th className="border-b border-outline-variant p-2">Date</th>
+                  <th className="border-b border-outline-variant p-2">Qty</th>
+                  <th className="border-b border-outline-variant p-2">Gross</th>
+                  <th className="border-b border-outline-variant p-2">Product</th>
+                  <th className="border-b border-outline-variant p-2">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reviewRows.map((row) => (
+                  <tr key={row.id} className="border-b border-outline-variant align-top">
+                    <td className="p-2">{row.platformOrderId}<br /><Badge>{row.platform}</Badge></td>
+                    <td className="p-2">{row.platformSku}<br />{row.description}<br />HSN {row.hsn || "—"}</td>
+                    <td className="p-2">{row.documentDate ?? "—"}</td>
+                    <td className="p-2">{row.qty}</td>
+                    <td className="p-2">{formatINR(row.gross)}</td>
+                    <td className="p-2">
+                      <select
+                        aria-label={`Map ${row.platformSku} to a product`}
+                        value={row.mappedProductId ?? ""}
+                        disabled={!canManageImports}
+                        onChange={(event) => {
+                          if (event.currentTarget.value) updateMapping(row.id, event.currentTarget.value);
+                        }}
+                        className="min-w-44 rounded-lg border border-outline-variant bg-surface-container-lowest p-2"
+                      >
+                        <option value="">Choose product</option>
+                        {state.products.map((product) => (
+                          <option key={product.id} value={product.id}>{product.name} ({product.sku})</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="whitespace-nowrap p-2">
+                      {row.suggestedProductId ? (
+                        <button
+                          type="button"
+                          onClick={() => updateMapping(row.id, row.suggestedProductId)}
+                          disabled={!canManageImports}
+                          className={`${secondaryButtonClass} mb-2 w-full`}
+                        >
+                          Use match
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => ignoreImportRow(row.id)}
+                        disabled={!canManageImports}
+                        className={secondaryButtonClass}
+                      >
+                        Ignore
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader
+          title="Post reviewed rows"
+          description={state.workspace.isDemo
+            ? "Rows are added to the demo ledger once. Duplicate platform order IDs are skipped during staging."
+            : "Rows are saved to Supabase. Duplicate platform order IDs are skipped during staging."}
+          action={
+            <button
+              type="button"
+              onClick={() => postReadyImports()}
+              disabled={readyCount === 0 || !canManageImports}
+              className={primaryButtonClass}
+            >
+              Post {readyCount} row(s)
+            </button>
+          }
+        />
+        <div className="p-5 text-[13px] text-on-surface-variant">
+          {state.workspace.isDemo
+            ? "Demo import only. Files and rows stay in this browser."
+            : "Reviewed rows and mappings are saved to Supabase. The source spreadsheet itself is not uploaded."}
+        </div>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,2392 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cresco — Meesho Seller Business Manager</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#D3F4D9',
+        'on-success-container': '#0B461B',
+        'warning': '#844703',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFDCC3',
+        'on-warning-container': '#4D2600',
+        'light-primary': '#004369',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#005B8D',
+        'light-on-primary-container': '#A1D1FF',
+        'light-secondary': '#5D5B7D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAD6FE',
+        'light-on-secondary-container': '#5E5B7E',
+        'light-tertiary': '#633300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#844703',
+        'light-on-tertiary-container': '#FFBF8D',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B23',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D8D9E5',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FE',
+        'light-surface-container': '#ECEDF9',
+        'light-surface-container-high': '#E7E7F3',
+        'light-surface-container-highest': '#E1E2ED',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#DDE3EC',
+        'light-on-surface-variant': '#41474F',
+        'light-outline': '#717880',
+        'light-outline-variant': '#C0C7D0',
+        'light-inverse-surface': '#2E3039',
+        'light-inverse-on-surface': '#EFF0FC',
+        'light-inverse-primary': '#95CCFF',
+        'dark-primary': '#95CCFF',
+        'dark-on-primary': '#003352',
+        'dark-primary-container': '#005B8D',
+        'dark-on-primary-container': '#A1D1FF',
+        'dark-secondary': '#C6C2EA',
+        'dark-on-secondary': '#2F2D4C',
+        'dark-secondary-container': '#4A4869',
+        'dark-on-secondary-container': '#BCB8DF',
+        'dark-tertiary': '#FFB77C',
+        'dark-on-tertiary': '#4D2600',
+        'dark-tertiary-container': '#844703',
+        'dark-on-tertiary-container': '#FFBF8D',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131B',
+        'dark-on-background': '#E1E2ED',
+        'dark-surface': '#11131B',
+        'dark-surface-dim': '#11131B',
+        'dark-surface-bright': '#363942',
+        'dark-surface-container-lowest': '#0B0E16',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D1F28',
+        'dark-surface-container-high': '#272A32',
+        'dark-surface-container-highest': '#32343D',
+        'dark-on-surface': '#E1E2ED',
+        'dark-surface-variant': '#41474F',
+        'dark-on-surface-variant': '#C0C7D0',
+        'dark-outline': '#8B919A',
+        'dark-outline-variant': '#41474F',
+        'dark-inverse-surface': '#E1E2ED',
+        'dark-inverse-on-surface': '#2E3039',
+        'dark-inverse-primary': '#156395',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&amp;family=Lato:wght@400;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[884px] antialiased" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <div class="min-h-[884px] flex flex-col lg:flex-row" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant min-h-[884px] p-4 justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center gap-3 px-2 pt-1">
+          <div class="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">C</div>
+          <div>
+            <p class="font-headline text-title-md text-light-on-surface" id="brand-name-desktop">Cresco</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Meesho Seller Ledger</p>
+          </div>
+        </div>
+        <nav class="flex flex-col gap-1" aria-label="Main navigation" id="desktop-nav"></nav>
+      </div>
+      <div class="p-3 rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1">
+        <span class="font-label text-label-sm text-light-on-surface-variant">CLOSING CASH</span>
+        <span class="font-headline text-title-md text-light-on-surface tabular-nums" id="sidebar-cash">₹1,804.50</span>
+        <span class="font-body text-body-sm text-light-on-surface-variant">GST Registered</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 flex flex-col min-w-0 pb-24 lg:pb-8">
+      <!-- Top Bar -->
+      <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="lg:hidden w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md shrink-0">C</div>
+          <div class="min-w-0">
+            <h1 class="font-headline text-title-md lg:text-headline-md text-light-on-surface truncate" id="page-title">Dashboard</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant truncate" id="page-subtitle">Cash-basis P&amp;L, stock alerts &amp; product performance</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="openQuickSaleModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Record Sale</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Active View Container -->
+      <main id="app-main" class="p-4 lg:p-8 max-w-7xl w-full mx-auto flex flex-col gap-6"></main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-5 px-1 py-1.5" aria-label="Mobile navigation" id="mobile-nav"></nav>
+  </div>
+
+  <!-- Quick Sale / Entry Modal -->
+  <div id="modal-backdrop" class="fixed inset-0 z-50 bg-light-on-surface/40 flex items-end sm:items-center justify-center p-0 sm:p-4" hidden>
+    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-t-lg sm:rounded-md w-full max-w-lg p-5 flex flex-col gap-4 max-h-[795px] overflow-y-auto" data-stitch-vh="max-h-[795px]===max-h-[90vh]">
+      <div class="flex items-center justify-between gap-2 border-b border-light-outline-variant pb-3">
+        <h2 class="font-headline text-title-md text-light-on-surface" id="modal-title">Record New Entry</h2>
+        <button type="button" onclick="closeModal()" aria-label="Close modal" class="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+          <span class="material-symbols-outlined text-title-md">close</span>
+        </button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    // Embedded Seed Data from Cresco Business Management Core.xlsx
+    const WORKBOOK_SEED = {
+  "businessName": "Cresco",
+  "gstin": "",
+  "openingCashBalance": 13000,
+  "config": {
+    "categories": [
+      "Kitchen",
+      "Jewellery",
+      "Other"
+    ],
+    "statuses": [
+      "Active",
+      "Inactive",
+      "Discontinued"
+    ],
+    "supplyTypes": [
+      "Product",
+      "Packaging",
+      "Other"
+    ],
+    "supplierStatuses": [
+      "Active",
+      "Inactive"
+    ],
+    "paymentModes": [
+      "Cash",
+      "UPI",
+      "Bank Transfer"
+    ],
+    "meeshoCommissionPct": 0.1,
+    "gstOptions": [
+      0.18,
+      0.03
+    ],
+    "gstDefaultPct": 0.18,
+    "returnLossPct": 0.15,
+    "platforms": [
+      "Meesho",
+      "Amazon",
+      "Flipkart",
+      "Website",
+      "Offline"
+    ],
+    "orderStatuses": [
+      "Pending",
+      "Ready to Ship",
+      "Dispatched",
+      "Delivered",
+      "Returned",
+      "Cancelled"
+    ],
+    "paymentStatuses": [
+      "Pending",
+      "Paid",
+      "Refunded"
+    ],
+    "expenseTypes": [
+      "CA Fees",
+      "Travel",
+      "Porter",
+      "Transport",
+      "Trade License",
+      "Xerox",
+      "Cartoon",
+      "Banner & Stamp",
+      "Printer",
+      "Delivery Boy",
+      "Stamp",
+      "Food",
+      "Other",
+      "Packaging"
+    ],
+    "shippingCostDefault": 5,
+    "transportCostDefault": 1.5
+  },
+  "products": [
+    {
+      "sku": "P01",
+      "name": "Electric Grinder",
+      "category": "Kitchen",
+      "unitsPerPack": 1,
+      "platformPriceMin": 435,
+      "platformPriceMax": 654,
+      "targetBuyMin": 250,
+      "targetBuyMax": 270,
+      "maxSafeBuyPrice": 270,
+      "targetSellPrice": 555,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P02",
+      "name": "Gas Cylinder Trolley",
+      "category": "Kitchen",
+      "unitsPerPack": 1,
+      "platformPriceMin": 147,
+      "platformPriceMax": 350,
+      "targetBuyMin": 100,
+      "targetBuyMax": 110,
+      "maxSafeBuyPrice": 110,
+      "targetSellPrice": 342,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P03",
+      "name": "Adjustable Multi-Color Stone Gold-Plated Bangle",
+      "category": "Jewellery",
+      "unitsPerPack": 2,
+      "platformPriceMin": 287,
+      "platformPriceMax": 550,
+      "targetBuyMin": 120,
+      "targetBuyMax": 125,
+      "maxSafeBuyPrice": 125,
+      "targetSellPrice": 334,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P04",
+      "name": "Oxidised Chandbali Earring",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 165,
+      "platformPriceMax": 350,
+      "targetBuyMin": 90,
+      "targetBuyMax": 95,
+      "maxSafeBuyPrice": 95,
+      "targetSellPrice": 263,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P05",
+      "name": "Stone Stud Earring",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 99,
+      "platformPriceMax": 150,
+      "targetBuyMin": 18,
+      "targetBuyMax": 18,
+      "maxSafeBuyPrice": 18,
+      "targetSellPrice": 81,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P06",
+      "name": "Flower Drop Earring",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 91,
+      "platformPriceMax": 200,
+      "targetBuyMin": 18,
+      "targetBuyMax": 18,
+      "maxSafeBuyPrice": 18,
+      "targetSellPrice": 81,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P07",
+      "name": "Black Floral Pearl Drop Earrings",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 102,
+      "platformPriceMax": 300,
+      "targetBuyMin": 18,
+      "targetBuyMax": 18,
+      "maxSafeBuyPrice": 18,
+      "targetSellPrice": 81,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P08",
+      "name": "Bow Pearl Stud Earrings",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 94,
+      "platformPriceMax": 150,
+      "targetBuyMin": 18,
+      "targetBuyMax": 18,
+      "maxSafeBuyPrice": 18,
+      "targetSellPrice": 81,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P09",
+      "name": "Moving-Ear Bunny Earmuffs",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 173,
+      "platformPriceMax": 360,
+      "targetBuyMin": 95,
+      "targetBuyMax": 95,
+      "maxSafeBuyPrice": 95,
+      "targetSellPrice": 263,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P10",
+      "name": "Sliver Bracelet Watch & Matching Bracelet Combo Set",
+      "category": "Jewellery",
+      "unitsPerPack": 2,
+      "platformPriceMin": 208,
+      "platformPriceMax": 350,
+      "targetBuyMin": 110,
+      "targetBuyMax": 110,
+      "maxSafeBuyPrice": 110,
+      "targetSellPrice": 299,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P11",
+      "name": "Kashmiri Multicolor Bangles",
+      "category": "Jewellery",
+      "unitsPerPack": 8,
+      "platformPriceMin": 189,
+      "platformPriceMax": 264,
+      "targetBuyMin": 60,
+      "targetBuyMax": 60,
+      "maxSafeBuyPrice": 60,
+      "targetSellPrice": 180,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P12",
+      "name": "Cherry Lace Bow Hair Clip",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 112,
+      "platformPriceMax": 213,
+      "targetBuyMin": 18,
+      "targetBuyMax": 18,
+      "maxSafeBuyPrice": 18,
+      "targetSellPrice": 81,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P13",
+      "name": "Ice Cream Shape Lip Gloss",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 102,
+      "platformPriceMax": 187,
+      "targetBuyMin": 36,
+      "targetBuyMax": 36,
+      "maxSafeBuyPrice": 36,
+      "targetSellPrice": 123,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P14",
+      "name": "Gold-Plated Geometric Enamel & Rhinestone Floral Adjustable Finger Rings",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 162,
+      "platformPriceMax": 209,
+      "targetBuyMin": 45,
+      "targetBuyMax": 45,
+      "maxSafeBuyPrice": 45,
+      "targetSellPrice": 145,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P15",
+      "name": "Tulip Flower Mini Hair Claw Clips",
+      "category": "Jewellery",
+      "unitsPerPack": 1,
+      "platformPriceMin": 100,
+      "platformPriceMax": 122,
+      "targetBuyMin": 18,
+      "targetBuyMax": 18,
+      "maxSafeBuyPrice": 18,
+      "targetSellPrice": 81,
+      "minStockLevel": 5,
+      "status": "Active"
+    },
+    {
+      "sku": "P16",
+      "name": "Mini Clature",
+      "category": "Jewellery",
+      "unitsPerPack": 120,
+      "platformPriceMin": 73,
+      "platformPriceMax": 90,
+      "targetBuyMin": 3,
+      "targetBuyMax": 3,
+      "maxSafeBuyPrice": 3,
+      "targetSellPrice": 45,
+      "minStockLevel": 5,
+      "status": "Active"
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "SUP001",
+      "name": "Rahman Store",
+      "area": "Canning Street",
+      "contact": "",
+      "supplyType": "Product",
+      "status": "Active"
+    },
+    {
+      "id": "SUP002",
+      "name": "Taj Cosmetics",
+      "area": "Ram Rahim Market",
+      "contact": "",
+      "supplyType": "Product",
+      "status": "Active"
+    },
+    {
+      "id": "SUP003",
+      "name": "Shahid Imitation Jewellery",
+      "area": "Sadani Market, 2nd Floor",
+      "contact": "8981766597, 9836822242",
+      "supplyType": "Product",
+      "status": "Active"
+    }
+  ],
+  "purchases": [
+    {
+      "id": "PUR-001",
+      "date": "2026-11-14",
+      "invoiceNo": "Nil",
+      "supplierId": "SUP001",
+      "productType": "Product",
+      "sku": "P01",
+      "qty": 15,
+      "unitCost": 270,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-002",
+      "date": "2026-11-14",
+      "invoiceNo": "Nil",
+      "supplierId": "SUP001",
+      "productType": "Product",
+      "sku": "P02",
+      "qty": 6,
+      "unitCost": 110,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-003",
+      "date": "2026-11-14",
+      "invoiceNo": "Nil",
+      "supplierId": "SUP002",
+      "productType": "Product",
+      "sku": "P04",
+      "qty": 9,
+      "unitCost": 95,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-004",
+      "date": "2026-11-14",
+      "invoiceNo": "Nil",
+      "supplierId": "SUP002",
+      "productType": "Product",
+      "sku": "P14",
+      "qty": 18,
+      "unitCost": 45,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-005",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P03",
+      "qty": 6,
+      "unitCost": 125,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-006",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P05",
+      "qty": 24,
+      "unitCost": 18,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-007",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P06",
+      "qty": 12,
+      "unitCost": 18,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-008",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P07",
+      "qty": 18,
+      "unitCost": 18,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-009",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P08",
+      "qty": 18,
+      "unitCost": 18,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-010",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P09",
+      "qty": 12,
+      "unitCost": 95,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-011",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P10",
+      "qty": 12,
+      "unitCost": 110,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-012",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P11",
+      "qty": 15,
+      "unitCost": 60,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-013",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P12",
+      "qty": 10,
+      "unitCost": 18,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-014",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P13",
+      "qty": 24,
+      "unitCost": 36,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-015",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P15",
+      "qty": 12,
+      "unitCost": 18,
+      "paymentMode": "UPI"
+    },
+    {
+      "id": "PUR-016",
+      "date": "2026-11-14",
+      "invoiceNo": "93",
+      "supplierId": "SUP003",
+      "productType": "Product",
+      "sku": "P16",
+      "qty": 120,
+      "unitCost": 3,
+      "paymentMode": "UPI"
+    }
+  ],
+  "stockEntries": [
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P01",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P02",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P03",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P04",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P05",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P06",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P07",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P08",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P09",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P10",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P11",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P12",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P13",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P14",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P15",
+      "openingStock": 0,
+      "remarks": ""
+    },
+    {
+      "dateAdded": "2026-11-14",
+      "sku": "P16",
+      "openingStock": 0,
+      "remarks": ""
+    }
+  ],
+  "calcSettings": [
+    {
+      "sku": "P01",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.18,
+      "targetProfitPct": 0.01
+    },
+    {
+      "sku": "P02",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.18,
+      "targetProfitPct": 0.33
+    },
+    {
+      "sku": "P03",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.4
+    },
+    {
+      "sku": "P04",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.23
+    },
+    {
+      "sku": "P05",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P06",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P07",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P08",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P09",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.3
+    },
+    {
+      "sku": "P10",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.18,
+      "targetProfitPct": 0.25
+    },
+    {
+      "sku": "P11",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.4
+    },
+    {
+      "sku": "P12",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P13",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P14",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.4
+    },
+    {
+      "sku": "P15",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.2
+    },
+    {
+      "sku": "P16",
+      "packagingCost": 10,
+      "transportCost": 1.5,
+      "meeshoCommissionPct": 0.1,
+      "shippingCost": 5,
+      "returnLossPct": 0.15,
+      "gstPct": 0.03,
+      "targetProfitPct": 0.4
+    }
+  ],
+  "sales": [
+    {
+      "id": "SAL-001",
+      "date": "2026-11-15",
+      "sku": "P01",
+      "qty": 4,
+      "sellingPrice": 430,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-002",
+      "date": "2026-11-15",
+      "sku": "P14",
+      "qty": 2,
+      "sellingPrice": 70,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Ready to Ship",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-003",
+      "date": "2026-11-15",
+      "sku": "P01",
+      "qty": 1,
+      "sellingPrice": 270,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Pending"
+    },
+    {
+      "id": "SAL-004",
+      "date": "2026-11-15",
+      "sku": "P12",
+      "qty": 1,
+      "sellingPrice": 30,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-005",
+      "date": "2026-11-15",
+      "sku": "P12",
+      "qty": 3,
+      "sellingPrice": 18,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-006",
+      "date": "2026-11-15",
+      "sku": "P13",
+      "qty": 3,
+      "sellingPrice": 36,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-007",
+      "date": "2026-11-16",
+      "sku": "P13",
+      "qty": 1,
+      "sellingPrice": 60,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-008",
+      "date": "2026-11-16",
+      "sku": "P13",
+      "qty": 1,
+      "sellingPrice": 60,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Pending"
+    },
+    {
+      "id": "SAL-009",
+      "date": "2026-11-16",
+      "sku": "P09",
+      "qty": 1,
+      "sellingPrice": 170,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Pending"
+    },
+    {
+      "id": "SAL-010",
+      "date": "2026-11-16",
+      "sku": "P09",
+      "qty": 1,
+      "sellingPrice": 100,
+      "platform": "Offline",
+      "commissionPct": 0,
+      "orderStatus": "Delivered",
+      "paymentStatus": "Paid"
+    },
+    {
+      "id": "SAL-011",
+      "date": "2026-11-19",
+      "sku": "P01",
+      "qty": 1,
+      "sellingPrice": 499,
+      "platform": "Meesho",
+      "commissionPct": 0.1,
+      "orderStatus": "Ready to Ship",
+      "paymentStatus": "Pending"
+    },
+    {
+      "id": "SAL-012",
+      "date": "2026-11-21",
+      "sku": "P01",
+      "qty": 1,
+      "sellingPrice": 436,
+      "platform": "Meesho",
+      "commissionPct": 0.1,
+      "orderStatus": "Ready to Ship",
+      "paymentStatus": "Pending"
+    }
+  ],
+  "expenses": [
+    {
+      "id": "EXP-001",
+      "date": "2026-11-14",
+      "expenseType": "Travel",
+      "description": "Travel",
+      "amount": 460,
+      "paymentMode": "Cash",
+      "remarks": "",
+      "includeInCashFlow": true
+    },
+    {
+      "id": "EXP-002",
+      "date": "2026-11-14",
+      "expenseType": "Packaging",
+      "description": "Packaging Materials",
+      "amount": 888,
+      "paymentMode": "UPI",
+      "remarks": "",
+      "includeInCashFlow": true
+    }
+  ]
+};
+
+    const WORKBOOK_BASELINE = {
+      productsCount: 16,
+      suppliersCount: 3,
+      purchasesTotal: 13401,
+      salesNetTotal: 3553.5,
+      expensesCashTotal: 1348,
+      openingCash: 13000,
+      closingCash: 1804.5,
+      netCashProfit: -11195.5
+    };
+
+    const STORAGE_KEY = 'cresco_seller_ledger_v1';
+    let state = null;
+    let currentTab = 'purchases';
+    let selectedFY = '2026-27';
+    let selectedQuarter = 'Q3';
+    let importPreview = null;
+
+    function loadState() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.products)) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(WORKBOOK_SEED));
+    }
+
+    function saveState() {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function resetToWorkbookSeed() {
+      state = JSON.parse(JSON.stringify(WORKBOOK_SEED));
+      saveState();
+      render();
+    }
+
+    // Helpers
+    function fmtINR(n) {
+      const val = Number(n || 0);
+      const sign = val < 0 ? '-' : '';
+      const abs = Math.abs(val);
+      return sign + '₹' + abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString('en-IN');
+    }
+    function fmtPct(ratio) {
+      return (Number(ratio || 0) * 100).toFixed(2) + '%';
+    }
+    function round2(n) {
+      return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
+    }
+    function getMonthKey(isoDate) {
+      if (!isoDate) return '';
+      const d = new Date(isoDate + 'T00:00:00');
+      if (isNaN(d.getTime())) return isoDate.slice(0, 7);
+      const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+      return m + '-' + d.getFullYear();
+    }
+    function getProduct(sku) {
+      return state.products.find(p => p.sku === sku) || { sku, name: sku, category: 'Other', minStockLevel: 5, maxSafeBuyPrice: 0, targetSellPrice: 0, hsn: '' };
+    }
+    function getSupplier(id) {
+      return state.suppliers.find(s => s.id === id) || { id, name: id, area: '', contact: '', supplyType: 'Product', status: 'Active' };
+    }
+    function getLastPurchasePrice(sku) {
+      const matches = state.purchases.filter(p => p.sku === sku);
+      if (matches.length === 0) return 0;
+      return Number(matches[matches.length - 1].unitCost || 0);
+    }
+    function getStockMetrics(sku) {
+      const entry = state.stockEntries.find(e => e.sku === sku);
+      const opening = entry ? Number(entry.openingStock || 0) : 0;
+      const purchased = state.purchases
+        .filter(p => p.sku === sku && p.productType === 'Product')
+        .reduce((acc, p) => acc + Number(p.qty || 0), 0);
+      const sold = state.sales
+        .filter(s => s.sku === sku)
+        .reduce((acc, s) => acc + Number(s.qty || 0), 0);
+      const current = opening + purchased - sold;
+      const prod = getProduct(sku);
+      const isLow = current <= Number(prod.minStockLevel || 0);
+      return { opening, purchased, sold, current, isLow, status: isLow ? 'Low Stock' : 'OK' };
+    }
+    function getCalcRow(sku) {
+      const prod = getProduct(sku);
+      const stk = getStockMetrics(sku);
+      const cfg = state.calcSettings.find(c => c.sku === sku) || {
+        sku,
+        packagingCost: 10,
+        transportCost: state.config.transportCostDefault,
+        meeshoCommissionPct: state.config.meeshoCommissionPct,
+        shippingCost: state.config.shippingCostDefault,
+        returnLossPct: state.config.returnLossPct,
+        gstPct: state.config.gstDefaultPct,
+        targetProfitPct: 0.2
+      };
+      const purchasePrice = getLastPurchasePrice(sku);
+      const costPerUnit = purchasePrice + Number(cfg.packagingCost) + Number(cfg.transportCost);
+      const retLoss = Number(cfg.returnLossPct) * costPerUnit;
+      const denomBE = 1 - Number(cfg.meeshoCommissionPct);
+      const breakEvenPrice = denomBE > 0 ? Math.ceil(((costPerUnit + Number(cfg.shippingCost) + retLoss) / denomBE) * (1 + Number(cfg.gstPct))) : 0;
+      const denomSP = 1 - Number(cfg.meeshoCommissionPct) - Number(cfg.targetProfitPct);
+      const suggestedPrice = denomSP > 0 ? Math.ceil(((costPerUnit + Number(cfg.shippingCost) + retLoss) / denomSP) * (1 + Number(cfg.gstPct))) : 0;
+      const customerPrice = suggestedPrice;
+      const profitPerUnit = round2((customerPrice / (1 + Number(cfg.gstPct))) * (1 - Number(cfg.meeshoCommissionPct)) - costPerUnit - Number(cfg.shippingCost) - retLoss);
+      const totalPotentialProfit = round2(stk.current * profitPerUnit);
+      return {
+        ...cfg,
+        name: prod.name,
+        category: prod.category,
+        stockQty: stk.current,
+        purchasePrice,
+        costPerUnit: round2(costPerUnit),
+        breakEvenPrice,
+        suggestedPrice,
+        customerPrice,
+        profitPerUnit,
+        totalPotentialProfit
+      };
+    }
+
+    function computeFinancials() {
+      const totalRevenue = round2(state.sales.reduce((acc, s) => acc + round2(Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct))), 0));
+      const totalGrossSales = round2(state.sales.reduce((acc, s) => acc + round2(Number(s.qty) * Number(s.sellingPrice)), 0));
+      const totalPurchases = round2(state.purchases.reduce((acc, p) => acc + round2(Number(p.qty) * Number(p.unitCost)), 0));
+      const totalExpensesCash = round2(state.expenses.filter(e => e.includeInCashFlow).reduce((acc, e) => acc + Number(e.amount || 0), 0));
+      const totalCosts = round2(totalPurchases + totalExpensesCash);
+      const netCashProfit = round2(totalRevenue - totalCosts);
+      const profitMargin = totalRevenue === 0 ? 0 : netCashProfit / totalRevenue;
+      const closingCash = round2(Number(state.openingCashBalance || 0) + totalRevenue - totalExpensesCash - totalPurchases);
+      const lowStockSkus = state.products.filter(p => getStockMetrics(p.sku).isLow);
+
+      // Estimated COGS / Unit-Margin P&L (companion view)
+      const estimatedCOGS = round2(state.sales.reduce((acc, s) => {
+        const unitBuy = getLastPurchasePrice(s.sku);
+        return acc + Number(s.qty) * unitBuy;
+      }, 0));
+      const estimatedAccrualProfit = round2(totalRevenue - estimatedCOGS - totalExpensesCash);
+
+      return {
+        totalRevenue,
+        totalGrossSales,
+        totalPurchases,
+        totalExpensesCash,
+        totalCosts,
+        netCashProfit,
+        profitMargin,
+        closingCash,
+        lowStockSkus,
+        estimatedCOGS,
+        estimatedAccrualProfit
+      };
+    }
+
+    // Navigation definition
+    const NAV_ITEMS = [
+      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', subtitle: 'Cash-basis P&L, stock alerts & SKU performance' },
+      { id: 'sales', label: 'Sales', icon: 'shopping_bag', subtitle: 'Meesho, website & offline order ledger' },
+      { id: 'purchases', label: 'Purchases', icon: 'local_shipping', subtitle: 'Supplier bills, stock-in & supplier directory' },
+      { id: 'products', label: 'Products & Stock', icon: 'inventory_2', subtitle: 'Catalog, live stock on hand & low-stock alerts' },
+      { id: 'calculator', label: 'Calculator', icon: 'calculate', subtitle: 'Meesho break-even, GST & margin simulator' },
+      { id: 'cashflow', label: 'Expenses & Cash', icon: 'account_balance_wallet', subtitle: 'Operating expenses & monthly cash flow' },
+      { id: 'import', label: 'Import / Export', icon: 'upload_file', subtitle: 'Excel/CSV import with reconciliation & backup' },
+      { id: 'ca', label: 'CA Handoff', icon: 'description', subtitle: 'GST-registered quarterly CA review pack' },
+      { id: 'settings', label: 'Settings', icon: 'settings', subtitle: 'Config lists, default rates & GSTIN' }
+    ];
+
+    function setTab(id) {
+      currentTab = id;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderNav() {
+      const desktopNav = document.getElementById('desktop-nav');
+      desktopNav.innerHTML = NAV_ITEMS.map(item => {
+        const active = item.id === currentTab;
+        const cls = active
+          ? 'bg-light-primary text-light-on-primary font-bold'
+          : 'text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface';
+        return `<button type="button" onclick="setTab('${item.id}')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded text-left font-label text-label-lg transition-colors duration-state-change ${cls}">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">${item.icon}</span>
+          <span>${item.label}</span>
+        </button>`;
+      }).join('');
+
+      const mobilePrimary = [
+        { id: 'dashboard', label: 'Home', icon: 'dashboard' },
+        { id: 'sales', label: 'Sales', icon: 'shopping_bag' },
+        { id: 'products', label: 'Stock', icon: 'inventory_2' },
+        { id: 'ca', label: 'CA Pack', icon: 'description' },
+        { id: 'more', label: 'More', icon: 'apps' }
+      ];
+      const mobileNav = document.getElementById('mobile-nav');
+      mobileNav.innerHTML = mobilePrimary.map(item => {
+        const isMoreActive = item.id === 'more' && !['dashboard','sales','products','ca'].includes(currentTab);
+        const active = item.id === currentTab || isMoreActive;
+        const cls = active ? 'text-light-primary font-bold' : 'text-light-on-surface-variant';
+        const action = item.id === 'more' ? 'openMobileMoreSheet()' : `setTab('${item.id}')`;
+        return `<button type="button" onclick="${action}" class="flex flex-col items-center justify-center py-1 gap-0.5 ${cls}">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">${item.icon}</span>
+          <span class="font-label text-label-sm">${item.label}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function openMobileMoreSheet() {
+      const others = NAV_ITEMS.filter(i => !['dashboard','sales','products','ca'].includes(i.id));
+      openModal('All Workspace Sections', `
+        <div class="grid grid-cols-1 gap-2">
+          ${others.map(i => `
+            <button type="button" onclick="closeModal(); setTab('${i.id}')" class="flex items-center gap-3 p-3 rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low text-left">
+              <span class="material-symbols-outlined text-light-primary text-title-md">${i.icon}</span>
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">${i.label}</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">${i.subtitle}</p>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    function render() {
+      const fin = computeFinancials();
+      document.getElementById('sidebar-cash').textContent = fmtINR(fin.closingCash);
+      document.getElementById('brand-name-desktop').textContent = state.businessName || 'Cresco';
+      const meta = NAV_ITEMS.find(n => n.id === currentTab) || NAV_ITEMS[0];
+      document.getElementById('page-title').textContent = meta.label;
+      document.getElementById('page-subtitle').textContent = meta.subtitle;
+      renderNav();
+
+      const main = document.getElementById('app-main');
+      if (currentTab === 'dashboard') main.innerHTML = renderDashboard(fin);
+      else if (currentTab === 'sales') main.innerHTML = renderSales();
+      else if (currentTab === 'purchases') main.innerHTML = renderPurchases();
+      else if (currentTab === 'products') main.innerHTML = renderProductsAndStock();
+      else if (currentTab === 'calculator') main.innerHTML = renderCalculator();
+      else if (currentTab === 'cashflow') main.innerHTML = renderCashFlow(fin);
+      else if (currentTab === 'import') main.innerHTML = renderImportExport(fin);
+      else if (currentTab === 'ca') main.innerHTML = renderCAHandoff(fin);
+      else if (currentTab === 'settings') main.innerHTML = renderSettings();
+    }
+
+    // 1. DASHBOARD
+    function renderDashboard(fin) {
+      const kpis = [
+        { label: 'Total Revenue (Net)', val: fmtINR(fin.totalRevenue), sub: `${state.sales.length} orders`, icon: 'payments', tone: 'text-light-primary' },
+        { label: 'Total Costs (Cash Out)', val: fmtINR(fin.totalCosts), sub: `Purchases + Expenses`, icon: 'receipt_long', tone: 'text-light-on-surface' },
+        { label: 'Net Cash Profit', val: fmtINR(fin.netCashProfit), sub: `Margin ${fmtPct(fin.profitMargin)}`, icon: 'trending_up', tone: fin.netCashProfit >= 0 ? 'text-success' : 'text-light-error' },
+        { label: 'Current Cash Balance', val: fmtINR(fin.closingCash), sub: `Opening ${fmtINR(state.openingCashBalance)}`, icon: 'account_balance_wallet', tone: 'text-light-primary' }
+      ];
+
+      const perfRows = state.products.map(p => {
+        const stk = getStockMetrics(p.sku);
+        const qtySold = state.sales.filter(s => s.sku === p.sku).reduce((a, s) => a + Number(s.qty), 0);
+        const rev = round2(state.sales.filter(s => s.sku === p.sku).reduce((a, s) => a + Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct)), 0));
+        return { ...p, qtySold, rev, currentStock: stk.current, stockStatus: stk.status, isLow: stk.isLow };
+      });
+
+      return `
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          ${kpis.map(k => `
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-body text-body-sm text-light-on-surface-variant">${k.label}</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">${k.icon}</span>
+              </div>
+              <p class="font-headline text-headline-md tabular-nums ${k.tone}">${k.val}</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">${k.sub}</p>
+            </article>
+          `).join('')}
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Cash-Basis P&L (Workbook exact) -->
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-headline text-title-md text-light-on-surface">Profit &amp; Loss (Cash Basis)</h2>
+              <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">Workbook Formula</span>
+            </div>
+            <div class="divide-y divide-light-outline-variant font-body text-body-md">
+              <div class="py-2 flex justify-between"><span>Total Revenue (Net Received)</span><span class="tabular-nums font-bold">${fmtINR(fin.totalRevenue)}</span></div>
+              <div class="py-2 flex justify-between text-light-on-surface-variant"><span>Less: Stock &amp; Packaging Purchases</span><span class="tabular-nums">- ${fmtINR(fin.totalPurchases)}</span></div>
+              <div class="py-2 flex justify-between text-light-on-surface-variant"><span>Less: Operating Expenses (Cash Flow = Y)</span><span class="tabular-nums">- ${fmtINR(fin.totalExpensesCash)}</span></div>
+              <div class="py-2.5 flex justify-between font-bold text-light-on-surface"><span>Net Cash Profit</span><span class="tabular-nums ${fin.netCashProfit >= 0 ? 'text-success' : 'text-light-error'}">${fmtINR(fin.netCashProfit)}</span></div>
+            </div>
+          </article>
+
+          <!-- Companion Estimated COGS P&L + Low Stock -->
+          <div class="flex flex-col gap-4">
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-headline text-title-md text-light-on-surface">Unit-COGS Operating View</h2>
+                <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container font-label text-label-sm text-light-on-secondary-container">Companion View</span>
+              </div>
+              <div class="divide-y divide-light-outline-variant font-body text-body-md">
+                <div class="py-2 flex justify-between"><span>Net Revenue Received</span><span class="tabular-nums">${fmtINR(fin.totalRevenue)}</span></div>
+                <div class="py-2 flex justify-between text-light-on-surface-variant"><span>Less: COGS of Sold Units (Last Buy Price)</span><span class="tabular-nums">- ${fmtINR(fin.estimatedCOGS)}</span></div>
+                <div class="py-2 flex justify-between text-light-on-surface-variant"><span>Less: Operating Expenses</span><span class="tabular-nums">- ${fmtINR(fin.totalExpensesCash)}</span></div>
+                <div class="py-2 flex justify-between font-bold"><span>Estimated Operating Profit</span><span class="tabular-nums ${fin.estimatedAccrualProfit >= 0 ? 'text-success' : 'text-light-error'}">${fmtINR(fin.estimatedAccrualProfit)}</span></div>
+              </div>
+            </article>
+
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <h2 class="font-headline text-title-md text-light-on-surface">Low Stock Alerts</h2>
+                <span class="px-2.5 py-0.5 rounded-full ${fin.lowStockSkus.length ? 'bg-warning-container text-on-warning-container' : 'bg-success-container text-on-success-container'} font-label text-label-sm">${fin.lowStockSkus.length} items</span>
+              </div>
+              ${fin.lowStockSkus.length === 0
+                ? `<p class="font-body text-body-md text-light-on-surface-variant">All ${state.products.length} products are above minimum stock levels.</p>`
+                : `<ul class="divide-y divide-light-outline-variant">${fin.lowStockSkus.map(p => `<li class="py-1.5 flex justify-between text-body-md"><span><span class="font-mono text-mono-sm">${p.sku}</span> ${p.name}</span><span class="font-bold text-warning tabular-nums">${getStockMetrics(p.sku).current} left</span></li>`).join('')}</ul>`
+              }
+            </article>
+          </div>
+        </section>
+
+        <!-- Product Performance (All P01-P16) -->
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="p-4 border-b border-light-outline-variant flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-headline text-title-md text-light-on-surface">Product Performance (All ${state.products.length} SKUs)</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Includes P01–P16 with live stock &amp; net sales</p>
+            </div>
+            <button type="button" onclick="setTab('calculator')" class="px-3 py-1.5 rounded border border-light-outline-variant font-label text-label-sm text-light-primary hover:bg-light-surface-container-low">Open Calculator</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">SKU</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Product</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Category</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Qty Sold</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Net Revenue</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Stock</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${perfRows.map(r => `
+                  <tr class="hover:bg-light-surface-container-low">
+                    <td class="px-4 py-2.5 font-mono text-mono-sm">${r.sku}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md max-w-xs truncate">${r.name}</td>
+                    <td class="px-4 py-2.5 font-body text-body-sm text-light-on-surface-variant">${r.category}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md text-right tabular-nums">${r.qtySold}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md text-right tabular-nums">${fmtINR(r.rev)}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md text-right tabular-nums">${r.currentStock}</td>
+                    <td class="px-4 py-2.5">
+                      <span class="px-2 py-0.5 rounded-full font-label text-label-sm ${r.isLow ? 'bg-warning-container text-on-warning-container' : 'bg-success-container text-on-success-container'}">${r.stockStatus}</span>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    // 2. SALES & ORDER IMPORT
+    function renderSales() {
+      const totalNet = round2(state.sales.reduce((a, s) => a + Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct)), 0));
+      const pendingCount = state.sales.filter(s => s.paymentStatus === 'Pending').length;
+      return `
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">${state.sales.length} orders (${pendingCount} pending payment)</p>
+            <p class="font-headline text-headline-md text-light-on-surface tabular-nums">${fmtINR(totalNet)}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="setTab('import')" class="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-lg text-light-primary">Import File</button>
+            <button type="button" onclick="openQuickSaleModal()" class="px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg">+ Add Sale</button>
+          </div>
+        </div>
+
+        <!-- Mobile Order Cards -->
+        <section class="grid grid-cols-1 gap-3 md:hidden">
+          ${[...state.sales].reverse().map(s => {
+            const prod = getProduct(s.sku);
+            const net = round2(Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct)));
+            return `
+              <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant">${s.date} • ${s.sku}</span>
+                  <span class="px-2 py-0.5 rounded-full font-label text-label-sm ${s.paymentStatus === 'Paid' ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}">${s.paymentStatus}</span>
+                </div>
+                <h3 class="font-headline text-title-md text-light-on-surface">${prod.name}</h3>
+                <div class="flex items-center justify-between pt-2 border-t border-light-outline-variant font-body text-body-sm">
+                  <span class="text-light-on-surface-variant">${s.qty} × ${fmtINR(s.sellingPrice)} • ${s.platform} (${Math.round(s.commissionPct*100)}%)</span>
+                  <strong class="text-light-on-surface tabular-nums">${fmtINR(net)}</strong>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </section>
+
+        <!-- Desktop Table -->
+        <section class="hidden md:block bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Date</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">SKU / Product</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Qty</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Price</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Platform</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Net Received</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Order / Payment</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${[...state.sales].reverse().map(s => {
+                  const prod = getProduct(s.sku);
+                  const net = round2(Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct)));
+                  return `
+                    <tr class="hover:bg-light-surface-container-low">
+                      <td class="px-4 py-2.5 font-mono text-mono-sm whitespace-nowrap">${s.date}</td>
+                      <td class="px-4 py-2.5 font-body text-body-md"><span class="font-mono text-mono-sm text-light-primary">${s.sku}</span> ${prod.name}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums">${s.qty}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(s.sellingPrice)}</td>
+                      <td class="px-4 py-2.5 font-body text-body-sm">${s.platform} (${Math.round(s.commissionPct*100)}%)</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums font-bold">${fmtINR(net)}</td>
+                      <td class="px-4 py-2.5 font-body text-body-sm">${s.orderStatus} • <span class="${s.paymentStatus === 'Paid' ? 'text-success font-bold' : 'text-warning font-bold'}">${s.paymentStatus}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    // 3. PURCHASES & SUPPLIERS
+    function renderPurchases() {
+      const totalPur = round2(state.purchases.reduce((a, p) => a + Number(p.qty) * Number(p.unitCost), 0));
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="font-body text-body-md text-light-on-surface-variant">${state.purchases.length} purchase lines • Total: <strong class="text-light-on-surface tabular-nums">${fmtINR(totalPur)}</strong></p>
+          <button type="button" onclick="openQuickPurchaseModal()" class="px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg">+ Add Purchase</button>
+        </div>
+
+        <!-- Suppliers Live Summary (Fixed Workbook Formula) -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          ${state.suppliers.map(sup => {
+            const supPurchases = state.purchases.filter(p => p.supplierId === sup.id);
+            const supTotal = round2(supPurchases.reduce((a, p) => a + Number(p.qty) * Number(p.unitCost), 0));
+            const lastDate = supPurchases.length ? supPurchases.map(p => p.date).sort().slice(-1)[0] : '—';
+            return `
+              <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-primary">${sup.id}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">${sup.status}</span>
+                </div>
+                <h3 class="font-headline text-title-md text-light-on-surface">${sup.name}</h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant">${sup.area}${sup.contact ? ' • ' + sup.contact : ''}</p>
+                <div class="pt-2 mt-1 border-t border-light-outline-variant flex justify-between font-body text-body-sm">
+                  <span>Total: <strong class="tabular-nums text-light-on-surface">${fmtINR(supTotal)}</strong></span>
+                  <span>Last: ${lastDate}</span>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </section>
+
+        <!-- Mobile Purchase Cards -->
+        <section class="grid grid-cols-1 gap-3 md:hidden">
+          ${[...state.purchases].reverse().map(p => `
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant">${p.date} • ${p.sku}</span>
+                <span class="px-2 py-0.5 rounded-full bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">${p.paymentMode}</span>
+              </div>
+              <h3 class="font-headline text-title-md text-light-on-surface">${getProduct(p.sku).name}</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant">${getSupplier(p.supplierId).name} • Bill: ${p.invoiceNo || 'Nil'}</p>
+              <div class="flex items-center justify-between pt-2 border-t border-light-outline-variant font-body text-body-sm">
+                <span class="text-light-on-surface-variant">${p.qty} × ${fmtINR(p.unitCost)}</span>
+                <strong class="text-light-on-surface tabular-nums">${fmtINR(Number(p.qty) * Number(p.unitCost))}</strong>
+              </div>
+            </article>
+          `).join('')}
+        </section>
+
+        <section class="hidden md:block bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Date</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Bill</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Supplier</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">SKU / Product</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Qty</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Unit Cost</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Total Cost</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Mode</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${[...state.purchases].reverse().map(p => `
+                  <tr class="hover:bg-light-surface-container-low">
+                    <td class="px-4 py-2.5 font-mono text-mono-sm whitespace-nowrap">${p.date}</td>
+                    <td class="px-4 py-2.5 font-body text-body-sm">${p.invoiceNo || 'Nil'}</td>
+                    <td class="px-4 py-2.5 font-body text-body-sm">${getSupplier(p.supplierId).name}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md"><span class="font-mono text-mono-sm text-light-primary">${p.sku}</span> ${getProduct(p.sku).name}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums">${p.qty}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(p.unitCost)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums font-bold">${fmtINR(Number(p.qty) * Number(p.unitCost))}</td>
+                    <td class="px-4 py-2.5 font-body text-body-sm">${p.paymentMode}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    // 4. PRODUCTS & STOCK
+    function renderProductsAndStock() {
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="font-body text-body-md text-light-on-surface-variant">${state.products.length} active SKUs • Stock updates automatically from Purchases &amp; Sales</p>
+          <button type="button" onclick="openQuickProductModal()" class="px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg">+ Add Product</button>
+        </div>
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">SKU</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Product Name</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Category</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Last Buy</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Target Sell</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Purchased</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Sold</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Current Stock</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${state.products.map(p => {
+                  const stk = getStockMetrics(p.sku);
+                  const lastBuy = getLastPurchasePrice(p.sku);
+                  return `
+                    <tr class="hover:bg-light-surface-container-low">
+                      <td class="px-4 py-2.5 font-mono text-mono-sm text-light-primary">${p.sku}</td>
+                      <td class="px-4 py-2.5 font-body text-body-md">${p.name}</td>
+                      <td class="px-4 py-2.5 font-body text-body-sm text-light-on-surface-variant">${p.category}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(lastBuy)}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(p.targetSellPrice)}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums">${stk.purchased}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums">${stk.sold}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums font-bold">${stk.current}</td>
+                      <td class="px-4 py-2.5">
+                        <span class="px-2 py-0.5 rounded-full font-label text-label-sm ${stk.isLow ? 'bg-warning-container text-on-warning-container' : 'bg-success-container text-on-success-container'}">${stk.status}</span>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    // 5. PRODUCT CALCULATOR
+    function renderCalculator() {
+      const rows = state.products.map(p => getCalcRow(p.sku));
+      const totalPotential = round2(rows.reduce((a, r) => a + r.totalPotentialProfit, 0));
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+          <div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Total Potential Profit (All Current Stock)</p>
+            <p class="font-headline text-headline-md text-success tabular-nums">${fmtINR(totalPotential)}</p>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Edit Packaging, GST %, or Target Profit % inline to recalculate Break-even &amp; Suggested Price.</p>
+        </div>
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">SKU</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Product</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Stock</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Buy (₹)</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Cost/Unit</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">GST %</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Target %</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Break-even</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Suggested</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Profit/Unit</th>
+                  <th class="px-3 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Total Profit</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${rows.map(r => `
+                  <tr class="hover:bg-light-surface-container-low">
+                    <td class="px-3 py-2 font-mono text-mono-sm text-light-primary">${r.sku}</td>
+                    <td class="px-3 py-2 font-body text-body-sm max-w-[180px] truncate">${r.name}</td>
+                    <td class="px-3 py-2 text-right tabular-nums">${r.stockQty}</td>
+                    <td class="px-3 py-2 text-right tabular-nums">${fmtINR(r.purchasePrice)}</td>
+                    <td class="px-3 py-2 text-right tabular-nums">${fmtINR(r.costPerUnit)}</td>
+                    <td class="px-3 py-2 text-right">
+                      <input type="number" step="1" value="${Math.round(r.gstPct*100)}" onchange="updateCalcField('${r.sku}','gstPct', this.value/100)" class="w-16 text-right rounded border border-light-outline-variant px-1.5 py-1 text-body-sm tabular-nums">
+                    </td>
+                    <td class="px-3 py-2 text-right">
+                      <input type="number" step="1" value="${Math.round(r.targetProfitPct*100)}" onchange="updateCalcField('${r.sku}','targetProfitPct', this.value/100)" class="w-16 text-right rounded border border-light-outline-variant px-1.5 py-1 text-body-sm tabular-nums">
+                    </td>
+                    <td class="px-3 py-2 text-right tabular-nums">₹${r.breakEvenPrice}</td>
+                    <td class="px-3 py-2 text-right tabular-nums font-bold text-light-primary">₹${r.suggestedPrice}</td>
+                    <td class="px-3 py-2 text-right tabular-nums text-success">${fmtINR(r.profitPerUnit)}</td>
+                    <td class="px-3 py-2 text-right tabular-nums font-bold">${fmtINR(r.totalPotentialProfit)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    function updateCalcField(sku, field, val) {
+      let item = state.calcSettings.find(c => c.sku === sku);
+      if (!item) {
+        item = { sku, packagingCost: 10, transportCost: state.config.transportCostDefault, meeshoCommissionPct: state.config.meeshoCommissionPct, shippingCost: state.config.shippingCostDefault, returnLossPct: state.config.returnLossPct, gstPct: state.config.gstDefaultPct, targetProfitPct: 0.2 };
+        state.calcSettings.push(item);
+      }
+      item[field] = Number(val);
+      saveState();
+      render();
+    }
+
+    // 6. EXPENSES & CASH FLOW
+    function renderCashFlow(fin) {
+      const months = Array.from(new Set([
+        'Sep-2026', 'Oct-2026', 'Nov-2026',
+        ...state.sales.map(s => getMonthKey(s.date)),
+        ...state.purchases.map(p => getMonthKey(p.date)),
+        ...state.expenses.map(e => getMonthKey(e.date))
+      ].filter(Boolean)));
+
+      let running = Number(state.openingCashBalance || 0);
+      const monthRows = months.map(m => {
+        const credit = round2(state.sales.filter(s => getMonthKey(s.date) === m).reduce((a, s) => a + Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct)), 0));
+        const exp = round2(state.expenses.filter(e => getMonthKey(e.date) === m && e.includeInCashFlow).reduce((a, e) => a + Number(e.amount), 0));
+        const pur = round2(state.purchases.filter(p => getMonthKey(p.date) === m).reduce((a, p) => a + Number(p.qty) * Number(p.unitCost), 0));
+        const net = round2(credit - exp - pur);
+        running = round2(running + net);
+        return { m, credit, exp, pur, net, running };
+      });
+
+      return `
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Opening Cash</p>
+            <p class="font-headline text-title-md tabular-nums mt-1">${fmtINR(state.openingCashBalance)}</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Credit (Sales)</p>
+            <p class="font-headline text-title-md tabular-nums text-success mt-1">+ ${fmtINR(fin.totalRevenue)}</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Debit (Expenses)</p>
+            <p class="font-headline text-title-md tabular-nums text-light-error mt-1">- ${fmtINR(fin.totalExpensesCash)}</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Debit (Purchases)</p>
+            <p class="font-headline text-title-md tabular-nums text-light-error mt-1">- ${fmtINR(fin.totalPurchases)}</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 col-span-2 lg:col-span-1">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Closing Balance</p>
+            <p class="font-headline text-title-md tabular-nums text-light-primary mt-1">${fmtINR(fin.closingCash)}</p>
+          </div>
+        </section>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="p-4 border-b border-light-outline-variant"><h2 class="font-headline text-title-md">Monthly Cash Flow</h2></div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Month</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Credit - Sales</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Debit - Expenses</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Debit - Purchases</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Net Cash Flow</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Running Balance</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${monthRows.map(r => `
+                  <tr>
+                    <td class="px-4 py-2.5 font-label text-label-lg">${r.m}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(r.credit)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(r.exp)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums">${fmtINR(r.pur)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums ${r.net >= 0 ? 'text-success' : 'text-light-error'}">${fmtINR(r.net)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums font-bold">${fmtINR(r.running)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+          <div class="p-4 border-b border-light-outline-variant flex items-center justify-between">
+            <h2 class="font-headline text-title-md">Expenses (${state.expenses.length})</h2>
+            <button type="button" onclick="openQuickExpenseModal()" class="px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">+ Add Expense</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Date</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Type</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Description</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right">Amount</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Mode</th>
+                  <th class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">Cash Flow</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                ${[...state.expenses].reverse().map(e => `
+                  <tr>
+                    <td class="px-4 py-2.5 font-mono text-mono-sm">${e.date}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md">${e.expenseType}</td>
+                    <td class="px-4 py-2.5 font-body text-body-md">${e.description}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums font-bold">${fmtINR(e.amount)}</td>
+                    <td class="px-4 py-2.5 font-body text-body-sm">${e.paymentMode}</td>
+                    <td class="px-4 py-2.5 font-body text-body-sm">${e.includeInCashFlow ? 'Y' : 'N'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    // 7. IMPORT / EXPORT & RECONCILIATION
+    function renderImportExport(fin) {
+      const checks = [
+        { name: 'Products Count', wb: WORKBOOK_BASELINE.productsCount, app: state.products.length, isMoney: false },
+        { name: 'Suppliers Count', wb: WORKBOOK_BASELINE.suppliersCount, app: state.suppliers.length, isMoney: false },
+        { name: 'Total Purchases', wb: WORKBOOK_BASELINE.purchasesTotal, app: fin.totalPurchases, isMoney: true },
+        { name: 'Total Net Sales', wb: WORKBOOK_BASELINE.salesNetTotal, app: fin.totalRevenue, isMoney: true },
+        { name: 'Operating Expenses (Y)', wb: WORKBOOK_BASELINE.expensesCashTotal, app: fin.totalExpensesCash, isMoney: true },
+        { name: 'Closing Cash Balance', wb: WORKBOOK_BASELINE.closingCash, app: fin.closingCash, isMoney: true }
+      ];
+
+      return `
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Upload & Preview -->
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-4">
+            <h2 class="font-headline text-title-md text-light-on-surface">Import Excel (.xlsx) or CSV</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant">Reads your file in-browser without altering the original workbook. Previews validation errors and duplicate rows before saving.</p>
+            <div class="flex flex-wrap items-center gap-3">
+              <select id="import-target-type" class="rounded border border-light-outline-variant px-3 py-2 font-body text-body-md">
+                <option value="sales">Sales Orders</option>
+                <option value="purchases">Purchases</option>
+                <option value="expenses">Expenses</option>
+              </select>
+              <input type="file" id="import-file-input" accept=".xlsx,.xls,.csv" onchange="handleImportFile(event)" class="font-body text-body-sm text-light-on-surface-variant">
+            </div>
+            ${importPreview ? `
+              <div class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <strong class="font-label text-label-lg">${importPreview.fileName} (${importPreview.target})</strong>
+                  <span class="font-body text-body-sm">${importPreview.rows.length} rows • ${importPreview.duplicates} duplicates • ${importPreview.errors} errors</span>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="commitImport(true)" class="px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm">Import Valid (Skip Duplicates)</button>
+                  <button type="button" onclick="importPreview=null; render()" class="px-3 py-1.5 rounded border border-light-outline-variant font-label text-label-sm">Cancel</button>
+                </div>
+              </div>
+            ` : ''}
+            <div class="pt-3 border-t border-light-outline-variant flex flex-wrap gap-2">
+              <button type="button" onclick="exportFullJSON()" class="px-3 py-2 rounded border border-light-outline-variant font-label text-label-lg text-light-primary">Export Full JSON Backup</button>
+              <button type="button" onclick="resetToWorkbookSeed()" class="px-3 py-2 rounded border border-light-outline-variant font-label text-label-lg text-light-on-surface-variant">Restore Workbook Baseline</button>
+            </div>
+          </article>
+
+          <!-- Reconciliation Check -->
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-3">
+            <h2 class="font-headline text-title-md text-light-on-surface">Workbook Total Reconciliation</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Compares current app totals against <code>Cresco Business Management Core.xlsx</code>.</p>
+            <div class="divide-y divide-light-outline-variant">
+              ${checks.map(c => {
+                const match = Math.abs(c.wb - c.app) < 0.01;
+                return `
+                  <div class="py-2 flex items-center justify-between gap-2 text-body-md">
+                    <span>${c.name}</span>
+                    <div class="flex items-center gap-3">
+                      <span class="tabular-nums font-bold">${c.isMoney ? fmtINR(c.app) : c.app}</span>
+                      <span class="px-2 py-0.5 rounded-full font-label text-label-sm ${match ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}">${match ? 'MATCH' : 'UPDATED'}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </article>
+        </section>
+      `;
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const target = document.getElementById('import-target-type').value;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        let rows = [];
+        try {
+          if (typeof XLSX !== 'undefined') {
+            const wb = XLSX.read(e.target.result, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          }
+        } catch (err) {}
+        let duplicates = 0, errors = 0;
+        const parsed = rows.map(r => {
+          const sku = String(r['SKU'] || r['sku'] || '').trim();
+          const date = String(r['Date'] || r['date'] || '').slice(0, 10);
+          const qty = Number(r['Quantity Sold'] || r['Quantity (units)'] || r['Qty'] || 1);
+          const price = Number(r['Selling Price per Unit (₹)'] || r['Unit Cost Paid(₹)'] || r['Amount (₹)'] || 0);
+          let isDup = false, isErr = false;
+          if (target === 'sales') {
+            if (!sku || !date) isErr = true;
+            isDup = state.sales.some(s => s.date === date && s.sku === sku && Number(s.qty) === qty && Number(s.sellingPrice) === price);
+          } else if (target === 'purchases') {
+            if (!sku || !date) isErr = true;
+            isDup = state.purchases.some(p => p.date === date && p.sku === sku && Number(p.qty) === qty && Number(p.unitCost) === price);
+          } else {
+            if (!date || !price) isErr = true;
+            isDup = state.expenses.some(ex => ex.date === date && Number(ex.amount) === price);
+          }
+          if (isDup) duplicates++;
+          if (isErr) errors++;
+          return { raw: r, sku, date, qty, price, isDup, isErr };
+        });
+        importPreview = { fileName: file.name, target, rows: parsed, duplicates, errors };
+        render();
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function commitImport(skipDups) {
+      if (!importPreview) return;
+      const valid = importPreview.rows.filter(r => !r.isErr && (!skipDups || !r.isDup));
+      valid.forEach((r, idx) => {
+        if (importPreview.target === 'sales') {
+          const platform = r.raw['Platform'] || 'Meesho';
+          const calc = getCalcRow(r.sku);
+          const comm = (platform === 'Offline' || platform === 'Website') ? 0 : calc.meeshoCommissionPct;
+          state.sales.push({
+            id: 'SAL-IMP-' + Date.now() + '-' + idx,
+            date: r.date,
+            sku: r.sku,
+            qty: r.qty,
+            sellingPrice: r.price,
+            platform,
+            commissionPct: comm,
+            orderStatus: r.raw['Order Status'] || 'Delivered',
+            paymentStatus: r.raw['Payment Status'] || 'Paid'
+          });
+        } else if (importPreview.target === 'purchases') {
+          state.purchases.push({
+            id: 'PUR-IMP-' + Date.now() + '-' + idx,
+            date: r.date,
+            invoiceNo: String(r.raw['Invoice/Bill No. (if any)'] || 'Nil'),
+            supplierId: r.raw['Supplier ID'] || 'SUP001',
+            productType: r.raw['Product Type'] || 'Product',
+            sku: r.sku,
+            qty: r.qty,
+            unitCost: r.price,
+            paymentMode: r.raw['Payment Mode '] || r.raw['Payment Mode'] || 'UPI'
+          });
+        } else {
+          state.expenses.push({
+            id: 'EXP-IMP-' + Date.now() + '-' + idx,
+            date: r.date,
+            expenseType: r.raw['Expense Type'] || 'Other',
+            description: r.raw['Description'] || 'Imported expense',
+            amount: r.price,
+            paymentMode: r.raw['Payment Mode'] || 'UPI',
+            remarks: String(r.raw['Remarks'] || ''),
+            includeInCashFlow: String(r.raw['Include in Cash Flow (Y/N)'] || 'Y').toUpperCase() === 'Y'
+          });
+        }
+      });
+      importPreview = null;
+      saveState();
+      render();
+    }
+
+    function exportFullJSON() {
+      const dataStr = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(state, null, 2));
+      const a = document.createElement('a');
+      a.href = dataStr;
+      a.download = 'cresco-backup-' + new Date().toISOString().slice(0,10) + '.json';
+      a.click();
+    }
+
+    // 8. QUARTERLY CA HANDOFF (GST REGISTERED)
+    function getQuarterRange(fy, q) {
+      const startYear = parseInt(fy.split('-')[0], 10);
+      if (q === 'Q1') return { start: `${startYear}-04-01`, end: `${startYear}-06-30`, label: `Q1 (Apr–Jun ${startYear})` };
+      if (q === 'Q2') return { start: `${startYear}-07-01`, end: `${startYear}-09-30`, label: `Q2 (Jul–Sep ${startYear})` };
+      if (q === 'Q3') return { start: `${startYear}-10-01`, end: `${startYear}-12-31`, label: `Q3 (Oct–Dec ${startYear})` };
+      return { start: `${startYear+1}-01-01`, end: `${startYear+1}-03-31`, label: `Q4 (Jan–Mar ${startYear+1})` };
+    }
+
+    function renderCAHandoff(fin) {
+      const range = getQuarterRange(selectedFY, selectedQuarter);
+      const inRange = (d) => d >= range.start && d <= range.end;
+      const qSales = state.sales.filter(s => inRange(s.date));
+      const qPurchases = state.purchases.filter(p => inRange(p.date));
+      const qExpenses = state.expenses.filter(e => inRange(e.date));
+
+      const qGrossSales = round2(qSales.reduce((a, s) => a + Number(s.qty) * Number(s.sellingPrice), 0));
+      const qNetSales = round2(qSales.reduce((a, s) => a + Number(s.qty) * Number(s.sellingPrice) * (1 - Number(s.commissionPct)), 0));
+      const qEstGST = round2(qSales.reduce((a, s) => {
+        const calc = getCalcRow(s.sku);
+        const gross = Number(s.qty) * Number(s.sellingPrice);
+        const taxable = gross / (1 + Number(calc.gstPct));
+        return a + (gross - taxable);
+      }, 0));
+      const qPurchasesTotal = round2(qPurchases.reduce((a, p) => a + Number(p.qty) * Number(p.unitCost), 0));
+      const qExpensesTotal = round2(qExpenses.reduce((a, e) => a + Number(e.amount), 0));
+
+      return `
+        <div class="p-4 rounded-md bg-warning-container text-on-warning-container border border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-label text-label-lg">DRAFT FOR CA REVIEW — NOT FILED</p>
+            <p class="font-body text-body-sm">GST Registered mode: confirm HSN codes, B2C/B2B state split, and Meesho TCS/TDS settlement report with your CA before filing GSTR-1 / GSTR-3B.</p>
+          </div>
+          <span class="font-mono text-mono-sm">GSTIN: ${state.gstin || 'Not Set (Add in Settings)'}</span>
+        </div>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-wrap items-end justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm text-light-on-surface-variant">Financial Year</span>
+              <select onchange="selectedFY=this.value; render()" class="rounded border border-light-outline-variant px-3 py-2 font-body text-body-md">
+                <option value="2026-27" ${selectedFY==='2026-27'?'selected':''}>FY 2026–27</option>
+                <option value="2025-26" ${selectedFY==='2025-26'?'selected':''}>FY 2025–26</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm text-light-on-surface-variant">Quarter</span>
+              <select onchange="selectedQuarter=this.value; render()" class="rounded border border-light-outline-variant px-3 py-2 font-body text-body-md">
+                <option value="Q1" ${selectedQuarter==='Q1'?'selected':''}>Q1 (Apr–Jun)</option>
+                <option value="Q2" ${selectedQuarter==='Q2'?'selected':''}>Q2 (Jul–Sep)</option>
+                <option value="Q3" ${selectedQuarter==='Q3'?'selected':''}>Q3 (Oct–Dec)</option>
+                <option value="Q4" ${selectedQuarter==='Q4'?'selected':''}>Q4 (Jan–Mar)</option>
+              </select>
+            </label>
+          </div>
+          <button type="button" onclick="exportCAPackCSV()" class="px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">Export CA Pack (CSV)</button>
+        </section>
+
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Gross Sales (${range.label})</p>
+            <p class="font-headline text-headline-md tabular-nums mt-1">${fmtINR(qGrossSales)}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Net Received: ${fmtINR(qNetSales)}</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Est. Output GST (Inclusive)</p>
+            <p class="font-headline text-headline-md tabular-nums mt-1">${fmtINR(qEstGST)}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Per-SKU rate (3% / 18%)</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Purchases (${qPurchases.length} lines)</p>
+            <p class="font-headline text-headline-md tabular-nums mt-1">${fmtINR(qPurchasesTotal)}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Confirm ITC invoices</p>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Operating Expenses (${qExpenses.length})</p>
+            <p class="font-headline text-headline-md tabular-nums mt-1">${fmtINR(qExpensesTotal)}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Cash-basis period total</p>
+          </div>
+        </section>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-2">
+          <h3 class="font-headline text-title-md">Fields to Confirm With Your CA</h3>
+          <ul class="list-disc pl-5 font-body text-body-md text-light-on-surface-variant flex flex-col gap-1">
+            <li><strong>HSN Codes &amp; Taxability:</strong> Product Calculator tracks 3% (Jewellery) and 18% (Kitchen/Watch); confirm exact HSN codes per SKU.</li>
+            <li><strong>Meesho TCS / Commission Invoices:</strong> Match Net Received against Meesho monthly tax invoice &amp; GSTR-2B credit.</li>
+            <li><strong>Opening &amp; Closing Stock Valuation:</strong> Currently valued at unit purchase cost; confirm FIFO vs. weighted average with your CA.</li>
+          </ul>
+        </section>
+      `;
+    }
+
+    function exportCAPackCSV() {
+      const range = getQuarterRange(selectedFY, selectedQuarter);
+      const inRange = (d) => d >= range.start && d <= range.end;
+      const lines = ['Section,Date,Reference/SKU,Description,Qty,Gross/Amount,Commission/Tax,Net/Total,Mode/Status'];
+      state.sales.filter(s => inRange(s.date)).forEach(s => {
+        const gross = round2(s.qty * s.sellingPrice);
+        const net = round2(gross * (1 - s.commissionPct));
+        lines.push(`Sale,${s.date},${s.sku},"${getProduct(s.sku).name}",${s.qty},${gross},${s.commissionPct*100}%,${net},${s.platform}-${s.paymentStatus}`);
+      });
+      state.purchases.filter(p => inRange(p.date)).forEach(p => {
+        lines.push(`Purchase,${p.date},${p.sku},"${getProduct(p.sku).name} (${p.invoiceNo})",${p.qty},${p.unitCost},0,${round2(p.qty*p.unitCost)},${p.paymentMode}`);
+      });
+      state.expenses.filter(e => inRange(e.date)).forEach(e => {
+        lines.push(`Expense,${e.date},${e.expenseType},"${e.description}",1,${e.amount},0,${e.amount},${e.paymentMode}`);
+      });
+      const blob = 'data:text/csv;charset=utf-8,' + encodeURIComponent(lines.join('\n'));
+      const a = document.createElement('a');
+      a.href = blob;
+      a.download = `cresco-ca-handoff-${selectedFY}-${selectedQuarter}.csv`;
+      a.click();
+    }
+
+    // 9. SETTINGS
+    function renderSettings() {
+      return `
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-4">
+            <h2 class="font-headline text-title-md">Business &amp; GST Details</h2>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm">Business Name</span>
+              <input type="text" value="${state.businessName}" onchange="state.businessName=this.value; saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 font-body text-body-md">
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm">GSTIN (15-digit)</span>
+              <input type="text" placeholder="e.g. 19XXXXX1234X1Z5" value="${state.gstin || ''}" onchange="state.gstin=this.value.toUpperCase(); saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 font-mono text-mono-sm">
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm">Opening Cash Balance (₹)</span>
+              <input type="number" value="${state.openingCashBalance}" onchange="state.openingCashBalance=Number(this.value); saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 font-body text-body-md tabular-nums">
+            </label>
+          </article>
+
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-4">
+            <h2 class="font-headline text-title-md">Workbook Config Defaults</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-sm">Meesho Commission %</span>
+                <input type="number" step="0.1" value="${state.config.meeshoCommissionPct*100}" onchange="state.config.meeshoCommissionPct=Number(this.value)/100; saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 tabular-nums">
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-sm">Default GST %</span>
+                <input type="number" step="1" value="${state.config.gstDefaultPct*100}" onchange="state.config.gstDefaultPct=Number(this.value)/100; saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 tabular-nums">
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-sm">Return Loss %</span>
+                <input type="number" step="1" value="${state.config.returnLossPct*100}" onchange="state.config.returnLossPct=Number(this.value)/100; saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 tabular-nums">
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-sm">Shipping Cost (₹)</span>
+                <input type="number" step="0.5" value="${state.config.shippingCostDefault}" onchange="state.config.shippingCostDefault=Number(this.value); saveState(); render()" class="rounded border border-light-outline-variant px-3 py-2 tabular-nums">
+              </label>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Categories: ${state.config.categories.join(', ')} • Platforms: ${state.config.platforms.join(', ')}</p>
+          </article>
+        </section>
+      `;
+    }
+
+    // MODALS (Manual Entry Forms)
+    function openModal(title, html) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = html;
+      document.getElementById('modal-backdrop').hidden = false;
+    }
+    function closeModal() {
+      document.getElementById('modal-backdrop').hidden = true;
+    }
+
+    function openQuickSaleModal() {
+      const today = new Date().toISOString().slice(0,10);
+      openModal('Record New Sale', `
+        <form onsubmit="submitSaleForm(event)" class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Date</span><input name="date" type="date" value="${today}" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Platform</span><select name="platform" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.platforms.map(p=>`<option>${p}</option>`).join('')}</select></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Product (SKU)</span><select name="sku" class="rounded border border-light-outline-variant px-2.5 py-2">${state.products.map(p=>`<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Quantity</span><input name="qty" type="number" min="1" value="1" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Selling Price (₹)</span><input name="price" type="number" step="0.01" min="1" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Order Status</span><select name="orderStatus" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.orderStatuses.map(o=>`<option>${o}</option>`).join('')}</select></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Payment Status</span><select name="paymentStatus" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.paymentStatuses.map(p=>`<option>${p}</option>`).join('')}</select></label>
+          </div>
+          <button type="submit" class="mt-2 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">Save Sale</button>
+        </form>
+      `);
+    }
+    function submitSaleForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const sku = fd.get('sku');
+      const platform = fd.get('platform');
+      const calc = getCalcRow(sku);
+      const comm = (platform === 'Offline' || platform === 'Website') ? 0 : calc.meeshoCommissionPct;
+      state.sales.push({
+        id: 'SAL-' + Date.now(),
+        date: fd.get('date'),
+        sku,
+        qty: Number(fd.get('qty')),
+        sellingPrice: Number(fd.get('price')),
+        platform,
+        commissionPct: comm,
+        orderStatus: fd.get('orderStatus'),
+        paymentStatus: fd.get('paymentStatus')
+      });
+      saveState();
+      closeModal();
+      render();
+    }
+
+    function openQuickPurchaseModal() {
+      const today = new Date().toISOString().slice(0,10);
+      openModal('Record Purchase', `
+        <form onsubmit="submitPurchaseForm(event)" class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Date</span><input name="date" type="date" value="${today}" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Invoice No.</span><input name="invoiceNo" type="text" value="Nil" class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Supplier</span><select name="supplierId" class="rounded border border-light-outline-variant px-2.5 py-2">${state.suppliers.map(s=>`<option value="${s.id}">${s.id} — ${s.name}</option>`).join('')}</select></label>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Product (SKU)</span><select name="sku" class="rounded border border-light-outline-variant px-2.5 py-2">${state.products.map(p=>`<option value="${p.sku}">${p.sku} — ${p.name}</option>`).join('')}</select></label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Type</span><select name="productType" class="rounded border border-light-outline-variant px-2 py-2">${state.config.supplyTypes.map(t=>`<option>${t}</option>`).join('')}</select></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Qty</span><input name="qty" type="number" min="1" value="1" required class="rounded border border-light-outline-variant px-2 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Unit Cost (₹)</span><input name="unitCost" type="number" step="0.01" min="0" required class="rounded border border-light-outline-variant px-2 py-2"></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Payment Mode</span><select name="paymentMode" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.paymentModes.map(m=>`<option>${m}</option>`).join('')}</select></label>
+          <button type="submit" class="mt-2 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">Save Purchase</button>
+        </form>
+      `);
+    }
+    function submitPurchaseForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.purchases.push({
+        id: 'PUR-' + Date.now(),
+        date: fd.get('date'),
+        invoiceNo: fd.get('invoiceNo'),
+        supplierId: fd.get('supplierId'),
+        productType: fd.get('productType'),
+        sku: fd.get('sku'),
+        qty: Number(fd.get('qty')),
+        unitCost: Number(fd.get('unitCost')),
+        paymentMode: fd.get('paymentMode')
+      });
+      saveState();
+      closeModal();
+      render();
+    }
+
+    function openQuickExpenseModal() {
+      const today = new Date().toISOString().slice(0,10);
+      openModal('Record Expense', `
+        <form onsubmit="submitExpenseForm(event)" class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Date</span><input name="date" type="date" value="${today}" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Expense Type</span><select name="expenseType" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.expenseTypes.map(t=>`<option>${t}</option>`).join('')}</select></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Description</span><input name="description" type="text" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Amount (₹)</span><input name="amount" type="number" step="0.01" min="0" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Payment Mode</span><select name="paymentMode" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.paymentModes.map(m=>`<option>${m}</option>`).join('')}</select></label>
+          </div>
+          <label class="flex items-center gap-2"><input name="includeInCashFlow" type="checkbox" checked class="rounded"><span class="font-body text-body-md">Include in Cash Flow</span></label>
+          <button type="submit" class="mt-2 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">Save Expense</button>
+        </form>
+      `);
+    }
+    function submitExpenseForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.expenses.push({
+        id: 'EXP-' + Date.now(),
+        date: fd.get('date'),
+        expenseType: fd.get('expenseType'),
+        description: fd.get('description'),
+        amount: Number(fd.get('amount')),
+        paymentMode: fd.get('paymentMode'),
+        remarks: '',
+        includeInCashFlow: fd.get('includeInCashFlow') === 'on'
+      });
+      saveState();
+      closeModal();
+      render();
+    }
+
+    function openQuickProductModal() {
+      const nextNum = state.products.length + 1;
+      const defaultSku = 'P' + String(nextNum).padStart(2, '0');
+      openModal('Add New Product', `
+        <form onsubmit="submitProductForm(event)" class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">SKU</span><input name="sku" type="text" value="${defaultSku}" required class="rounded border border-light-outline-variant px-2.5 py-2 font-mono"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Category</span><select name="category" class="rounded border border-light-outline-variant px-2.5 py-2">${state.config.categories.map(c=>`<option>${c}</option>`).join('')}</select></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Product Name</span><input name="name" type="text" required class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Target Sell Price (₹)</span><input name="targetSellPrice" type="number" step="1" min="0" value="199" class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Min Stock Level</span><input name="minStockLevel" type="number" min="0" value="5" class="rounded border border-light-outline-variant px-2.5 py-2"></label>
+          </div>
+          <button type="submit" class="mt-2 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">Save Product</button>
+        </form>
+      `);
+    }
+    function submitProductForm(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const sku = String(fd.get('sku')).trim();
+      if (state.products.some(p => p.sku === sku)) return;
+      state.products.push({
+        sku,
+        name: fd.get('name'),
+        category: fd.get('category'),
+        unitsPerPack: 1,
+        platformPriceMin: 0,
+        platformPriceMax: 0,
+        targetBuyMin: 0,
+        targetBuyMax: 0,
+        maxSafeBuyPrice: 0,
+        targetSellPrice: Number(fd.get('targetSellPrice')),
+        minStockLevel: Number(fd.get('minStockLevel')),
+        status: 'Active'
+      });
+      saveState();
+      closeModal();
+      render();
+    }
+
+    // Boot
+    state = loadState();
+    render();
+  </script>
+
+
+</body></html>
