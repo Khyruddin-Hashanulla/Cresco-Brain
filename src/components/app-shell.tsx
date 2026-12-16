@@ -323,10 +323,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ) : null}
                 </> : <div className="inline-flex h-10 items-center gap-2 px-2 text-[12px] font-bold text-on-surface-variant"><ShieldCheck className="size-4 text-primary" aria-hidden />{ROLE_LABELS[state.role]}</div>}
               </div>
-              <Link href="/sales" className={cn(primaryButtonClass, "h-9 px-3 sm:h-10 sm:px-4")}>
-                <ShoppingBag className="size-4" aria-hidden />
-                <span className="hidden sm:inline">Record sale</span>
-              </Link>
+              {can(state.role, "manage:sales") ? (
+                <Link href="/sales" className={cn(primaryButtonClass, "h-9 px-3 sm:h-10 sm:px-4")}>
+                  <ShoppingBag className="size-4" aria-hidden />
+                  <span className="hidden sm:inline">Record sale</span>
+                </Link>
+              ) : null}
               {!state.workspace.isDemo ? (
                 <button
                   type="button"
