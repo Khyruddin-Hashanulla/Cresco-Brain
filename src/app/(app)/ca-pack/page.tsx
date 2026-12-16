@@ -150,7 +150,9 @@ export default function CaPackPage() {
         </div>
       </Card>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-labelledby="ca-financial-summary" className="space-y-3">
+        <h2 id="ca-financial-summary" className="text-sm font-semibold text-on-surface">Financial summary</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Net sales"
           value={formatINR(dashboard.netSales)}
@@ -179,12 +181,19 @@ export default function CaPackPage() {
           icon={AlertTriangle}
           tone={state.workspace.isDemo || rowsNeedingMapping > 0 ? "warning" : "success"}
         />
-        <StatCard label="Reverse shipping fees" value={formatINR(returnFeeTotal)} detail={`${customerReturnCount} customer returns · CA review`} icon={AlertTriangle} tone="warning" />
-        <StatCard label="Written-off stock" value={formatINR(writtenOffStockTotal)} detail="Returned units marked not resellable · CA review" icon={AlertTriangle} tone="warning" />
-        <StatCard label="Returns and RTO" value={`${customerReturnCount} / ${rtoCount}`} detail="Lifecycle orders in this draft period" icon={Clock3} tone="neutral" />
+        </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[0.95fr_1.05fr]">
+      <section aria-labelledby="ca-lifecycle-summary" className="space-y-3">
+        <h2 id="ca-lifecycle-summary" className="text-sm font-semibold text-on-surface">Returns &amp; order lifecycle</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <StatCard label="Reverse shipping fees" value={formatINR(returnFeeTotal)} detail={`${customerReturnCount} customer returns · CA review`} icon={AlertTriangle} tone="warning" />
+          <StatCard label="Written-off stock" value={formatINR(writtenOffStockTotal)} detail="Returned units marked not resellable · CA review" icon={AlertTriangle} tone="warning" />
+          <StatCard label="Returns and RTO" value={`${customerReturnCount} / ${rtoCount}`} detail="Lifecycle orders in this draft period" icon={Clock3} tone="neutral" />
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader
             title="Readiness checklist"

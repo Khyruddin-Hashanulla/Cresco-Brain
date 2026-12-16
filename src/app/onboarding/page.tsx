@@ -199,8 +199,14 @@ export default function OnboardingPage() {
           </div>
           <form onSubmit={handleSubmit} className="grid gap-5 px-6 py-7 sm:grid-cols-2 sm:px-9">
             {error ? <div className="sm:col-span-2 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700" role="alert">{error}</div> : null}
+            <div className="sm:col-span-2">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-[#557064]">Contact and start date</h2>
+            </div>
             <div><Label htmlFor="mobile">Mobile number</Label><Input id="mobile" type="tel" autoComplete="tel" inputMode="tel" value={form.mobile} onChange={(event) => setForm({ ...form, mobile: event.target.value })} placeholder="+91 98765 43210" required /></div>
             <div><Label htmlFor="business-start">Business starting date</Label><Input id="business-start" type="date" max={today || undefined} value={form.businessStartedOn} onChange={(event) => setForm({ ...form, businessStartedOn: event.target.value })} required /></div>
+            <div className="sm:col-span-2">
+              <h2 className="border-t border-[#e4ebe6] pt-4 text-xs font-bold uppercase tracking-wide text-[#557064]">Business profile</h2>
+            </div>
             <div><Label htmlFor="platform">Selling platform</Label><select id="platform" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })} required><option value="">Select a platform</option>{platforms.map((item) => <option key={item}>{item}</option>)}</select></div>
             <div><Label htmlFor="category">Business category</Label><select id="category" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} required><option value="">Select a category</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></div>
             <div><Label htmlFor="volume">Monthly order volume</Label><select id="volume" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.monthlyOrderVolume} onChange={(event) => setForm({ ...form, monthlyOrderVolume: event.target.value })} required><option value="">Select a range</option>{orderVolumes.map((item) => <option key={item}>{item}</option>)}</select></div>

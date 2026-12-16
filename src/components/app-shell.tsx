@@ -183,8 +183,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background lg:flex">
-      <aside className="hidden w-64 shrink-0 border-r border-outline-variant bg-surface-container-lowest lg:flex lg:flex-col lg:justify-between">
+    <div className="min-h-screen bg-background lg:flex lg:h-[100dvh] lg:overflow-hidden lg:min-h-0">
+      <aside className="hidden w-64 shrink-0 border-r border-outline-variant bg-surface-container-lowest lg:flex lg:h-[100dvh] lg:flex-col lg:justify-between lg:overflow-y-auto">
         <div>
           <div className="flex items-center gap-3 px-6 pb-4 pt-6">
             <div className="flex size-9 items-center justify-center rounded-lg bg-primary font-display text-[16px] font-bold text-on-primary">
@@ -255,7 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:h-[100dvh] lg:min-h-0">
         <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface-container-lowest/95 px-4 py-3 backdrop-blur lg:px-8">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -352,7 +352,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 pb-24 lg:px-8 lg:py-8 lg:pb-8">
+        <main className={cn("mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 pb-24 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-8 lg:py-8 lg:pb-8", pathname === "/sales" && "scrollbar-none")}>
           {connectionError && connectionStatus === "live" ? (
             <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[12px] leading-5 text-red-800" role="alert">
               Supabase could not save the latest change: {connectionError}. Refresh after resolving this error to load the last saved data.

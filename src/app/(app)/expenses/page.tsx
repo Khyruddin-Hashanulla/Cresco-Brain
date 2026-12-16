@@ -117,13 +117,23 @@ export default function ExpensesPage() {
         />
       </section>
 
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+      <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.15fr_0.85fr]">
         <Card>
           <CardHeader
             title="Expense register"
             description="Include in cash flow is explicit; an expense can exist for P&L without reducing the cash ledger."
           />
-          <div className="overflow-x-auto">
+          {expenses.length === 0 ? (
+            <div className="border-t border-outline-variant px-5 py-8 text-center">
+              <span className="mx-auto flex size-10 items-center justify-center rounded-full bg-surface-container-low text-primary">
+                <Receipt className="size-5" aria-hidden />
+              </span>
+              <h3 className="mt-3 text-sm font-semibold text-on-surface">No expenses recorded yet</h3>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-on-surface-variant">
+                Add an expense to see it here. You can record operating costs even when they are not paid from cash.
+              </p>
+            </div>
+          ) : <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
                 <tr>
@@ -152,7 +162,7 @@ export default function ExpensesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
         </Card>
 
         <Card>

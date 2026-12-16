@@ -180,7 +180,7 @@ export default function SettingsPage() {
       </Card>
       </div>
 
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[0.95fr_1.05fr]">
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
         <Card>
           <CardHeader
             title="Business profile"
@@ -268,6 +268,7 @@ export default function SettingsPage() {
           </div> : null}
         </Card>
 
+        <div className="space-y-4">
         <Card>
           <CardHeader
             title="Subscriptions"
@@ -296,7 +297,6 @@ export default function SettingsPage() {
             </div>
           </div>
         </Card>
-      </section>
 
       <Card>
         <CardHeader
@@ -306,7 +306,7 @@ export default function SettingsPage() {
             : "Your role comes from Supabase workspace membership and is enforced by database RLS."}
           action={<Badge tone="secondary">{state.workspace.isDemo ? "3 workspace roles" : "Workspace role"}</Badge>}
         />
-        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={`grid gap-3 p-4 ${state.workspace.isDemo ? "sm:grid-cols-2" : ""}`}>
           {(state.workspace.isDemo ? Object.keys(ROLE_LABELS) as Role[] : [state.role]).map((role) => (
             <div
               key={role}
@@ -350,6 +350,8 @@ export default function SettingsPage() {
           ))}
         </div>
       </Card>
+        </div>
+      </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
         <Card>
@@ -358,7 +360,11 @@ export default function SettingsPage() {
             description={state.workspace.isDemo ? "Demo actions are shown here for this browser." : "Database triggers record workspace changes in Supabase."}
             action={<Badge tone="neutral">{state.audit.length} entries</Badge>}
           />
-          <div className="max-h-[360px] overflow-y-auto">
+          <div
+            tabIndex={0}
+            aria-label="Scrollable audit log"
+            className="max-h-[420px] overflow-auto border-y border-outline-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+          >
             <table className="w-full min-w-[620px] text-left text-[12px]">
               <thead className="sticky top-0 bg-surface-container-low text-[10px] uppercase tracking-[0.3px] text-on-surface-variant">
                 <tr>
@@ -391,6 +397,7 @@ export default function SettingsPage() {
               </tbody>
             </table>
           </div>
+          {state.audit.length > 10 ? <p className="border-t border-outline-variant bg-surface-container-low px-4 py-2 text-[11px] text-on-surface-variant">Scroll within this table to review older activity.</p> : null}
         </Card>
 
         <div className="space-y-4">

@@ -109,6 +109,7 @@ export default function PurchasesPage() {
     0,
   );
   const canManage = can(state.role, "manage:purchases");
+  const billsMissingReference=allPurchases.filter(p=>!p.invoiceNo.trim()||p.invoiceNo.trim().toLowerCase()==="nil").length;
   const referenceCorrectionAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
 
   const openSupplierForm = (supplierId?: string) => {
@@ -279,17 +280,17 @@ export default function PurchasesPage() {
           </label>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1120px] text-left text-[13px]">
+          <table className="w-full min-w-[980px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
               <tr>
-                <th className="px-5 py-2.5 font-bold">Date</th>
-                <th className="px-3 py-2.5 font-bold">Supplier</th>
+                <th className="whitespace-nowrap px-5 py-2.5 font-bold">Date</th>
+                <th className="min-w-[160px] px-3 py-2.5 font-bold">Supplier</th>
                 <th className="px-3 py-2.5 font-bold">Bill</th>
                 <th className="px-3 py-2.5 font-bold">Items</th>
                 <th className="px-3 py-2.5 text-right font-bold">Units</th>
                 <th className="px-3 py-2.5 text-right font-bold">Value</th>
                 <th className="px-5 py-2.5 font-bold">Payment</th>
-                <th className="min-w-[470px] px-3 py-2.5 text-right font-bold">Actions</th>
+                <th className="min-w-[120px] px-3 py-2.5 text-right font-bold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
@@ -306,14 +307,14 @@ export default function PurchasesPage() {
                 const due = purchaseOutstanding(state, purchase);
                 return (
                   <tr key={purchase.id} className="hover:bg-surface-container-low/60">
-                    <td className="px-5 py-3 text-on-surface-variant">
+                    <td className="whitespace-nowrap px-5 py-3 text-on-surface-variant">
                       {formatDate(purchase.date)}
                     </td>
-                    <td className="px-3 py-3">
-                      <p className="font-bold text-on-surface">
+                    <td className="min-w-[160px] px-3 py-3">
+                      <p className="max-w-[180px] truncate font-bold text-on-surface">
                         {supplier?.name || "No supplier"}
                       </p>
-                      <p className="text-[11px] text-on-surface-variant">
+                      <p className="max-w-[180px] truncate text-[11px] text-on-surface-variant">
                         {supplier?.area || "—"}
                       </p>
                     </td>
@@ -348,8 +349,10 @@ export default function PurchasesPage() {
                         Paid {formatINR(purchasePaid(state, purchase))} · Due {formatINR(due)}
                       </p>
                     </td>
-                    <td className="min-w-[470px] px-3 py-3">
-                      <div className="flex flex-nowrap items-center justify-end gap-2">
+                    <td className="px-3 py-3 text-right">
+                      <details className="relative inline-block text-left">
+                        <summary className="cursor-pointer list-none whitespace-nowrap rounded-lg border border-outline-variant px-3 py-2 text-xs font-semibold hover:bg-surface-container-low">Actions</summary>
+                        <div className="absolute right-0 z-20 flex min-w-48 flex-col gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-2 shadow-lg">
                         {canManage && referenceCorrectionAvailable && (!purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
                         <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setDetailsPurchaseId(purchase.id)}>
                           Payment history
@@ -359,7 +362,8 @@ export default function PurchasesPage() {
                             Record payment
                           </button>
                         ) : null}
-                      </div>
+                        </div>
+                      </details>
                     </td>
                   </tr>
                 );
@@ -519,16 +523,19 @@ export default function PurchasesPage() {
             </div>
           </Card>
         ) : (
-          <Card>
-            <div className="p-5">
-              <h2 className="font-display text-[16px] font-semibold text-on-surface">
-                CA handoff records
-              </h2>
-              <p className="mt-2 text-[12px] leading-5 text-on-surface-variant">
-                Keep supplier invoices and payment references with your books so your CA can
-                review eligible input tax credit.
-              </p>
+          <Card className="h-full">
+            <CardHeader title="CA handoff" description="Purchase records and payment references for input tax credit review." />
+            <div className="grid gap-3 p-5 sm:grid-cols-2">
+              <div className="rounded-lg border border-outline-variant bg-surface-container-low/50 p-4">
+                <p className="text-xs font-semibold text-on-surface-variant">Supplier bills in this register</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{allPurchases.length}</p>
+              </div>
+              <div className={`rounded-lg border p-4 ${billsMissingReference ? "border-warning-container bg-warning-container/40" : "border-outline-variant bg-surface-container-low/50"}`}>
+                <p className="text-xs font-semibold text-on-surface-variant">Bills needing reference</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{billsMissingReference}</p>
+              </div>
             </div>
+            <p className="px-5 pb-5 text-xs leading-5 text-on-surface-variant">{billsMissingReference ? "Add the supplier invoice reference on flagged bills before sharing this register with your CA." : "No missing bill references. Keep supplier invoices and payment references with your books for review."}</p>
           </Card>
         )}
       </section>

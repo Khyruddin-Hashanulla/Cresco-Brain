@@ -100,13 +100,16 @@ export default function CalculatorPage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.1fr_0.9fr]">
         <Card>
           <CardHeader
             title="Inputs"
-            description="GST is added to your pre-tax selling price to calculate MRP. Change any value to update the result."
+            description="GST is added to your pre-tax selling price to calculate MRP. Blank fields use the defaults shown; enter 0 to override a default."
           />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">Platform &amp; product</h3>
+            </div>
             <div className="sm:col-span-2">
               <label className={labelClass} htmlFor="calc-platform">Selling platform</label>
               <select id="calc-platform" className={inputClass} value={platform} onChange={(event) => { setPlatform(event.target.value as SellingPlatform); setCommission(""); }}>
@@ -136,6 +139,9 @@ export default function CalculatorPage() {
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="sm:col-span-2">
+              <h3 className="border-t border-outline-variant pt-4 text-xs font-bold uppercase tracking-wide text-on-surface-variant">Costs &amp; fees</h3>
             </div>
             <NumberField
               id="calc-purchase"
@@ -185,6 +191,9 @@ export default function CalculatorPage() {
               onChange={setGstRate}
               placeholder={`Default: ${gstValue}%`}
             />
+            <div className="sm:col-span-2">
+              <h3 className="border-t border-outline-variant pt-4 text-xs font-bold uppercase tracking-wide text-on-surface-variant">Profit target</h3>
+            </div>
             <div>
               <label className={labelClass} htmlFor="calc-target-mode">Profit target type</label>
               <select id="calc-target-mode" className={inputClass} value={targetProfitMode} onChange={(event) => { setTargetProfitMode(event.target.value as "percent" | "amount"); setTargetProfit(""); }}>

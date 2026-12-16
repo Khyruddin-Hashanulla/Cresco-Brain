@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { Card, CardHeader, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -94,72 +96,70 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <Card className="w-full max-w-md p-8">
-        <CardHeader
-          title={recoveryMode ? "Reset your password" : "Sign in to your workspace"}
-          description={recoveryMode ? "We’ll email you a secure password reset link." : "Access your Cresco Seller Ledger"}
-        />
-        {error && (
-          <div className={cn("bg-error-container text-error-container p-3 rounded-md mt-4 text-[12px]", "bg-red-500/10 text-red-500")} role="alert">
-            {error}
-          </div>
-        )}
-        {notice ? <div className="mt-4 rounded-md bg-emerald-500/10 p-3 text-[12px] text-emerald-700" role="status">{notice}</div> : null}
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 mt-6">
-          <div>
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={form.email}
-              onChange={(event) => setForm({ ...form, email: event.target.value })}
-              required
-            />
-          </div>
-          {!recoveryMode ? <div>
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              value={form.password}
-              onChange={(event) => setForm({ ...form, password: event.target.value })}
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </div> : null}
-          <div className="flex gap-3 mt-6">
-            {!recoveryMode ? (
+    <main className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="w-full max-w-md">
+        <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-on-surface-variant transition hover:text-primary">
+          <ArrowLeft className="size-4" aria-hidden />
+          Cresco home
+        </Link>
+        <Card className="w-full p-8">
+          <CardHeader
+            title={recoveryMode ? "Reset your password" : "Sign in to your workspace"}
+            description={recoveryMode ? "We’ll email you a secure password reset link." : "Access your Cresco Seller Ledger"}
+          />
+          {error && (
+            <div className={cn("bg-error-container text-error-container p-3 rounded-md mt-4 text-[12px]", "bg-red-500/10 text-red-500")} role="alert">
+              {error}
+            </div>
+          )}
+          {notice ? <div className="mt-4 rounded-md bg-emerald-500/10 p-3 text-[12px] text-emerald-700" role="status">{notice}</div> : null}
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 mt-6">
+            <div>
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={form.email}
+                onChange={(event) => setForm({ ...form, email: event.target.value })}
+                required
+              />
+            </div>
+            {!recoveryMode ? <div>
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                value={form.password}
+                onChange={(event) => setForm({ ...form, password: event.target.value })}
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </div> : null}
+            <div className="mt-2 grid gap-4">
               <button
-                type="button"
-                onClick={() => router.push("/auth/signup")}
-                className={cn("inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 text-[14px] font-bold text-on-surface transition-colors hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-50")}
+                type="submit"
+                disabled={loading}
+                className={cn("inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-bold text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50")}
               >
-                Create account
+                {loading ? "Please wait…" : recoveryMode ? "Send reset link" : "Sign in"}
               </button>
-            ) : null}
+              {!recoveryMode ? <p className="text-center text-sm text-on-surface-variant">New to Cresco? <Link href="/auth/signup" className="font-bold text-primary hover:underline">Create account</Link></p> : null}
+            </div>
             <button
-              type="submit"
-              disabled={loading}
-              className={cn("inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-bold text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50")}
+              type="button"
+              onClick={() => {
+                setRecoveryMode((mode) => !mode);
+                setError("");
+                setNotice("");
+              }}
+              className="justify-self-start text-[12px] font-bold text-primary hover:underline"
             >
-              {loading ? "Please wait…" : recoveryMode ? "Send reset link" : "Sign in"}
+              {recoveryMode ? "Back to sign in" : "Forgot password?"}
             </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setRecoveryMode((mode) => !mode);
-              setError("");
-              setNotice("");
-            }}
-            className="justify-self-start text-[12px] font-bold text-primary hover:underline"
-          >
-            {recoveryMode ? "Back to sign in" : "Forgot password?"}
-          </button>
-        </form>
-      </Card>
-    </div>
+          </form>
+        </Card>
+      </div>
+    </main>
   );
 }

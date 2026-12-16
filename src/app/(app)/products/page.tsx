@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
 } from "lucide-react";
 import { useDemo } from "@/components/demo-provider";
 import { Modal } from "@/components/modal";
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui";
 import {
   formatINR,
+  formatDate,
   formatPercent,
   getStockForProduct,
   getAverageRecordedUnitCost,
@@ -48,6 +50,8 @@ export default function ProductsPage() {
   const [editingProduct, setEditingProduct] = useState<(typeof state.products)[number] | null>(null);
   const [pendingSellingPrice, setPendingSellingPrice] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+  const [adjustmentSearch, setAdjustmentSearch] = useState("");
+  const [adjustmentDirection, setAdjustmentDirection] = useState<"all" | "added" | "removed">("all");
 
   /* eslint-disable react-hooks/set-state-in-effect -- URL intent is read once on mount to prefill the product form opened from the calculator. */
   useEffect(() => {
@@ -119,6 +123,17 @@ export default function ProductsPage() {
   const lowStock = activeRows.filter((row) => row.status !== "In stock");
   const canManage = can(state.role, "manage:products");
   const adjustmentsAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
+  const normalizedAdjustmentSearch = adjustmentSearch.trim().toLocaleLowerCase();
+  const visibleAdjustments = [...state.inventoryAdjustments]
+    .filter((adjustment) => {
+      const productName = state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product";
+      const searchable = `${productName} ${adjustment.reason} ${adjustment.notes ?? ""}`.toLocaleLowerCase();
+      const matchesDirection = adjustmentDirection === "all"
+        || (adjustmentDirection === "added" && adjustment.quantityDelta > 0)
+        || (adjustmentDirection === "removed" && adjustment.quantityDelta < 0);
+      return matchesDirection && (!normalizedAdjustmentSearch || searchable.includes(normalizedAdjustmentSearch));
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <div className="space-y-5">
@@ -210,24 +225,20 @@ export default function ProductsPage() {
           action={<Badge tone="primary">HSN reviewed</Badge>}
         />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1160px] text-left text-[13px]">
+          <table className="w-full min-w-[980px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
               <tr>
                 <th className="px-5 py-2.5 font-bold">Product</th>
                 <th className="px-3 py-2.5 font-bold">HSN / GST</th>
-                <th className="px-3 py-2.5 text-right font-bold">Buy</th>
-                <th className="px-3 py-2.5 text-right font-bold">Sell</th>
-                <th className="px-3 py-2.5 text-right font-bold">Purchased</th>
-                <th className="px-3 py-2.5 text-right font-bold">Sold</th>
-                <th className="px-3 py-2.5 text-right font-bold">Returns</th>
-                <th className="px-3 py-2.5 text-right font-bold">Adjustments</th>
+                <th className="px-3 py-2.5 text-right font-bold">Unit pricing</th>
+                <th className="px-3 py-2.5 font-bold">Movements</th>
                 <th className="px-3 py-2.5 text-right font-bold">On hand</th>
                 <th className="px-5 py-2.5 font-bold">Status</th>
                 {canManage ? <th className="px-5 py-2.5 text-right font-bold">Actions</th> : null}
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {rows.length === 0 ? <tr><td colSpan={canManage ? 11 : 10} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">No products yet. Add your first product to start recording purchases and sales.</td></tr> : null}
+              {rows.length === 0 ? <tr><td colSpan={canManage ? 8 : 7} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">No products yet. Add your first product to start recording purchases and sales.</td></tr> : null}
               {rows.map(({ product, current, status, purchased, sold, returned, adjusted }) => (
                 <tr key={product.id} className="hover:bg-surface-container-low/60">
                   <td className="px-5 py-3">
@@ -250,19 +261,11 @@ export default function ProductsPage() {
                     </p>
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">
-                    {formatINR(product.purchasePrice)}
+                    <div className="space-y-1"><p><span className="mr-1 text-[10px] text-on-surface-variant">Buy</span>{formatINR(product.purchasePrice)}</p><p><span className="mr-1 text-[10px] text-on-surface-variant">Sell</span>{formatINR(product.sellingPrice)}</p></div>
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {formatINR(product.sellingPrice)}
+                  <td className="px-3 py-3 text-[11px] tabular-nums text-on-surface-variant">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1"><span>Bought <strong className="text-on-surface">{purchased}</strong></span><span>Sold <strong className="text-on-surface">{sold}</strong></span><span>Returned <strong className="text-on-surface">{returned}</strong></span><span>Adjusted <strong className="text-on-surface">{adjusted > 0 ? "+" : ""}{adjusted}</strong></span></div>
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">
-                    {purchased}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">
-                    {sold}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">{returned}</td>
-                  <td className="px-3 py-3 text-right tabular-nums text-on-surface-variant">{adjusted > 0 ? "+" : ""}{adjusted}</td>
                   <td className="px-3 py-3 text-right font-bold tabular-nums">{current}</td>
                   <td className="px-5 py-3">
                     <Badge
@@ -299,11 +302,18 @@ export default function ProductsPage() {
 
       <Card>
         <CardHeader title="Stock adjustments" description="Opening quantities and physical corrections, with a dated reason." action={<Badge tone="secondary">{state.inventoryAdjustments.length} entries</Badge>} />
+        {state.inventoryAdjustments.length > 0 ? <div className="flex flex-col gap-3 border-t border-outline-variant p-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full sm:max-w-md">
+            <Label htmlFor="adjustment-search">Search movements</Label>
+            <div className="relative mt-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant" aria-hidden /><Input id="adjustment-search" value={adjustmentSearch} onChange={(event) => setAdjustmentSearch(event.target.value)} placeholder="Product, reason or notes" className="pl-9" /></div>
+          </div>
+          <div className="w-full sm:w-48"><Label htmlFor="adjustment-direction">Movement type</Label><select id="adjustment-direction" value={adjustmentDirection} onChange={(event) => setAdjustmentDirection(event.target.value as typeof adjustmentDirection)} className="mt-1 h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm"><option value="all">All movements</option><option value="added">Stock added</option><option value="removed">Stock removed</option></select></div>
+        </div> : null}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant"><tr><th className="px-5 py-2.5">Date</th><th className="px-3 py-2.5">Product</th><th className="px-3 py-2.5 text-right">Change</th><th className="px-3 py-2.5 text-right">Unit cost</th><th className="px-3 py-2.5">Reason / notes</th></tr></thead>
             <tbody className="divide-y divide-outline-variant">
-              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded. Use Adjust stock for opening balances and physical corrections.</td></tr> : [...state.inventoryAdjustments].sort((a, b) => b.date.localeCompare(a.date)).map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{adjustment.date}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{adjustment.reason}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
+              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded. Use Adjust stock for opening balances and physical corrections.</td></tr> : visibleAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No movements match these filters. Clear the search or choose All movements.</td></tr> : visibleAdjustments.map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{formatDate(adjustment.date)}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{adjustment.reason}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
             </tbody>
           </table>
         </div>
