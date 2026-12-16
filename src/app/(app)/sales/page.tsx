@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
@@ -49,9 +49,19 @@ export default function SalesPage() {
   const [creditNoteFor, setCreditNoteFor] = useState<SaleDocument | null>(null);
   const [notice, setNotice] = useState("");
   const [selectedOrders,setSelectedOrders]=useState<string[]>([]);
-  const [today] = useState(()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
-  const [fromMonth,setFromMonth]=useState(new Date().toISOString().slice(0,7));
-  const [toMonth,setToMonth]=useState(new Date().toISOString().slice(0,7));
+  const [today,setToday]=useState("");
+  const [fromMonth,setFromMonth]=useState("");
+  const [toMonth,setToMonth]=useState("");
+
+  /* eslint-disable react-hooks/set-state-in-effect -- Current date/month are read once on mount so prerender never evaluates new Date(). */
+  useEffect(()=>{
+    const now=new Date();
+    const month=now.toISOString().slice(0,7);
+    setToday(now.toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
+    setFromMonth(month);
+    setToMonth(month);
+  },[]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const documents = [...state.saleDocuments]
     .filter((document) => document.status === "issued")
