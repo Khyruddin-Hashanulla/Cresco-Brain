@@ -13,6 +13,8 @@ export type PaymentStatus = "pending" | "paid" | "partial" | "refunded";
 export type SettlementStatus = "not_settled" | "pending" | "settled" | "partial";
 
 export type StockReturnStatus = "not_applicable" | "pending" | "received" | "not_returned";
+export type LifecycleOrderStatus = "ordered" | "shipped" | "delivered" | "paid" | "return_customer" | "return_rto" | "return_received" | "resellable" | "not_resellable";
+export interface LifecycleOrder { id:string; orderReference:string; platform:Platform; productId:string; quantity:number; grossUnitPrice:number; discount:number; orderDate:string; customerState:string; placeOfSupplyCode:string; status:LifecycleOrderStatus; shippedDate?:string; deliveredDate?:string; paidDate?:string; receivedAmount?:number; platformAdjustment:number; returnFee?:number; returnReceivedDate?:string; returnResellable?:boolean; returnWriteoffCost?:number; creditNoteId?:string; events:{id:string;status:LifecycleOrderStatus;eventDate:string;amount?:number;note?:string;createdAt:string}[]; }
 
 export type Platform = "Meesho" | "Amazon" | "Flipkart" | "Website" | "Offline";
 export const SELLING_PLATFORMS = ["Meesho", "Amazon", "Flipkart", "Shopify", "Own website", "Other"] as const;
@@ -242,6 +244,8 @@ export interface SaleDocument {
   charges: SaleCharge[];
 }
 
+export interface PayoutCheck {id:string;platform:Platform;periodStart:string;periodEnd:string;expectedTotal:number;actualTotal:number;difference:number;orderIds:string[];note?:string;createdAt:string;}
+
 export interface Expense {
   id: string;
   date: string;
@@ -297,6 +301,8 @@ export interface DemoState {
   inventoryAdjustments: InventoryAdjustment[];
   inventoryAdjustmentsAvailable?: boolean;
   saleDocuments: SaleDocument[];
+  orders: LifecycleOrder[];
+  payoutChecks: PayoutCheck[];
   expenses: Expense[];
   importRows: ImportRow[];
   audit: AuditEntry[];

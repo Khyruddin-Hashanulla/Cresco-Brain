@@ -275,6 +275,12 @@ export async function persistLiveChanges(
   await upsert(client, "sale_lines", newDocuments.flatMap((document) => saleLineRows(document, workspaceId)));
   await upsert(client, "sale_charges", newDocuments.flatMap((document) => saleChargeRows(document, workspaceId)));
 
+  const newChecks=after.payoutChecks.filter(c=>!before.payoutChecks.some(b=>b.id===c.id));
+  await upsert(client,"payout_checks",newChecks.map(c=>({id:c.id,workspace_id:workspaceId,platform:platformValue(c.platform),period_start:c.periodStart,period_end:c.periodEnd,expected_total:c.expectedTotal,actual_total:c.actualTotal,difference:c.difference,order_ids:c.orderIds,note:c.note??null,created_at:c.createdAt})));
+  await upsert(client, "orders", after.orders.map(o => ({id:o.id,workspace_id:workspaceId,order_reference:o.orderReference,platform:platformValue(o.platform),product_id:o.productId,quantity:o.quantity,gross_unit_price:o.grossUnitPrice,discount:o.discount,order_date:o.orderDate,customer_state:o.customerState,place_of_supply_code:o.placeOfSupplyCode,status:o.status,shipped_date:o.shippedDate??null,delivered_date:o.deliveredDate??null,paid_date:o.paidDate??null,received_amount:o.receivedAmount??null,platform_adjustment:o.platformAdjustment,return_fee:o.returnFee??null,return_received_date:o.returnReceivedDate??null,return_resellable:o.returnResellable??null,return_writeoff_cost:o.returnWriteoffCost??null,credit_note_document_id:o.creditNoteId??null})));
+  const events = after.orders.flatMap(o => o.events.filter(e => !before.orders.find(b=>b.id===o.id)?.events.some(be=>be.id===e.id)).map(e=>({id:e.id,workspace_id:workspaceId,order_id:o.id,status:e.status,event_date:e.eventDate,amount:e.amount??null,note:e.note??null,created_at:e.createdAt})));
+  await upsert(client,"order_events",events);
+
   const expenses = changed(before.expenses, after.expenses);
   await upsert(
     client,

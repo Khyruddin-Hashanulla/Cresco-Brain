@@ -1,0 +1,11 @@
+{
+  "capturedAt": null,
+  "status": "BLOCKED-SAFETY",
+  "reason": "No verified local/test Supabase target, QA account, or live baseline was available. No database write tests were performed.",
+  "environmentVariableNamesObserved": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NEXT_PUBLIC_DEMO_MODE", "NEXT_PUBLIC_SITE_URL"],
+  "dashboard": null,
+  "sales": null,
+  "closingCash": null,
+  "stockByProduct": null,
+  "rowCountsByTable": null
+}

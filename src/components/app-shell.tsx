@@ -112,6 +112,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const MOBILE_ITEMS = ["/dashboard", "/sales", "/products", "/ca-pack"];
+const IMPORTS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_IMPORTS === "true";
 
 function roleOptions(): Role[] {
   return ["owner", "staff", "ca"];
@@ -124,8 +125,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
 
+  useEffect(() => {
+    const configured = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const project = configured ? new URL(configured).host : "not configured (demo mode)";
+    console.warn(`[Cresco] Supabase target: ${project}. Check this target before imports or migrations.`);
+  }, []);
+
   const allowed = useMemo(
-    () => NAV_ITEMS.filter((item) => can(state.role, item.permission)),
+    () => NAV_ITEMS.filter((item) => can(state.role, item.permission) && (item.href !== "/imports" || IMPORTS_ENABLED)),
     [state.role],
   );
   const active =

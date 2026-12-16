@@ -20,6 +20,7 @@ import {
   purchaseOutstanding,
   purchasePaymentFits,
   getStockForProduct,
+  getAverageRecordedUnitCost,
   round2,
 } from "@/lib/accounting";
 import { isReadOnly } from "@/lib/permissions";
@@ -27,6 +28,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import type {
   DemoState,
+  LifecycleOrder,
+  LifecycleOrderStatus,
+  PayoutCheck,
   PricingDefaults,
   Expense,
   ImportRow,
@@ -54,7 +58,7 @@ type NewSaleInput = {
   placeOfSupplyCode: string;
   taxType: "igst" | "cgst_sgst" | "exempt";
   documentDate: string;
-  orderId?: string;
+  orderId: string;
   paymentStatus: "pending" | "paid";
 };
 
@@ -101,6 +105,12 @@ type DemoStore = {
   updateProduct: (productId: string, input: NewProductInput) => boolean;
   setProductStatus: (productId: string, status: "active" | "inactive") => void;
   recordSale: (input: NewSaleInput) => void;
+  createLifecycleOrder: (input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">) => boolean;
+  transitionLifecycleOrder: (id:string,status:LifecycleOrderStatus,date:string,amount?:number) => boolean;
+  transitionLifecycleOrders: (ids:string[],status:LifecycleOrderStatus,date:string) => number;
+  createLifecycleOrders: (inputs:Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">[]) => boolean;
+  undoLifecycleOrder: (id:string) => boolean;
+  savePayoutCheck:(check:Omit<PayoutCheck,"id"|"createdAt">,receivedDate:string)=>boolean;
   recordPurchase: (input: NewPurchaseInput) => boolean;
   updatePurchaseReference: (purchaseId: string, invoiceNo: string) => boolean;
   recordPurchasePayment: (input: NewPurchasePaymentInput) => boolean;
@@ -561,6 +571,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const recordSale = useCallback((input: NewSaleInput) => {
     updateStore((current) => {
       if (isReadOnly(current.role)) return current;
+      if (!input.orderId.trim()) return current;
       const product = current.products.find((item) => item.id === input.productId);
       if (!product || product.status !== "active") return current;
 
@@ -584,7 +595,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
           : `CSL-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         documentDate: input.documentDate,
         orderDate: input.documentDate,
-        orderId: input.orderId?.trim() || (isDemoMode() ? `DEMO-${Date.now()}` : ""),
+        orderId: input.orderId.trim(),
         platform: input.platform,
         customerState: input.customerState,
         placeOfSupplyCode: input.placeOfSupplyCode,
@@ -609,6 +620,37 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       };
     });
   }, [updateStore]);
+
+  const createLifecycleOrder = useCallback((input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">) => {
+    const current=stateRef.current;
+    if(isReadOnly(current.role)||!input.orderReference.trim()||!input.productId||!input.customerState||!input.placeOfSupplyCode||!input.orderDate||current.orders.some(o=>o.platform===input.platform&&o.orderReference.toLowerCase()===input.orderReference.trim().toLowerCase())) return false;
+    const now=new Date().toISOString();
+    const order:LifecycleOrder={...input,id:newRecordId("order"),orderReference:input.orderReference.trim(),status:"ordered",platformAdjustment:0,events:[{id:newRecordId("event"),status:"ordered",eventDate:input.orderDate,createdAt:now}]};
+    updateStore(c=>({...c,orders:[order,...c.orders],audit:audit(c,"Order recorded",`${order.orderReference} · ${order.platform}`)})); return true;
+  },[updateStore]);
+  const createLifecycleOrders=useCallback((inputs:Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">[])=>{
+    const c=stateRef.current; if(isReadOnly(c.role)||!inputs.length)return false;
+    const keys=new Set(c.orders.map(o=>`${o.platform}:${o.orderReference.toLowerCase()}`));
+    for(const x of inputs){const k=`${x.platform}:${x.orderReference.trim().toLowerCase()}`;if(!x.orderReference.trim()||!x.productId||!x.customerState||!x.placeOfSupplyCode||!x.orderDate||keys.has(k))return false;keys.add(k)}
+    const now=new Date().toISOString();const orders=inputs.map(x=>({...x,id:newRecordId("order"),orderReference:x.orderReference.trim(),status:"ordered" as const,platformAdjustment:0,events:[{id:newRecordId("event"),status:"ordered" as const,eventDate:x.orderDate,createdAt:now}]}));
+    updateStore(cur=>({...cur,orders:[...orders,...cur.orders],audit:audit(cur,"Bulk orders recorded",`${orders.length} orders created atomically.`)}));return true;
+  },[updateStore]);
+  const transitionLifecycleOrders=useCallback((ids:string[],status:LifecycleOrderStatus,date:string)=>{
+    let count=0;const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
+    updateStore(c=>{if(isReadOnly(c.role))return c;const chosen=c.orders.filter(o=>ids.includes(o.id));if(!chosen.length||chosen.some(o=>!allowed[o.status].includes(status)))return c;count=chosen.length;const now=new Date().toISOString();return {...c,orders:c.orders.map(o=>ids.includes(o.id)?{...o,status,events:[...o.events,{id:newRecordId("event"),status,eventDate:date,createdAt:now}],...(status==="shipped"?{shippedDate:date}:{}),...(status==="delivered"?{deliveredDate:date}:{})}:o),audit:audit(c,"Bulk order status updated",`${count} orders → ${status}`)}});return count;
+  },[updateStore]);
+  const transitionLifecycleOrder=useCallback((id:string,status:LifecycleOrderStatus,date:string,amount?:number)=>{
+    const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
+    let ok=false; updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||!allowed[o.status].includes(status)||!isValidIsoDate(date))return c;ok=true;const event={id:newRecordId("event"),status,eventDate:date,amount,createdAt:new Date().toISOString()};let adjustments=c.inventoryAdjustments;let docs=c.saleDocuments;let expenses=c.expenses;const orderPatch:Partial<LifecycleOrder>={};
+      if(status==="return_customer") {const fee=amount??Number(c.workspace.settings?.default_return_fee??157);orderPatch.returnFee=fee;const invoice=docs.find(d=>d.type==="invoice"&&d.platform===o.platform&&d.orderId===o.orderReference);if(invoice&&!docs.some(d=>d.type==="credit_note"&&d.originalDocumentId===invoice.id)){const cn:SaleDocument={...invoice,id:newRecordId("credit_note"),type:"credit_note",documentNumber:`CN-${Date.now()}`,documentDate:date,status:"issued",paymentStatus:"refunded",settlementStatus:"not_settled",stockReturnStatus:"pending",originalDocumentId:invoice.id,originalDocumentNumber:invoice.documentNumber,notes:`Customer return for order ${o.orderReference}.`,lines:invoice.lines.map(l=>({...l,id:newRecordId("credit_line")})),charges:invoice.charges.map(x=>({...x,id:newRecordId("credit_charge")}))};docs=[cn,...docs];orderPatch.creditNoteId=cn.id;}expenses=[{id:newRecordId("return_fee"),date, type:"Return shipping fee",description:`Customer return · ${o.orderReference}`,amount:fee,paymentMode:"Cash",includeInCashFlow:false},...expenses];}
+      if(status==="return_rto"){/* CA REVIEW: RTO tax treatment */ const invoice=docs.find(d=>d.type==="invoice"&&d.platform===o.platform&&d.orderId===o.orderReference);if(invoice)docs=docs.map(d=>d.id===invoice.id?{...d,status:"cancelled"}:d);}
+      if(status==="resellable"){const product=c.products.find(p=>p.id===o.productId);if(!product)return c;adjustments=[{id:newRecordId("stock_adjustment"),productId:o.productId,date,quantityDelta:o.quantity,unitCost:getAverageRecordedUnitCost(c,o.productId,date),reason:"Customer return resellable",notes:o.orderReference},...adjustments];orderPatch.returnResellable=true;orderPatch.returnReceivedDate=o.returnReceivedDate??date;}
+      if(status==="not_resellable"){orderPatch.returnResellable=false;orderPatch.returnReceivedDate=o.returnReceivedDate??date;orderPatch.returnWriteoffCost=round2(getAverageRecordedUnitCost(c,o.productId,date)*o.quantity);}
+      if(status==="return_received")orderPatch.returnReceivedDate=date;
+      return {...c,saleDocuments:docs,expenses,inventoryAdjustments:adjustments,orders:c.orders.map(x=>x.id!==id?x:{...x,...orderPatch,status,events:[...x.events,event],...(status==="shipped"?{shippedDate:date}:{}),...(status==="delivered"?{deliveredDate:date}:{}),...(status==="paid"?{paidDate:date,receivedAmount:amount}: {})}),audit:audit(c,"Order status updated",`${o.orderReference} → ${status}`)}});return ok;
+  },[updateStore]);
+  const savePayoutCheck=useCallback((input:Omit<PayoutCheck,"id"|"createdAt">,receivedDate:string)=>{let ok=false;updateStore(c=>{if(isReadOnly(c.role)||!isValidIsoDate(receivedDate))return c;const updated=c.orders.map(o=>input.orderIds.includes(o.id)?{...o,status:"paid" as const,paidDate:receivedDate,receivedAmount:round2(o.grossUnitPrice*o.quantity-o.discount+o.platformAdjustment),events:[...o.events,{id:newRecordId("event"),status:"paid" as const,eventDate:receivedDate,amount:round2(o.grossUnitPrice*o.quantity-o.discount+o.platformAdjustment),createdAt:new Date().toISOString()}]}:o);ok=true;return {...c,orders:updated,payoutChecks:[{...input,id:newRecordId("payout_check"),createdAt:new Date().toISOString()},...c.payoutChecks],audit:audit(c,"Payout check saved",`Actual ${input.actualTotal}; difference ${input.difference}.`)}});return ok},[updateStore]);
+  const undoLifecycleOrder=useCallback((id:string)=>{let ok=false;updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||o.events.length<2)return c;ok=true;const events=o.events.slice(0,-1),prev=events[events.length-1].status;return {...c,orders:c.orders.map(x=>x.id===id?{...x,status:prev,events,shippedDate:events.findLast(e=>e.status==="shipped")?.eventDate,deliveredDate:events.findLast(e=>e.status==="delivered")?.eventDate,paidDate:events.findLast(e=>e.status==="paid")?.eventDate,receivedAmount:prev==="paid"?events[events.length-1].amount:undefined}:x),audit:audit(c,"Order status undone",o.orderReference)}});return ok},[updateStore]);
 
   const recordPurchase = useCallback((input: NewPurchaseInput) => {
     const current = stateRef.current;
@@ -1332,6 +1374,11 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updateProduct,
       setProductStatus,
       recordSale,
+      createLifecycleOrder,
+      transitionLifecycleOrder,
+      transitionLifecycleOrders, createLifecycleOrders,
+      undoLifecycleOrder,
+      savePayoutCheck,
       recordPurchase,
       updatePurchaseReference,
       recordPurchasePayment,
@@ -1369,6 +1416,11 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updateProduct,
       setProductStatus,
       recordSale,
+      createLifecycleOrder,
+      transitionLifecycleOrder,
+      transitionLifecycleOrders, createLifecycleOrders,
+      undoLifecycleOrder,
+      savePayoutCheck,
       recordPurchase,
       updatePurchaseReference,
       recordPurchasePayment,

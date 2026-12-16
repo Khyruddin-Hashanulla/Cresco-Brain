@@ -13,6 +13,7 @@ import type {
   SaleDocument,
   SaleLine,
   SaleCharge,
+  LifecycleOrder,
   Supplier,
 } from "@/lib/types";
 
@@ -143,6 +144,9 @@ export async function loadLiveState(
     purchasePaymentsResult,
     inventoryAdjustmentsResult,
     documentsResult,
+    ordersResult,
+    orderEventsResult,
+    payoutChecksResult,
     saleLinesResult,
     chargesResult,
     expensesResult,
@@ -158,6 +162,9 @@ export async function loadLiveState(
     client.from("purchase_payments").select("*").eq("workspace_id", workspaceId).order("payment_date", { ascending: false }),
     client.from("inventory_adjustments").select("*").eq("workspace_id", workspaceId).order("effective_date", { ascending: false }),
     client.from("sale_documents").select("*").eq("workspace_id", workspaceId).order("document_date", { ascending: false }),
+    client.from("orders").select("*").eq("workspace_id", workspaceId).order("order_date", { ascending: false }),
+    client.from("order_events").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+    client.from("payout_checks").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false}),
     client.from("sale_lines").select("*").eq("workspace_id", workspaceId),
     client.from("sale_charges").select("*").eq("workspace_id", workspaceId),
     client.from("expenses").select("*").eq("workspace_id", workspaceId).order("expense_date", { ascending: false }),
@@ -168,6 +175,9 @@ export async function loadLiveState(
   const inventoryAdjustmentsMigrationPending = Boolean(
     inventoryAdjustmentsResult.error &&
     ["42P01", "PGRST205"].includes(inventoryAdjustmentsResult.error.code ?? ""),
+  );
+  const orderLifecycleMigrationPending = [ordersResult, orderEventsResult].some(
+    (result) => Boolean(result.error && ["42P01", "PGRST205"].includes(result.error.code ?? "")),
   );
 
   for (const result of [
@@ -180,6 +190,7 @@ export async function loadLiveState(
     purchasePaymentsResult,
     ...(inventoryAdjustmentsMigrationPending ? [] : [inventoryAdjustmentsResult]),
     documentsResult,
+    ...(orderLifecycleMigrationPending ? [] : [ordersResult, orderEventsResult]),
     saleLinesResult,
     chargesResult,
     expensesResult,
@@ -325,6 +336,11 @@ export async function loadLiveState(
     charges: chargesByDocument(document.id),
   }));
 
+  const orderEventRows = rows(orderEventsResult.data);
+  const orders: LifecycleOrder[] = rows(ordersResult.data).map((row) => ({
+    id:String(row.id),orderReference:String(row.order_reference),platform:platform(row.platform),productId:String(row.product_id),quantity:number(row.quantity),grossUnitPrice:number(row.gross_unit_price),discount:number(row.discount),orderDate:String(row.order_date),customerState:String(row.customer_state),placeOfSupplyCode:String(row.place_of_supply_code),status:String(row.status) as LifecycleOrder["status"],shippedDate:row.shipped_date?String(row.shipped_date):undefined,deliveredDate:row.delivered_date?String(row.delivered_date):undefined,paidDate:row.paid_date?String(row.paid_date):undefined,receivedAmount:row.received_amount==null?undefined:number(row.received_amount),platformAdjustment:number(row.platform_adjustment),returnFee:row.return_fee==null?undefined:number(row.return_fee),returnReceivedDate:row.return_received_date?String(row.return_received_date):undefined,returnResellable:row.return_resellable==null?undefined:Boolean(row.return_resellable),returnWriteoffCost:row.return_writeoff_cost==null?undefined:number(row.return_writeoff_cost),creditNoteId:row.credit_note_document_id?String(row.credit_note_document_id):undefined,events:orderEventRows.filter(e=>e.order_id===row.id).map(e=>({id:String(e.id),status:String(e.status) as LifecycleOrder["status"],eventDate:String(e.event_date),amount:e.amount==null?undefined:number(e.amount),note:e.note?String(e.note):undefined,createdAt:String(e.created_at)}))
+  }));
+
   const expenses: Expense[] = rows(expensesResult.data).map((expense) => ({
     id: String(expense.id),
     date: String(expense.expense_date),
@@ -337,7 +353,7 @@ export async function loadLiveState(
 
   const importRows: ImportRow[] = rows(importRowsResult.data).map((row) => {
     const payload = jsonObject(row.raw_payload);
-    return {
+  return {
       id: String(row.id),
       batchId: String(row.batch_id),
       sourceLineNo: number(row.source_line_no, 1),
@@ -403,6 +419,8 @@ export async function loadLiveState(
     inventoryAdjustments,
     inventoryAdjustmentsAvailable: !inventoryAdjustmentsMigrationPending,
     saleDocuments,
+    orders,
+    payoutChecks: rows(payoutChecksResult.data).map(r=>({id:String(r.id),platform:platform(r.platform),periodStart:String(r.period_start),periodEnd:String(r.period_end),expectedTotal:number(r.expected_total),actualTotal:number(r.actual_total),difference:number(r.difference),orderIds:jsonArray(r.order_ids).map(String),note:r.note?String(r.note):undefined,createdAt:String(r.created_at)})),
     expenses,
     importRows,
     audit,
@@ -432,6 +450,8 @@ export function emptyLiveState(): DemoState {
     inventoryAdjustments: [],
     inventoryAdjustmentsAvailable: false,
     saleDocuments: [],
+    orders: [],
+    payoutChecks: [],
     expenses: [],
     importRows: [],
     audit: [],

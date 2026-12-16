@@ -16,6 +16,7 @@ import {
 import { formatINR, round2 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import type { ImportRow, ImportStatus, Platform, Product } from "@/lib/types";
+import { MeeshoImportPanel } from "@/components/meesho-import-panel";
 
 type ImportFileResult = {
   rows: ImportRow[];
@@ -315,6 +316,8 @@ export default function ImportsPage() {
           Read-only view. Import actions are disabled for {ROLE_LABELS[state.role]}.
         </div>
       ) : null}
+
+      {canManageImports && !state.workspace.isDemo ? <MeeshoImportPanel /> : null}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-4"><p>Staged rows: {state.importRows.length}</p></Card>

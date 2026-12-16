@@ -38,6 +38,7 @@ import {
 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import type { Product } from "@/lib/types";
+import { MeeshoReturnInspections } from "@/components/meesho-return-inspections";
 
 export default function ProductsPage() {
   const { state, createProduct, updateProduct, setProductStatus, recordInventoryAdjustment } = useDemo();
@@ -139,6 +140,8 @@ export default function ProductsPage() {
           </button>
         </div> : null}
       />
+
+      {!state.workspace.isDemo && (state.role === "owner" || state.role === "staff") ? <MeeshoReturnInspections /> : null}
 
       {notice ? <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] text-on-success-container">{notice}</div> : null}
       {!adjustmentsAvailable ? <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Stock adjustments are temporarily disabled until database migration 0008 is applied. Purchases and sales remain available.</div> : null}

@@ -31,6 +31,7 @@ import {
 } from "@/lib/accounting";
 import { downloadCsv, sanitizeFilename } from "@/lib/csv";
 import { can, ROLE_LABELS } from "@/lib/permissions";
+import { CaMonthPack } from "@/components/ca-month-pack";
 
 export default function CaPackPage() {
   const { state, recordAudit } = useDemo();
@@ -60,6 +61,11 @@ export default function CaPackPage() {
   const documentsMissingPlaceOfSupply = state.saleDocuments.filter((document) =>
     document.status === "issued" && document.taxType !== "exempt" && !document.placeOfSupplyCode.trim(),
   ).length;
+  const lifecycleOrders = state.orders.filter(order => order.orderDate >= from && order.orderDate <= to);
+  const returnFeeTotal = lifecycleOrders.reduce((sum, order) => sum + (order.returnFee ?? 0), 0);
+  const writtenOffStockTotal = lifecycleOrders.reduce((sum, order) => sum + (order.returnWriteoffCost ?? 0), 0);
+  const customerReturnCount = lifecycleOrders.filter(order => order.status === "return_customer").length;
+  const rtoCount = lifecycleOrders.filter(order => order.status === "return_rto").length;
 
   const exportWorkingPaper = () => {
     const manifest: Array<Array<string | number>> = [
@@ -113,6 +119,8 @@ export default function CaPackPage() {
           </>
         }
       />
+
+      {!state.workspace.isDemo && state.role === "owner" ? <CaMonthPack /> : null}
 
       <Card className="border-[#cfe3ff] bg-[#f5faff]">
         <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
@@ -171,6 +179,9 @@ export default function CaPackPage() {
           icon={AlertTriangle}
           tone={state.workspace.isDemo || rowsNeedingMapping > 0 ? "warning" : "success"}
         />
+        <StatCard label="Reverse shipping fees" value={formatINR(returnFeeTotal)} detail={`${customerReturnCount} customer returns · CA review`} icon={AlertTriangle} tone="warning" />
+        <StatCard label="Written-off stock" value={formatINR(writtenOffStockTotal)} detail="Returned units marked not resellable · CA review" icon={AlertTriangle} tone="warning" />
+        <StatCard label="Returns and RTO" value={`${customerReturnCount} / ${rtoCount}`} detail="Lifecycle orders in this draft period" icon={Clock3} tone="neutral" />
       </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[0.95fr_1.05fr]">
@@ -188,8 +199,8 @@ export default function CaPackPage() {
             />
             <ChecklistItem
               status="open"
-              title="Meesho settlement and bank remittance"
-              detail="Payout, commission, TCS and bank charges are placeholders."
+              title="Meesho settlement and bank remittance · CA review"
+              detail="Payout, commission, TCS and bank charges require reconciliation."
             />
             <ChecklistItem
               status="open"

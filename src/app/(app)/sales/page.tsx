@@ -36,16 +36,22 @@ import {
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import type { Platform, SaleDocument, StockReturnStatus, TaxType } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import { MeeshoSalesSummary } from "@/components/meesho-sales-summary";
 
 type Filter = "all" | "invoice" | "credit_note";
+const REPORT_DATE_BASIS = "order_date" as const;
 
 export default function SalesPage() {
-  const { state, recordSale, recordCreditNote, setStockReturnStatus } = useDemo();
+  const { state, recordSale, recordCreditNote, setStockReturnStatus, createLifecycleOrder, createLifecycleOrders, transitionLifecycleOrder, transitionLifecycleOrders, undoLifecycleOrder, savePayoutCheck } = useDemo();
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [creditNoteFor, setCreditNoteFor] = useState<SaleDocument | null>(null);
   const [notice, setNotice] = useState("");
+  const [selectedOrders,setSelectedOrders]=useState<string[]>([]);
+  const [today] = useState(()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
+  const [fromMonth,setFromMonth]=useState(new Date().toISOString().slice(0,7));
+  const [toMonth,setToMonth]=useState(new Date().toISOString().slice(0,7));
 
   const documents = [...state.saleDocuments]
     .filter((document) => document.status === "issued")
@@ -138,13 +144,13 @@ export default function SalesPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5 overflow-hidden">
       <PageHeader
         eyebrow="Document register"
         title="Sales, credit notes & GST"
         description="Meesho and offline documents. Prices are GST-inclusive; the ledger extracts taxable value and keeps credit notes linked to their original invoice."
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={secondaryButtonClass} onClick={downloadCsv}>
               <Download className="size-4" aria-hidden />
               Export CSV
@@ -166,7 +172,7 @@ export default function SalesPage() {
                 </Link>
               )
             ) : null}
-          </>
+          </div>
         }
       />
 
@@ -184,6 +190,37 @@ export default function SalesPage() {
           {notice}
         </div>
       ) : null}
+
+      {state.role === "owner" && !state.workspace.isDemo ? <MeeshoSalesSummary /> : null}
+
+      {state.orders.some(o=>o.status==="shipped"&&!o.paidDate&&!o.status.startsWith("return_")&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7))?<Card className="border-amber-300 bg-amber-50"><p className="p-4 text-sm font-semibold text-amber-900">Needs attention · {state.orders.filter(o=>o.status==="shipped"&&!o.paidDate&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7)).length} orders shipped past the expected payment window. Record the missing return or RTO.</p></Card>:null}
+
+      {(()=>{const start=`${fromMonth}-01`,end=`${toMonth}-31`;const inRange=state.orders.filter(o=>o.orderDate>=start&&o.orderDate<=end);const now=today;const days=Number(state.workspace.settings?.assumed_delivery_days??5),payDays=Number(state.workspace.settings?.payment_days_after_delivery??7);const effective=(o:typeof inRange[number])=>o.deliveredDate||(o.shippedDate?new Date(new Date(o.shippedDate+"T12:00:00").getTime()+days*86400000).toISOString().slice(0,10):undefined);const due=(o:typeof inRange[number])=>{const d=effective(o);return d?new Date(new Date(d+"T12:00:00").getTime()+payDays*86400000).toISOString().slice(0,10):undefined};const dateRange=inRange;const placed=dateRange.length;const gross=dateRange.reduce((a,o)=>a+o.grossUnitPrice*o.quantity-o.discount,0);const activeDue=dateRange.filter(o=>!o.paidDate&&!o.status.startsWith("return_")&&due(o));const overdue=activeDue.filter(o=>(due(o)||"")<now);const returned=dateRange.filter(o=>o.status==="return_customer");const rto=dateRange.filter(o=>o.status==="return_rto");const inProgress=dateRange.filter(o=>["ordered","shipped"].includes(o.status));const paid=state.orders.filter(o=>o.paidDate&&o.paidDate>=start&&o.paidDate<=end);const cash=paid.reduce((a,o)=>a+(o.receivedAmount??0),0)+state.payoutChecks.filter(c=>c.periodEnd>=start&&c.periodEnd<=end).reduce((a,c)=>a+c.difference,0);const profit=dateRange.reduce((a,o)=>{const product=state.products.find(p=>p.id===o.productId);if(!product)return a;const cost=product.purchasePrice*o.quantity;if(o.status==="return_customer")return a-(o.returnFee??0)-(o.returnResellable===false?cost:0);if(o.status==="return_rto")return a-(o.returnResellable===false?cost:0);if(["ordered","shipped"].includes(o.status))return a;const taxable=(o.grossUnitPrice*o.quantity-o.discount)/(1+product.gstRate);return a+taxable-cost-o.platformAdjustment-((o.grossUnitPrice*o.quantity-o.discount)*Number(state.workspace.settings?.platform_deduction_percent??0)/100)-Number(state.workspace.settings?.platform_deduction_flat??0)},0);return <Card className="min-w-0 p-4"><div className="flex flex-wrap items-end gap-3"><strong className="mr-auto text-base">Order month report</strong><label className="grid gap-1 text-xs font-medium text-on-surface-variant">From month <input className={inputClass} type="month" value={fromMonth} onChange={e=>setFromMonth(e.target.value)}/></label><label className="grid gap-1 text-xs font-medium text-on-surface-variant">To month <input className={inputClass} type="month" value={toMonth} onChange={e=>setToMonth(e.target.value)}/></label><button className={secondaryButtonClass} onClick={()=>{const m=new Date().toISOString().slice(0,7);setFromMonth(m);setToMonth(m)}}>This month</button></div><div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">{[["Orders placed",`${placed} · ${formatINR(gross)}`,"By order date"],["Delivered",`${dateRange.filter(o=>o.deliveredDate||o.shippedDate).length} (${dateRange.filter(o=>!o.deliveredDate&&o.shippedDate).length} assumed)`,"Confirmed + assumed"],["Cash received",formatINR(cash),"By paid date"],["Due",String(activeDue.length-overdue.length),"As of today"],["Overdue",String(overdue.length),"As of today"],["Customer returns",`${returned.length} · ${formatINR(returned.reduce((a,o)=>a+(o.returnFee??157),0))}`,"By order date"],["RTO",String(rto.length),"By order date"],["In progress",String(inProgress.length),"By order date"],["Estimated net profit",formatINR(profit),"Estimated until payments are received"]].map(([l,v,d])=><div key={l} className="rounded border p-3"><small>{l} · {d}</small><div className="font-semibold">{v}</div></div>)}</div><p className="mt-2 text-xs">Breakdown: paid {dateRange.filter(o=>o.status==="paid").length} · due {activeDue.length-overdue.length} · overdue {overdue.length} · returned {returned.length} · RTO {rto.length} · in progress {inProgress.length}. Profit date basis: order date ({REPORT_DATE_BASIS}).</p><button className={primaryButtonClass} onClick={()=>{const dueOrders=state.orders.filter(o=>o.platform==="Meesho"&&!o.paidDate&&!o.status.startsWith("return_")&&due(o)&&due(o)!>now);if(!dueOrders.length){setNotice("No due Meesho orders for payout check.");return}const expected=dueOrders.reduce((a,o)=>a+o.grossUnitPrice*o.quantity-o.discount,0);const actual=Number(window.prompt(`Expected ${formatINR(expected)}. Total actually received?`,String(expected))||0);const d=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});savePayoutCheck({platform:"Meesho",periodStart:state.payoutChecks[0]?.periodEnd??d,periodEnd:d,expectedTotal:expected,actualTotal:actual,difference:actual-expected,orderIds:dueOrders.map(o=>o.id)},d);setNotice(`Payout saved. Difference ${formatINR(actual-expected)} remains visible in cash reconciliation.`)}}>Payout check (Meesho due orders)</button></Card>})()}
+
+      <Card className="min-w-0 overflow-hidden">
+        <CardHeader title="Marketplace orders" description="Track fulfillment separately from issued tax documents. RTO invoices are cancelled under a rule flagged for CA review." action={canManage && state.products.length ? <button className={primaryButtonClass} onClick={()=>{
+          const orderReference=window.prompt("Marketplace Order ID"); if(!orderReference)return;
+          const product=state.products.find(p=>p.status==="active"); if(!product)return;
+          const qty=Number(window.prompt("Quantity", "1")||1); const price=Number(window.prompt("Gross selling price per unit", String(product.sellingPrice))||product.sellingPrice);
+          const customerState=window.prompt("Customer state", state.workspace.state)||state.workspace.state;
+          const placeOfSupplyCode=window.prompt("Customer state code",state.workspace.stateCode)||state.workspace.stateCode;
+          const platform=window.prompt("Platform (Meesho, Amazon, Flipkart)","Meesho") as Platform||"Meesho";
+          const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+          const ok=createLifecycleOrder({orderReference,platform,productId:product.id,quantity:qty,grossUnitPrice:price,discount:0,orderDate:today,customerState,placeOfSupplyCode});
+          setNotice(ok?"Order recorded.":"Order could not be saved. Check required values or duplicate Order ID.");
+        }}>Add order</button>:null}/>
+        {canManage ? <button className={secondaryButtonClass} onClick={()=>{
+          const text=window.prompt("Paste Order IDs separated by spaces, commas or new lines"); if(!text)return;
+          const ids=[...new Set(text.split(/[\s,]+/).map(x=>x.trim()).filter(Boolean))];
+          const product=state.products.find(p=>p.status==="active"); if(!product)return;
+          const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+          const known=new Set(state.orders.filter(o=>o.platform==="Meesho").map(o=>o.orderReference.toLowerCase())); const fresh=ids.filter(id=>!known.has(id.toLowerCase()));
+          if(!window.confirm(`Preview: ${ids.length} IDs\n${ids.map(id=>`${known.has(id.toLowerCase())?"DUPLICATE · ":""}${id}`).join("\n")}\n\nSave ${fresh.length} unique orders?`))return;
+          const ok=createLifecycleOrders(fresh.map(orderReference=>({orderReference,platform:"Meesho" as Platform,productId:product.id,quantity:1,grossUnitPrice:product.sellingPrice,discount:0,orderDate:today,customerState:state.workspace.state,placeOfSupplyCode:state.workspace.stateCode})));
+          setNotice(ok?`${fresh.length} orders created in one save.`:"Nothing saved: a duplicate or invalid row was found.");
+        }}>Paste IDs</button>:null}
+        {selectedOrders.length>0?<div className="flex max-w-full flex-wrap gap-2 overflow-x-auto p-3"><span className="w-full text-sm font-semibold">{selectedOrders.length} selected</span>{["shipped","delivered","paid","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><button key={st} className={secondaryButtonClass} onClick={()=>{const d=window.prompt(`${st.replaceAll("_"," ")} date`,new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));if(d){const n=transitionLifecycleOrders(selectedOrders,st as never,d);setNotice(`${n} orders updated.`);setSelectedOrders([])}}}>{st.replaceAll("_"," ")}</button>)}</div>:null}{state.orders.length===0?<p className="p-4 text-sm text-on-surface-variant">No marketplace orders yet.</p>:<div className="max-w-full overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead><tr><th className="p-2">Select</th><th className="p-2">Order ID</th><th className="p-2">Product</th><th className="p-2">Platform</th><th className="p-2">Status</th><th className="p-2">Expected payout</th><th className="p-2">Action</th></tr></thead><tbody>{state.orders.map(o=>{const shipped=o.shippedDate;const delivered=o.deliveredDate|| (shipped?new Date(new Date(shipped+"T12:00:00").getTime()+Number(state.workspace.settings?.assumed_delivery_days??5)*86400000).toISOString().slice(0,10):undefined);const due=delivered?new Date(new Date(delivered+"T12:00:00").getTime()+Number(state.workspace.settings?.payment_days_after_delivery??7)*86400000).toISOString().slice(0,10):"—";const next:Record<string,string>={ordered:"shipped",shipped:"delivered",delivered:"paid",return_customer:"return_received",return_rto:"return_received",return_received:"resellable"};return <tr key={o.id} className="border-t border-outline-variant"><td className="p-2"><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(e.target.checked?[...selectedOrders,o.id]:selectedOrders.filter(id=>id!==o.id))}/></td><td className="p-2 font-semibold">{o.orderReference}</td><td className="p-2">{state.products.find(p=>p.id===o.productId)?.name||"—"}</td><td className="p-2">{o.platform}</td><td className="p-2">{o.status.replaceAll("_"," ")}{o.status==="shipped"&&!o.deliveredDate?<> · assumed <button className="underline" onClick={()=>{const d=window.prompt("Confirmed delivery date",delivered);if(d)transitionLifecycleOrder(o.id,"delivered",d)}}>Confirm date</button></>:""}</td><td className="p-2">{due}</td><td className="p-2">{canManage?<div className="flex gap-1">{o.status==="return_received"?<><button className={secondaryButtonClass} onClick={()=>{const d=window.prompt("Return received date",new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));if(d)transitionLifecycleOrder(o.id,"resellable",d)}}>Resellable</button><button className={secondaryButtonClass} onClick={()=>{const d=window.prompt("Return received date",new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));if(d)transitionLifecycleOrder(o.id,"not_resellable",d)}}>Not resellable</button></>:null}{next[o.status]?<button className={secondaryButtonClass} onClick={()=>{const date=window.prompt("Event date (YYYY-MM-DD)",new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));if(date){const amt=next[o.status]==="paid"?Number(window.prompt("Amount received",String(o.grossUnitPrice*o.quantity-o.discount))||0):undefined;transitionLifecycleOrder(o.id,next[o.status] as never,date,amt)}}}>{next[o.status].replaceAll("_"," ")}</button>:null}{["shipped","delivered"].includes(o.status)?<><button className={secondaryButtonClass} onClick={()=>{const d=window.prompt("Customer return date (YYYY-MM-DD)",new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));if(d)transitionLifecycleOrder(o.id,"return_customer",d)}}>Customer return</button><button className={secondaryButtonClass} onClick={()=>{const d=window.prompt("RTO date (YYYY-MM-DD)",new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));if(d)transitionLifecycleOrder(o.id,"return_rto",d)}}>RTO</button></>:null}<button className={secondaryButtonClass} onClick={()=>undoLifecycleOrder(o.id)}>Undo</button></div>:"—"}</td></tr>})}</tbody></table></div>}
+      </Card>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -223,12 +260,12 @@ export default function SalesPage() {
         />
       </section>
 
-      <Card>
+      <Card className="min-w-0 overflow-hidden">
         <CardHeader
           title="Sales documents"
           description="Every row is a document. A credit note is not a negative invoice hidden inside October."
           action={
-            <div className="flex rounded-lg border border-outline-variant bg-surface-container-low p-0.5">
+            <div className="flex max-w-full overflow-x-auto rounded-lg border border-outline-variant bg-surface-container-low p-0.5">
               {(
                 [
                   ["all", "All"],
@@ -575,6 +612,7 @@ function SaleModal({
   open: boolean;
   onClose: () => void;
   onSave: (input: {
+    orderId: string;
     productId: string;
     qty: number;
     gross: number;
@@ -600,6 +638,7 @@ function SaleModal({
   const [placeCode, setPlaceCode] = useState(isDemo ? "33" : businessStateCode);
   const [documentDate, setDocumentDate] = useState("");
   const [paymentStatus, setPaymentStatus] = useState<"pending" | "paid">("pending");
+  const [orderId, setOrderId] = useState("");
 
   const selected = products.find((product) => product.id === productId);
   const taxType: TaxType = placeCode.trim().padStart(2, "0") === businessStateCode.trim().padStart(2, "0")
@@ -618,6 +657,7 @@ function SaleModal({
         onSubmit={(event) => {
           event.preventDefault();
           onSave({
+            orderId: orderId.trim(),
             productId,
             qty: Math.max(1, Number(qty) || 1),
             gross: Math.max(0, Number(gross) || 0),
@@ -631,6 +671,11 @@ function SaleModal({
           });
         }}
       >
+        <div>
+          <label className={labelClass} htmlFor="sale-order-id">Order ID / reference</label>
+          <input id="sale-order-id" className={inputClass} value={orderId} required maxLength={160} onChange={event=>setOrderId(event.target.value)} placeholder="Marketplace or offline order reference" />
+          <p className="mt-1 text-[11px] text-on-surface-variant">Required to match this sale with marketplace reports.</p>
+        </div>
         <div>
           <label className={labelClass} htmlFor="sale-product">
             Product

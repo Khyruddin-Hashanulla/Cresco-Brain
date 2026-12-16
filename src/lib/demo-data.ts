@@ -478,6 +478,8 @@ export const DEMO_STATE: DemoState = {
   purchasePayments,
   inventoryAdjustments: [],
   saleDocuments: [invoice1, invoice2, invoice3, creditNote1],
+  orders: [],
+  payoutChecks: [],
   expenses,
   importRows,
   audit: [

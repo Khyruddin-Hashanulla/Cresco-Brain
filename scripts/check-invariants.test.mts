@@ -18,6 +18,9 @@ import {
   purchasePaymentFits,
 } from "../src/lib/accounting.ts";
 import { toCsv } from "../src/lib/csv.ts";
+import { classifyImportRows, parseMeeshoFile } from "../src/lib/meesho-import.ts";
+import * as XLSX from "xlsx";
+import { returnInspectionMovement, todayLocalDate } from "../src/lib/returns.ts";
 
 function product(id, gstRate = 0.18, hsn = "850940") {
   return {
@@ -77,6 +80,59 @@ test("inclusive extraction never adds tax on top", () => {
   assert.equal(split.taxable, 422.88);
   assert.equal(split.tax, 76.12);
   assert.equal(split.total, 499);
+});
+
+test("Meesho order parse is repeatable, idempotent by file hash, and allow-lists data", () => {
+  const csv = 'Reason for Credit Entry,Sub Order No,Order Date,Customer State,Product Name,SKU,Quantity,"Supplier Listed Price (Incl. GST + Commission)","Supplier Discounted Price (Incl GST and Commision)",Customer Name,Phone,Address,Email\nDELIVERED,order-1,2026-10-25,West Bengal,Product,SKU-1,1,399,399,Private Name,9999999999,Street,private@example.com';
+  const bytes = Buffer.from(csv);
+  const first = parseMeeshoFile(bytes, "orders");
+  const second = parseMeeshoFile(bytes, "orders");
+  assert.equal(first.fileHash, second.fileHash);
+  assert.equal(first.rows[0].rowHash, second.rows[0].rowHash);
+  assert.deepEqual(Object.keys(first.rows[0].data).sort(), ["customerState","discountedAmount","listedAmount","orderDate","product","quantity","sku","status"].sort());
+  assert.equal(first.rows[0].data.orderDate, "2026-10-25");
+  assert.equal(first.rows[0].data.quantity, 1);
+  assert.equal(first.errors.length, 0);
+  const firstPreview = classifyImportRows(first.rows,"orders",false,new Set(),new Set());
+  const secondPreview = classifyImportRows(second.rows,"orders",true,new Set([first.rows[0].rowHash]),new Set(["order-1"]));
+  assert.equal(firstPreview.filter(x=>!x.skipped).length,1);
+  assert.equal(secondPreview.filter(x=>!x.skipped).length,0);
+  assert.equal(secondPreview.filter(x=>x.skipped).length,1);
+});
+
+test("Meesho payment parser reads the Order Payments sheet and excludes personal columns", () => {
+  const wb = XLSX.utils.book_new();
+  const rows = [["Order Related Details"], ["Sub Order No","Transaction ID","Live Order Status","Order Date","Payment Date","Final Settlement Amount","Total Sale Amount (Incl. Shipping & GST)","Total Sale Return Amount (Incl. Shipping & GST)","Return Shipping Charge (Incl. GST)","Customer Phone"], ["formulas"], ["order-1","tx-1","Return","2026-10-25","2026-11-04",-157,494,-494,-157,"secret"]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Order Payments");
+  const bytes = XLSX.write(wb,{type:"buffer",bookType:"xlsx"}) as Buffer;
+  const preview = parseMeeshoFile(bytes,"payments");
+  assert.equal(preview.rows[0].rowNumber,4);
+  assert.equal(preview.rows[0].data.returnShippingFee,-157);
+  assert.equal(preview.rows[0].data.isFinal,false);
+  assert.ok(!JSON.stringify(preview.rows[0].data).includes("secret"));
+  assert.equal(preview.errors.length,0);
+});
+
+test("Meesho payment matching distinguishes unmatched references and known-row duplicates", () => {
+  const row = { rowNumber:4, orderReference:"missing-order", rowHash:"a".repeat(64), data:{}, issues:[] };
+  const unmatched = classifyImportRows([row],"payments",false,new Set(),new Set());
+  assert.equal(unmatched[0].unmatched,true);
+  const matched = classifyImportRows([row],"payments",false,new Set([row.rowHash]),new Set([row.orderReference]));
+  assert.equal(matched[0].unmatched,false);
+  assert.equal(matched[0].skipped,true);
+  assert.equal(matched[0].conflict,false);
+});
+
+test("return inspection stock movements add receipt then write off unsellable units", () => {
+  assert.deepEqual(returnInspectionMovement(3,2,1,0),{receiptDelta:3,writeoffDelta:-1,sellableDelta:2});
+  assert.deepEqual(returnInspectionMovement(1,1,0,0),{receiptDelta:1,writeoffDelta:0,sellableDelta:1});
+  assert.equal(returnInspectionMovement(2,1,0,0),null);
+  assert.equal(returnInspectionMovement(0,0,0,0),null);
+  assert.equal(returnInspectionMovement(1,-1,2,0),null);
+});
+
+test("return receipt date uses the local calendar date", () => {
+  assert.equal(todayLocalDate(new Date("2026-12-16T00:30:00+05:30")),"2026-12-16");
 });
 
 test("discount reduces the inclusive base before extraction", () => {
@@ -360,4 +416,14 @@ test("CSV quoting, BOM, and formula-injection guard", () => {
   assert.ok(csv.includes("'=SUM(1)"));
   assert.ok(csv.includes('"line\nnext"'));
   assert.ok(csv.includes("42"));
+});
+
+import { assumedDeliveryDate, expectedPayoutDate, payoutDifference } from "../src/lib/order-lifecycle.ts";
+test("lifecycle assumed delivery and payout dates use configured day offsets", () => {
+  assert.equal(assumedDeliveryDate("2026-12-03", 5), "2026-12-08");
+  assert.equal(expectedPayoutDate("2026-12-08", 7), "2026-12-15");
+  assert.equal(expectedPayoutDate("2026-12-10", 7), "2026-12-17");
+});
+test("payout check preserves the observed difference", () => {
+  assert.equal(payoutDifference(4650, 4813.9), -163.9);
 });
