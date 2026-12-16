@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { computeDashboard, formatINR, latestActivityMonth, monthBounds } from "@/lib/accounting";
+import { computeCashPosition, formatINR } from "@/lib/accounting";
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
 import type { Permission } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
@@ -137,15 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const active =
     NAV_ITEMS.find((item) => pathname === item.href) || NAV_ITEMS[0];
-  const dashboard = useMemo(
-    () =>
-      computeDashboard(
-        state,
-        state.workspace.periodStart,
-        monthBounds(latestActivityMonth(state))?.to ?? state.workspace.periodStart,
-      ),
-    [state],
-  );
+  const cashPosition = useMemo(() => computeCashPosition(state), [state]);
   const mobileItems = allowed.filter((item) => MOBILE_ITEMS.includes(item.href));
 
   useEffect(() => {
@@ -239,7 +231,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Closing cash
           </p>
           <p className="mt-1 font-display text-[20px] font-bold tabular-nums text-on-surface">
-            {formatINR(dashboard.closingCash)}
+            {formatINR(cashPosition.closingCash)}
           </p>
           <p className="mt-1 text-[11px] leading-4 text-on-surface-variant">
             Capital {formatINR(state.workspace.capital)} · {state.workspace.isDemo ? "demo ledger" : "Supabase ledger"}

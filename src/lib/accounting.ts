@@ -348,6 +348,61 @@ export function latestActivityMonth(state: DemoState) {
   return periodFromDate(dates[dates.length - 1]);
 }
 
+export function latestActivityDate(state: DemoState) {
+  const dates = [
+    ...state.saleDocuments.map((document) => document.documentDate),
+    ...state.purchases.map((purchase) => purchase.date),
+    ...state.expenses.map((expense) => expense.date),
+  ]
+    .filter(isValidIsoDate)
+    .sort();
+  return dates[dates.length - 1] ?? state.workspace.periodStart;
+}
+
+export function computeCashPosition(state: DemoState, through = latestActivityDate(state)) {
+  const documents = state.saleDocuments.filter(
+    (document) => document.status === "issued" && isValidIsoDate(document.documentDate) && document.documentDate <= through,
+  );
+  const invoices = documents.filter((document) => document.type === "invoice");
+  const creditNotes = documents.filter((document) => document.type === "credit_note");
+  const cashIn = sum(
+    invoices
+      .filter((document) => document.paymentStatus === "paid")
+      .map((document) => documentTotals(document).total),
+  );
+  const refunds = sum(
+    creditNotes
+      .filter((document) => document.paymentStatus === "refunded")
+      .map((document) => documentTotals(document).total),
+  );
+  const cashPurchases = sum(
+    state.purchases
+      .filter((purchase) => isValidIsoDate(purchase.date) && purchase.date <= through)
+      .map((purchase) => purchasePaid(state, purchase)),
+  );
+  const expenses = sum(
+    state.expenses
+      .filter((expense) => isValidIsoDate(expense.date) && expense.date <= through)
+      .map((expense) => expense.amount),
+  );
+  const cashExpenses = sum(
+    state.expenses
+      .filter((expense) => isValidIsoDate(expense.date) && expense.date <= through && expense.includeInCashFlow)
+      .map((expense) => expense.amount),
+  );
+  const openingCash = state.workspace.settings?.pricing_defaults?.openingCash ?? state.workspace.capital;
+
+  return {
+    openingCash,
+    cashIn,
+    refunds,
+    cashPurchases,
+    expenses,
+    cashExpenses,
+    closingCash: round2(openingCash + cashIn - refunds - cashPurchases - cashExpenses),
+  };
+}
+
 export function formatINR(value: number) {
   const numeric = Number(value || 0);
   const sign = numeric < 0 ? "-" : "";
@@ -436,38 +491,7 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
       .filter((expense) => isDateInPeriod(expense.date, from, to))
       .map((expense) => expense.amount),
   );
-
-  const cashIn = sum(
-    invoices
-      .filter((document) => document.paymentStatus === "paid")
-      .map((document) => documentTotals(document).total),
-  );
-
-  const refunds = sum(
-    creditNotes
-      .filter((document) => document.paymentStatus === "refunded")
-      .map((document) => documentTotals(document).total),
-  );
-
-  const cashPurchases = sum(
-    state.purchases
-      .filter((purchase) => isDateInPeriod(purchase.date, from, to))
-      .map((purchase) => purchasePaid(state, purchase)),
-  );
-
-  const cashExpenses = sum(
-    state.expenses
-      .filter(
-        (expense) =>
-          isDateInPeriod(expense.date, from, to) && expense.includeInCashFlow,
-      )
-      .map((expense) => expense.amount),
-  );
-
-  const openingCash = state.workspace.settings?.pricing_defaults?.openingCash ?? state.workspace.capital;
-  const closingCash = round2(
-    openingCash + cashIn - refunds - cashPurchases - cashExpenses,
-  );
+  const cashPosition = computeCashPosition(state, to);
 
   const estimatedCogs = sum(
     invoices.flatMap((document) =>
@@ -512,11 +536,11 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     igst: round2(invoiceTotals.igst - creditTotals.igst),
     purchases,
     expenses,
-    cashIn,
-    refunds,
-    cashPurchases,
-    cashExpenses,
-    closingCash,
+    cashIn: cashPosition.cashIn,
+    refunds: cashPosition.refunds,
+    cashPurchases: cashPosition.cashPurchases,
+    cashExpenses: cashPosition.cashExpenses,
+    closingCash: cashPosition.closingCash,
     estimatedCogs,
     estimatedProfit: round2(netTaxable - estimatedCogs - expenses),
     lowStock,

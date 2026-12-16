@@ -32,6 +32,7 @@ import {
 import {
   formatDate,
   formatINR,
+  formatMonth,
   getProduct,
   getSupplier,
   purchaseGst,
@@ -90,17 +91,22 @@ export default function PurchasesPage() {
   const [paymentPurchaseId, setPaymentPurchaseId] = useState<string | null>(null);
   const [referencePurchaseId, setReferencePurchaseId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "partial" | "paid">("all");
+  const [fromMonth, setFromMonth] = useState("all");
+  const [toMonth, setToMonth] = useState("all");
 
   if (!can(state.role, "view:purchases")) {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
   }
 
-  const purchases = [...state.purchases]
-    .filter((purchase) => statusFilter === "all" || purchaseBillStatus(state, purchase) === statusFilter)
+  const allPurchases = state.purchases;
+  const purchaseMonths = [...new Set(allPurchases.map((purchase) => purchase.date.slice(0, 7)).filter((month) => isValidIsoDate(`${month}-01`)))].sort((a, b) => b.localeCompare(a));
+  const purchases = [...allPurchases]
+    .filter((purchase) => (statusFilter === "all" || purchaseBillStatus(state, purchase) === statusFilter)
+      && (fromMonth === "all" || purchase.date.slice(0, 7) >= fromMonth)
+      && (toMonth === "all" || purchase.date.slice(0, 7) <= toMonth))
     .sort((a, b) => b.date.localeCompare(a.date));
   const activeProducts = state.products.filter((product) => product.status === "active");
   const activeSuppliers = state.suppliers.filter((supplier) => supplier.status === "active");
-  const allPurchases = state.purchases;
   const totalPurchases = allPurchases.reduce((total, purchase) => total + purchaseTotal(purchase), 0);
   const totalGst = allPurchases.reduce((total, purchase) => total + purchaseGst(purchase), 0);
   const paid = allPurchases.reduce((total, purchase) => total + purchasePaid(state, purchase), 0);
@@ -109,8 +115,14 @@ export default function PurchasesPage() {
     0,
   );
   const canManage = can(state.role, "manage:purchases");
-  const billsMissingReference=allPurchases.filter(p=>!p.invoiceNo.trim()||p.invoiceNo.trim().toLowerCase()==="nil").length;
+  const billsMissingReference = allPurchases.filter(p => !p.invoiceNo.trim() || p.invoiceNo.trim().toLowerCase() === "nil").length;
   const referenceCorrectionAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
+  const filteredPurchaseTotal = purchases.reduce((total, purchase) => total + purchaseTotal(purchase), 0);
+  const filteredUnits = purchases.reduce((total, purchase) => total + purchase.lines.reduce((lineTotal, line) => lineTotal + line.qty, 0), 0);
+  const hasMonthRange = fromMonth !== "all" || toMonth !== "all";
+  const monthRangeLabel = fromMonth !== "all" && toMonth !== "all"
+    ? fromMonth === toMonth ? formatMonth(fromMonth) : `${formatMonth(fromMonth)} – ${formatMonth(toMonth)}`
+    : fromMonth !== "all" ? `From ${formatMonth(fromMonth)} onward` : `Through ${formatMonth(toMonth)}`;
 
   const openSupplierForm = (supplierId?: string) => {
     setSupplierError("");
@@ -271,13 +283,40 @@ export default function PurchasesPage() {
           action={state.workspace.isDemo ? <Badge tone="warning">Opening stock Pending</Badge> : null}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-5 py-3">
-          <p className="text-[12px] text-on-surface-variant">Showing {purchases.length} of {allPurchases.length} bill{allPurchases.length === 1 ? "" : "s"}</p>
-          <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-status-filter">
-            Payment status
-            <select id="purchase-status-filter" className={inputClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}>
-              <option value="all">All statuses</option><option value="pending">Unpaid / pending</option><option value="partial">Part paid</option><option value="paid">Paid in full</option>
-            </select>
-          </label>
+          <div className="space-y-1">
+            <p className="text-[12px] text-on-surface-variant">Showing {purchases.length} of {allPurchases.length} bill{allPurchases.length === 1 ? "" : "s"}</p>
+            {hasMonthRange ? <p className="text-[11px] font-semibold text-primary">{monthRangeLabel} · {purchases.length} bills · {filteredUnits} units · {formatINR(filteredPurchaseTotal)}</p> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-from-month">
+              From month
+              <select id="purchase-from-month" className={inputClass} value={fromMonth} onChange={(event) => {
+                const nextMonth = event.target.value;
+                setFromMonth(nextMonth);
+                if (nextMonth !== "all" && toMonth !== "all" && nextMonth > toMonth) setToMonth(nextMonth);
+              }}>
+                <option value="all">Any</option>
+                {[...purchaseMonths].reverse().map((month) => <option key={month} value={month}>{formatMonth(month)}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-to-month">
+              To month
+              <select id="purchase-to-month" className={inputClass} value={toMonth} onChange={(event) => {
+                const nextMonth = event.target.value;
+                setToMonth(nextMonth);
+                if (nextMonth !== "all" && fromMonth !== "all" && nextMonth < fromMonth) setFromMonth(nextMonth);
+              }}>
+                <option value="all">Any</option>
+                {purchaseMonths.map((month) => <option key={month} value={month}>{formatMonth(month)}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-status-filter">
+              Payment status
+              <select id="purchase-status-filter" className={inputClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}>
+                <option value="all">All statuses</option><option value="pending">Unpaid / pending</option><option value="partial">Part paid</option><option value="paid">Paid in full</option>
+              </select>
+            </label>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[980px] text-left text-[13px]">
@@ -297,7 +336,7 @@ export default function PurchasesPage() {
               {purchases.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">
-                    No purchases recorded in this workspace yet.
+                    {hasMonthRange || statusFilter !== "all" ? "No purchase bills match these filters." : "No purchases recorded in this workspace yet."}
                   </td>
                 </tr>
               ) : null}
@@ -353,15 +392,15 @@ export default function PurchasesPage() {
                       <details className="relative inline-block text-left">
                         <summary className="cursor-pointer list-none whitespace-nowrap rounded-lg border border-outline-variant px-3 py-2 text-xs font-semibold hover:bg-surface-container-low">Actions</summary>
                         <div className="absolute right-0 z-20 flex min-w-48 flex-col gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-2 shadow-lg">
-                        {canManage && referenceCorrectionAvailable && (!purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
-                        <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setDetailsPurchaseId(purchase.id)}>
-                          Payment history
-                        </button>
-                        {canManage && due > 0 ? (
-                          <button type="button" className={`${primaryButtonClass} whitespace-nowrap`} onClick={() => setPaymentPurchaseId(purchase.id)}>
-                            Record payment
+                          {canManage && referenceCorrectionAvailable && (!purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
+                          <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setDetailsPurchaseId(purchase.id)}>
+                            Payment history
                           </button>
-                        ) : null}
+                          {canManage && due > 0 ? (
+                            <button type="button" className={`${primaryButtonClass} whitespace-nowrap`} onClick={() => setPaymentPurchaseId(purchase.id)}>
+                              Record payment
+                            </button>
+                          ) : null}
                         </div>
                       </details>
                     </td>

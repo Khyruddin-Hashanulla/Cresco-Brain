@@ -22,6 +22,7 @@ import {
 import {
   buildGstSummary,
   computeDashboard,
+  computeCashPosition,
   formatDate,
   formatINR,
   formatMonth,
@@ -43,6 +44,7 @@ export default function DashboardPage() {
   const to = quarter?.to ?? state.workspace.periodStart;
   const openingCash = state.workspace.settings?.pricing_defaults?.openingCash ?? state.workspace.capital;
   const metrics = computeDashboard(state, from, to);
+  const cash = computeCashPosition(state);
   const gst = buildGstSummary(state, from, to);
   const recent = [...state.saleDocuments]
     .filter((document) => document.status === "issued")
@@ -57,7 +59,7 @@ export default function DashboardPage() {
             <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><BadgeIndianRupee className="size-6" aria-hidden /></span>
             <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-primary">Make pricing easier</p>
             <h2 id="pricing-defaults-title" className="mt-2 font-display text-2xl font-extrabold tracking-tight">Set your product price defaults</h2>
-            <p className="mt-3 text-sm leading-6 text-on-surface-variant">Choose your main selling platform and enter your usual GST, fees and costs. The calculator will use these values whenever an input is left blank, and you can change them later in Settings.</p>
+            <p className="mt-3 text-sm leading-6 text-on-surface-variant">Choose your main selling platform, usual GST, fees and costs, and a default minimum stock level for new products. These defaults are available in Settings and can be changed per product where needed.</p>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button type="button" onClick={dismissPricingDefaultsPrompt} className={secondaryButtonClass}>I’ll do this later</button>
               <Link href="/settings#default-configuration" onClick={dismissPricingDefaultsPrompt} className={secondaryButtonClass + " bg-primary text-on-primary hover:bg-primary-container hover:text-on-primary"}>Go to settings <ArrowRight className="size-4" aria-hidden /></Link>
@@ -109,10 +111,10 @@ export default function DashboardPage() {
         />
         <StatCard
           label="Estimated cash balance"
-          value={formatINR(metrics.closingCash)}
+          value={formatINR(cash.closingCash)}
           detail={`Opening cash ${formatINR(openingCash)} · settlements not imported`}
           icon={Wallet}
-          tone={metrics.closingCash >= 0 ? "success" : "error"}
+          tone={cash.closingCash >= 0 ? "success" : "error"}
         />
         <StatCard
           label="Stock attention"

@@ -41,6 +41,7 @@ type PricingDefaultsForm = {
   packagingCost: string;
   targetProfitPercent: string;
   openingCash: string;
+  minStock: string;
 };
 
 const baseCommissions = Object.fromEntries(
@@ -60,6 +61,7 @@ function pricingFormFrom(defaults?: PricingDefaults, profilePlatform?: SellingPl
     packagingCost: defaults?.packagingCost == null ? "" : String(defaults.packagingCost),
     targetProfitPercent: defaults?.targetProfitPercent == null ? "" : String(defaults.targetProfitPercent),
     openingCash: defaults?.openingCash == null ? "" : String(defaults.openingCash),
+    minStock: defaults?.minStock == null ? "" : String(defaults.minStock),
   };
 }
 
@@ -93,7 +95,7 @@ export default function SettingsPage() {
   const savePricingDefaults = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const percentageFields = [pricingForm.gstPercent, pricingForm.returnLossPercent, pricingForm.targetProfitPercent, ...SELLING_PLATFORMS.map((platform) => pricingForm.commissions[platform])];
-    const amountFields = [pricingForm.returnChargePerProduct, pricingForm.deliveryHomeToHub, pricingForm.transportCost, pricingForm.packagingCost, pricingForm.openingCash];
+    const amountFields = [pricingForm.returnChargePerProduct, pricingForm.deliveryHomeToHub, pricingForm.transportCost, pricingForm.packagingCost, pricingForm.openingCash, pricingForm.minStock];
     if (percentageFields.some((value) => value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)) || amountFields.some((value) => value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0))) {
       setNotice("Enter percentages from 0 to 100 and non-negative cost amounts.");
       return;
@@ -109,8 +111,9 @@ export default function SettingsPage() {
       packagingCost: optionalNumber(pricingForm.packagingCost),
       targetProfitPercent: optionalNumber(pricingForm.targetProfitPercent),
       openingCash: optionalNumber(pricingForm.openingCash),
+      minStock: optionalNumber(pricingForm.minStock),
     };
-    if (updatePricingDefaults(defaults)) setNotice("Pricing defaults saved. The calculator uses them whenever an input is left blank.");
+    if (updatePricingDefaults(defaults)) setNotice("Default configuration saved. The calculator and new products will use these defaults.");
     else setNotice("Only the workspace Owner can update pricing defaults.");
   };
 
@@ -137,7 +140,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader
           title="Default configuration"
-          description="Pricing rates and costs fill blank calculator inputs and can be overridden per product. Opening cash is saved separately as a business reference."
+          description="Pricing rates and costs fill blank calculator inputs. The minimum stock default pre-fills new products and can be changed per product."
           action={<Badge tone="primary">Product pricing</Badge>}
         />
         <form onSubmit={savePricingDefaults} className="space-y-6 p-5">
@@ -172,6 +175,7 @@ export default function SettingsPage() {
               <div><Label htmlFor="default-packaging">Packaging cost (₹)</Label><Input id="default-packaging" type="number" min="0" step="0.01" placeholder="Enter packaging cost per product" value={pricingForm.packagingCost} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, packagingCost: event.target.value })} /></div>
               <div><Label htmlFor="default-profit">Target profit (%)</Label><Input id="default-profit" type="number" min="0" max="100" step="0.01" placeholder="Enter target profit percentage" value={pricingForm.targetProfitPercent} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, targetProfitPercent: event.target.value })} /></div>
               <div><Label htmlFor="default-opening-cash">Opening cash (₹)</Label><Input id="default-opening-cash" type="number" min="0" step="0.01" placeholder="Enter opening cash" value={pricingForm.openingCash} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, openingCash: event.target.value })} /></div>
+              <div><Label htmlFor="default-min-stock">Default minimum stock (units)</Label><Input id="default-min-stock" type="number" min="0" step="1" placeholder="For example, 5 units" value={pricingForm.minStock} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, minStock: event.target.value })} /><p className="mt-1 text-[11px] text-on-surface-variant">Pre-filled when you add a product. You can still adjust it for individual products.</p></div>
             </div>
           <p className="mt-2 text-[11px] leading-4 text-on-surface-variant">Opening cash is saved as a business reference. It does not change the workspace owner-capital value or accounting records.</p>
           </div>

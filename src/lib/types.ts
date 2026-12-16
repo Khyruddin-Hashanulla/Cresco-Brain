@@ -31,6 +31,7 @@ export interface PricingDefaults {
   packagingCost: number | null;
   targetProfitPercent: number | null;
   openingCash: number | null;
+  minStock: number | null;
 }
 
 export interface WorkspaceSettings {

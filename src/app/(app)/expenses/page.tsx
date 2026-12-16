@@ -26,11 +26,9 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import {
-  computeDashboard,
+  computeCashPosition,
   formatDate,
   formatINR,
-  latestActivityMonth,
-  monthBounds,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 
@@ -43,11 +41,7 @@ export default function ExpensesPage() {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
   }
 
-  const metrics = computeDashboard(
-    state,
-    state.workspace.periodStart,
-    monthBounds(latestActivityMonth(state))?.to ?? state.workspace.periodStart,
-  );
+  const cash = computeCashPosition(state);
   const expenses = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
   const canManage = can(state.role, "manage:expenses");
 
@@ -96,24 +90,24 @@ export default function ExpensesPage() {
         />
         <StatCard
           label="Operating expenses"
-          value={formatINR(metrics.expenses)}
+          value={formatINR(cash.expenses)}
           detail={`${expenses.length} entries`}
           icon={Receipt}
           tone="neutral"
         />
         <StatCard
           label="Cash received"
-          value={formatINR(metrics.cashIn - metrics.refunds)}
+          value={formatINR(cash.cashIn - cash.refunds)}
           detail="Paid invoices less refunds"
           icon={Banknote}
           tone="success"
         />
         <StatCard
           label="Estimated closing cash"
-          value={formatINR(metrics.closingCash)}
+          value={formatINR(cash.closingCash)}
           detail="Before Meesho settlement and bank reconciliation"
           icon={Wallet}
-          tone={metrics.closingCash >= 0 ? "success" : "error"}
+          tone={cash.closingCash >= 0 ? "success" : "error"}
         />
       </section>
 
@@ -172,27 +166,27 @@ export default function ExpensesPage() {
             action={<Badge tone="warning">Partial</Badge>}
           />
           <div className="space-y-1 px-5 py-4 text-[13px]">
-            <CashRow label="Owner capital" value={formatINR(state.workspace.capital)} />
-            <CashRow label="Add: paid invoices" value={formatINR(metrics.cashIn)} />
+            <CashRow label="Opening cash" value={formatINR(cash.openingCash)} />
+            <CashRow label="Add: paid invoices" value={formatINR(cash.cashIn)} />
             <CashRow
               label="Less: credit-note refunds"
-              value={`- ${formatINR(metrics.refunds)}`}
+              value={`- ${formatINR(cash.refunds)}`}
               muted
             />
             <CashRow
               label="Less: paid purchases"
-              value={`- ${formatINR(metrics.cashPurchases)}`}
+              value={`- ${formatINR(cash.cashPurchases)}`}
               muted
             />
             <CashRow
               label="Less: cash expenses"
-              value={`- ${formatINR(metrics.cashExpenses)}`}
+              value={`- ${formatINR(cash.cashExpenses)}`}
               muted
             />
             <div className="border-t border-outline-variant pt-2">
               <CashRow
                 label="Estimated closing cash"
-                value={formatINR(metrics.closingCash)}
+                value={formatINR(cash.closingCash)}
                 strong
               />
             </div>

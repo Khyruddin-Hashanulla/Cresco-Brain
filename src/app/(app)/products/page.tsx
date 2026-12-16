@@ -84,6 +84,8 @@ export default function ProductsPage() {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
   }
 
+  const defaultMinStock = state.workspace.settings?.pricing_defaults?.minStock ?? 0;
+
   const rows = state.products.map((product) => {
     const current = getStockForProduct(state, product.id);
     return {
@@ -112,7 +114,7 @@ export default function ProductsPage() {
         : total, 0),
       adjusted: state.inventoryAdjustments.reduce((total, adjustment) => total + (adjustment.productId === product.id ? adjustment.quantityDelta : 0), 0),
     };
-  });
+  }).sort((a, b) => a.product.sku.localeCompare(b.product.sku, undefined, { numeric: true, sensitivity: "base" }));
 
   const activeRows = rows.filter((row) => row.product.status === "active");
   const totalUnits = activeRows.reduce((total, row) => total + row.current, 0);
@@ -385,10 +387,11 @@ export default function ProductsPage() {
       </section>
 
       <ProductModal
-        key={`${editingProduct?.id ?? "new"}-${pendingSellingPrice ?? ""}`}
+        key={`${editingProduct?.id ?? "new"}-${pendingSellingPrice ?? ""}-${defaultMinStock}-${productModalOpen ? "open" : "closed"}`}
         open={productModalOpen}
         product={editingProduct}
         initialSellingPrice={pendingSellingPrice}
+        initialMinStock={defaultMinStock}
         onClose={() => {
           setProductModalOpen(false);
           setEditingProduct(null);
@@ -479,12 +482,14 @@ function ProductModal({
   open,
   product,
   initialSellingPrice,
+  initialMinStock,
   onClose,
   onSave,
 }: {
   open: boolean;
   product: Product | null;
   initialSellingPrice?: number | null;
+  initialMinStock: number;
   onClose: () => void;
   onSave: (input: {
     sku: string;
@@ -506,7 +511,7 @@ function ProductModal({
   const [sellingPrice, setSellingPrice] = useState(
     String(initialSellingPrice ?? product?.sellingPrice ?? 0),
   );
-  const [minStock, setMinStock] = useState(String(product?.minStock ?? 0));
+  const [minStock, setMinStock] = useState(String(product?.minStock ?? initialMinStock));
   const [error, setError] = useState("");
 
   return (
@@ -527,7 +532,7 @@ function ProductModal({
           return;
         }
         setSku(""); setName(""); setCategory("Other"); setHsn(""); setGstRate("0");
-        setPurchasePrice("0"); setSellingPrice("0"); setMinStock("0");
+        setPurchasePrice("0"); setSellingPrice("0"); setMinStock(String(initialMinStock));
       }}>
         {error ? <p className="rounded-lg bg-red-500/10 p-3 text-[12px] text-red-600" role="alert">{error}</p> : null}
         <div className="grid grid-cols-2 gap-3">
