@@ -1084,6 +1084,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       (row) =>
         row.status === "ready" &&
         row.mappedProductId &&
+        state.products.some((product) => product.id === row.mappedProductId) &&
         row.documentDate &&
         isValidIsoDate(row.documentDate) &&
         !currentDocumentOrderExists(state.saleDocuments, row),
@@ -1132,7 +1133,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
               id: newRecordId("line"),
               product,
               qty: row.qty,
-              gross: row.gross,
+              gross: row.qty > 0 ? row.gross / row.qty : row.gross,
+              lineGross: row.gross,
               discount: row.discount,
               taxType,
             }),
@@ -1159,7 +1161,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       };
     });
     return readyRows.length;
-  }, [state.importRows, state.saleDocuments, updateStore]);
+  }, [state.importRows, state.products, state.saleDocuments, updateStore]);
 
   const setCapital = useCallback((amount: number, note?: string) => {
     updateStore((current) => {

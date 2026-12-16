@@ -47,11 +47,13 @@ export function makeSaleLine(input: {
   product: Product;
   qty: number;
   gross: number;
+  lineGross?: number;
   discount?: number;
   taxType: TaxType;
 }): SaleLine {
+  const lineGross = input.lineGross ?? input.qty * input.gross;
   const split = splitInclusive(
-    input.qty * input.gross,
+    lineGross,
     input.discount || 0,
     input.product.gstRate,
     input.taxType,
@@ -63,7 +65,7 @@ export function makeSaleLine(input: {
     description: input.product.name,
     hsn: input.product.hsn,
     qty: input.qty,
-    gross: round2(input.qty * input.gross),
+    gross: round2(lineGross),
     discount: round2(input.discount || 0),
     taxRate: input.product.gstRate,
     ...split,

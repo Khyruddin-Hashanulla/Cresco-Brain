@@ -269,28 +269,6 @@ export default function ImportsPage() {
         documentDate: "2026-11-15",
         orderDate: "2026-11-15",
       },
-      {
-        id: "sample_3",
-        batchId: "sample_batch",
-        platform: "Offline" as Platform,
-        platformOrderId: "DEMO003",
-        platformSku: "P12",
-        description: "Cherry Lace Bow Hair Clip",
-        hsn: "UNSPECIFIED",
-        qty: 1,
-        gross: 30,
-        discount: 0,
-        taxable: round2(30 / 1.03),
-        tax: round2(30 - (30 / 1.03)),
-        total: 30,
-        suggestedProductId: "prod_p12",
-        mappedProductId: "prod_p12",
-        confidence: 0.95,
-        status: "ready" as ImportStatus,
-        issues: [],
-        documentDate: "2026-11-15",
-        orderDate: "2026-11-15",
-      },
     ];
 
     stageImportRows(sampleRows);
