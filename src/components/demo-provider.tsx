@@ -24,6 +24,8 @@ import {
   round2,
 } from "@/lib/accounting";
 import { isReadOnly } from "@/lib/permissions";
+import { initialCreditStockStatus, isMarketplacePlatform, matchingOrder, validateCreditNote, validateNewSale, type NewSaleInput } from "@/lib/sale-invoices";
+import { canRecordUnbilledOrderRefund, canUndoLifecycleOrder, sortLifecycleEvents } from "@/lib/order-lifecycle";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import type {
@@ -32,6 +34,7 @@ import type {
   LifecycleOrderStatus,
   PayoutCheck,
   PricingDefaults,
+  ProductCategory,
   Expense,
   ImportRow,
   NewPurchaseInput,
@@ -48,20 +51,6 @@ import type {
 
 const STORAGE_KEY = "cresco.demo.v1";
 
-type NewSaleInput = {
-  productId: string;
-  qty: number;
-  gross: number;
-  discount?: number;
-  platform: "Meesho" | "Offline" | "Website" | "Amazon" | "Flipkart";
-  customerState: string;
-  placeOfSupplyCode: string;
-  taxType: "igst" | "cgst_sgst" | "exempt";
-  documentDate: string;
-  orderId: string;
-  paymentStatus: "pending" | "paid";
-};
-
 type NewExpenseInput = {
   date: string;
   type: string;
@@ -73,7 +62,7 @@ type NewExpenseInput = {
 type NewProductInput = {
   sku: string;
   name: string;
-  category: "Kitchen" | "Jewellery" | "Other";
+  category: ProductCategory;
   hsn: string;
   gstRate: number;
   purchasePrice: number;
@@ -85,6 +74,7 @@ type NewSupplierInput = { name: string; area: string; contact: string; supplyTyp
 
 type NewCreditNoteInput = {
   originalDocumentId: string;
+  documentNumber: string;
   documentDate: string;
   reason?: string;
 };
@@ -104,8 +94,8 @@ type DemoStore = {
   setSupplierStatus: (supplierId: string, status: SupplierStatus) => void;
   updateProduct: (productId: string, input: NewProductInput) => boolean;
   setProductStatus: (productId: string, status: "active" | "inactive") => void;
-  recordSale: (input: NewSaleInput) => void;
-  createLifecycleOrder: (input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">) => boolean;
+  recordSale: (input: NewSaleInput) => string | null;
+  createLifecycleOrder: (input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">, initialStatus?: "ordered"|"shipped") => boolean;
   transitionLifecycleOrder: (id:string,status:LifecycleOrderStatus,date:string,amount?:number) => boolean;
   transitionLifecycleOrders: (ids:string[],status:LifecycleOrderStatus,date:string) => number;
   createLifecycleOrders: (inputs:Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">[]) => boolean;
@@ -128,8 +118,10 @@ type DemoStore = {
   updatePricingDefaults: (defaults: PricingDefaults) => boolean;
   dismissPricingDefaultsPrompt: () => void;
   setSettlementStatus: (documentId: string, status: SettlementStatus) => void;
-  recordCreditNote: (input: NewCreditNoteInput) => void;
-  setStockReturnStatus: (documentId: string, status: StockReturnStatus) => void;
+  recordCreditNote: (input: NewCreditNoteInput) => string | null;
+  recordCreditRefund: (documentId: string, refundDate: string) => void;
+  recordOrderRefund: (orderId: string, refundDate: string, amount: number) => boolean;
+  setStockReturnStatus: (documentId: string, status: StockReturnStatus, receivedDate?: string) => void;
   recordAudit: (action: string, detail: string) => void;
   restoreState: (json: string) => boolean;
   getArchive: () => string;
@@ -194,6 +186,8 @@ function loadFromLocalStorage(): DemoState | null {
       const parsed = JSON.parse(raw) as unknown;
       if (isValidState(parsed)) {
         parsed.inventoryAdjustments ??= [];
+        parsed.orders ??= [];
+        parsed.payoutChecks ??= [];
         return parsed;
       }
     }
@@ -568,89 +562,113 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     });
   }, [updateStore]);
 
-  const recordSale = useCallback((input: NewSaleInput) => {
-    updateStore((current) => {
-      if (isReadOnly(current.role)) return current;
-      if (!input.orderId.trim()) return current;
-      const product = current.products.find((item) => item.id === input.productId);
-      if (!product || product.status !== "active") return current;
-
-      const taxType = taxTreatmentForPlaceOfSupply(input.placeOfSupplyCode, current.workspace.stateCode);
-
-      const documentId = newRecordId("doc");
-      const line = makeSaleLine({
-        id: newRecordId("line"),
-        product,
-        qty: input.qty,
-        gross: input.gross,
-        discount: input.discount || 0,
-        taxType,
-      });
-
-      const document: SaleDocument = {
-        id: documentId,
-        type: "invoice",
-        documentNumber: isDemoMode()
-          ? `demo-${String(Date.now()).slice(-6)}`
-          : `CSL-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-        documentDate: input.documentDate,
-        orderDate: input.documentDate,
-        orderId: input.orderId.trim(),
-        platform: input.platform,
-        customerState: input.customerState,
-        placeOfSupplyCode: input.placeOfSupplyCode,
-        taxType,
-        status: "issued",
-        paymentStatus: input.paymentStatus,
-        settlementStatus: "not_settled",
-        stockReturnStatus: "not_applicable",
-        notes: isDemoMode() ? "Created from the demo sale form." : "Recorded from the sale form.",
-        lines: [line],
-        charges: [],
-      };
-
-      return {
-        ...current,
-        saleDocuments: [document, ...current.saleDocuments],
-        audit: audit(
-          current,
-          "Invoice recorded",
-          `${document.documentNumber} for ${product.name} was recorded.`,
-        ),
-      };
-    });
+  const recordSale = useCallback((input: NewSaleInput): string | null => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role)) return "This workspace is read-only.";
+    const error = validateNewSale(input, current);
+    if (error) return error;
+    const product = current.products.find((item) => item.id === input.productId)!;
+    const taxType = taxTreatmentForPlaceOfSupply(input.placeOfSupplyCode, current.workspace.stateCode);
+    const order = matchingOrder(current, input.platform, input.orderId);
+    const document: SaleDocument = {
+      id: newRecordId("doc"),
+      type: "invoice",
+      documentNumber: input.documentNumber.trim(),
+      documentDate: input.documentDate,
+      orderDate: order?.orderDate ?? input.documentDate,
+      orderId: input.orderId.trim(),
+      platform: input.platform,
+      customerState: input.customerState.trim(),
+      placeOfSupplyCode: input.placeOfSupplyCode.trim(),
+      taxType,
+      status: "issued",
+      paymentStatus: isMarketplacePlatform(input.platform)
+        ? (order?.paidDate && order.receivedAmount != null ? "paid" : "pending")
+        : input.paymentStatus,
+      settlementStatus: "not_settled",
+      stockReturnStatus: "not_applicable",
+      notes: "Recorded from the sale form.",
+      lines: [makeSaleLine({
+        id: newRecordId("line"), product: { ...product, hsn: input.hsn.trim(), gstRate: input.taxRate },
+        qty: input.qty, gross: input.gross, discount: input.discount, taxType,
+      })],
+      charges: [],
+    };
+    updateStore((state) => ({
+      ...state,
+      saleDocuments: [document, ...state.saleDocuments],
+      audit: audit(state, "Invoice recorded", `${document.documentNumber} for ${product.name} was recorded.`),
+    }));
+    return null;
   }, [updateStore]);
 
-  const createLifecycleOrder = useCallback((input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">) => {
+  const createLifecycleOrder = useCallback((input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">, initialStatus: "ordered"|"shipped"="shipped") => {
     const current=stateRef.current;
-    if(isReadOnly(current.role)||!input.orderReference.trim()||!input.productId||!input.customerState||!input.placeOfSupplyCode||!input.orderDate||current.orders.some(o=>o.platform===input.platform&&o.orderReference.toLowerCase()===input.orderReference.trim().toLowerCase())) return false;
+    if(isReadOnly(current.role)||!input.orderReference.trim()||!input.productId||!input.customerState.trim()||!/^\d{1,2}$/.test(input.placeOfSupplyCode)||!isValidIsoDate(input.orderDate)||!Number.isInteger(input.quantity)||input.quantity<1||!Number.isFinite(input.grossUnitPrice)||input.grossUnitPrice<0||!Number.isFinite(input.discount)||input.discount<0||input.discount>input.grossUnitPrice*input.quantity||current.orders.some(o=>o.platform===input.platform&&o.orderReference.toLowerCase()===input.orderReference.trim().toLowerCase())) return false;
     const now=new Date().toISOString();
-    const order:LifecycleOrder={...input,id:newRecordId("order"),orderReference:input.orderReference.trim(),status:"ordered",platformAdjustment:0,events:[{id:newRecordId("event"),status:"ordered",eventDate:input.orderDate,createdAt:now}]};
+    const events:LifecycleOrder["events"]=[{id:newRecordId("event"),status:"ordered",eventDate:input.orderDate,createdAt:now}];
+    if(initialStatus==="shipped")events.push({id:newRecordId("event"),status:"shipped",eventDate:input.shippedDate??input.orderDate,createdAt:now});
+    const order:LifecycleOrder={...input,id:newRecordId("order"),orderReference:input.orderReference.trim(),status:initialStatus,shippedDate:initialStatus==="shipped"?(input.shippedDate??input.orderDate):undefined,platformAdjustment:0,events};
     updateStore(c=>({...c,orders:[order,...c.orders],audit:audit(c,"Order recorded",`${order.orderReference} · ${order.platform}`)})); return true;
   },[updateStore]);
   const createLifecycleOrders=useCallback((inputs:Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">[])=>{
     const c=stateRef.current; if(isReadOnly(c.role)||!inputs.length)return false;
     const keys=new Set(c.orders.map(o=>`${o.platform}:${o.orderReference.toLowerCase()}`));
-    for(const x of inputs){const k=`${x.platform}:${x.orderReference.trim().toLowerCase()}`;if(!x.orderReference.trim()||!x.productId||!x.customerState||!x.placeOfSupplyCode||!x.orderDate||keys.has(k))return false;keys.add(k)}
-    const now=new Date().toISOString();const orders=inputs.map(x=>({...x,id:newRecordId("order"),orderReference:x.orderReference.trim(),status:"ordered" as const,platformAdjustment:0,events:[{id:newRecordId("event"),status:"ordered" as const,eventDate:x.orderDate,createdAt:now}]}));
+    for(const x of inputs){const k=`${x.platform}:${x.orderReference.trim().toLowerCase()}`;if(!x.orderReference.trim()||!x.productId||!x.customerState.trim()||!/^\d{1,2}$/.test(x.placeOfSupplyCode)||!isValidIsoDate(x.orderDate)||!Number.isInteger(x.quantity)||x.quantity<1||!Number.isFinite(x.grossUnitPrice)||x.grossUnitPrice<0||!Number.isFinite(x.discount)||x.discount<0||x.discount>x.grossUnitPrice*x.quantity||keys.has(k))return false;keys.add(k)}
+    const now=new Date().toISOString();const orders=inputs.map(x=>({...x,id:newRecordId("order"),orderReference:x.orderReference.trim(),status:"shipped" as const,shippedDate:x.shippedDate??x.orderDate,platformAdjustment:0,events:[{id:newRecordId("event"),status:"ordered" as const,eventDate:x.orderDate,createdAt:now},{id:newRecordId("event"),status:"shipped" as const,eventDate:x.shippedDate??x.orderDate,createdAt:now}]}));
     updateStore(cur=>({...cur,orders:[...orders,...cur.orders],audit:audit(cur,"Bulk orders recorded",`${orders.length} orders created atomically.`)}));return true;
   },[updateStore]);
   const transitionLifecycleOrders=useCallback((ids:string[],status:LifecycleOrderStatus,date:string)=>{
-    let count=0;const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
+    let count=0;const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
     updateStore(c=>{if(isReadOnly(c.role))return c;const chosen=c.orders.filter(o=>ids.includes(o.id));if(!chosen.length||chosen.some(o=>!allowed[o.status].includes(status)))return c;count=chosen.length;const now=new Date().toISOString();return {...c,orders:c.orders.map(o=>ids.includes(o.id)?{...o,status,events:[...o.events,{id:newRecordId("event"),status,eventDate:date,createdAt:now}],...(status==="shipped"?{shippedDate:date}:{}),...(status==="delivered"?{deliveredDate:date}:{})}:o),audit:audit(c,"Bulk order status updated",`${count} orders → ${status}`)}});return count;
   },[updateStore]);
   const transitionLifecycleOrder=useCallback((id:string,status:LifecycleOrderStatus,date:string,amount?:number)=>{
-    const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
-    let ok=false; updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||!allowed[o.status].includes(status)||!isValidIsoDate(date))return c;ok=true;const event={id:newRecordId("event"),status,eventDate:date,amount,createdAt:new Date().toISOString()};let adjustments=c.inventoryAdjustments;let docs=c.saleDocuments;let expenses=c.expenses;const orderPatch:Partial<LifecycleOrder>={};
-      if(status==="return_customer") {const fee=amount??Number(c.workspace.settings?.default_return_fee??157);orderPatch.returnFee=fee;const invoice=docs.find(d=>d.type==="invoice"&&d.platform===o.platform&&d.orderId===o.orderReference);if(invoice&&!docs.some(d=>d.type==="credit_note"&&d.originalDocumentId===invoice.id)){const cn:SaleDocument={...invoice,id:newRecordId("credit_note"),type:"credit_note",documentNumber:`CN-${Date.now()}`,documentDate:date,status:"issued",paymentStatus:"refunded",settlementStatus:"not_settled",stockReturnStatus:"pending",originalDocumentId:invoice.id,originalDocumentNumber:invoice.documentNumber,notes:`Customer return for order ${o.orderReference}.`,lines:invoice.lines.map(l=>({...l,id:newRecordId("credit_line")})),charges:invoice.charges.map(x=>({...x,id:newRecordId("credit_charge")}))};docs=[cn,...docs];orderPatch.creditNoteId=cn.id;}expenses=[{id:newRecordId("return_fee"),date, type:"Return shipping fee",description:`Customer return · ${o.orderReference}`,amount:fee,paymentMode:"Cash",includeInCashFlow:false},...expenses];}
-      if(status==="return_rto"){/* CA REVIEW: RTO tax treatment */ const invoice=docs.find(d=>d.type==="invoice"&&d.platform===o.platform&&d.orderId===o.orderReference);if(invoice)docs=docs.map(d=>d.id===invoice.id?{...d,status:"cancelled"}:d);}
-      if(status==="resellable"){const product=c.products.find(p=>p.id===o.productId);if(!product)return c;adjustments=[{id:newRecordId("stock_adjustment"),productId:o.productId,date,quantityDelta:o.quantity,unitCost:getAverageRecordedUnitCost(c,o.productId,date),reason:"Customer return resellable",notes:o.orderReference},...adjustments];orderPatch.returnResellable=true;orderPatch.returnReceivedDate=o.returnReceivedDate??date;}
+    const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
+    let ok=false; updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||!allowed[o.status].includes(status)||!isValidIsoDate(date)||((status==="paid"||status==="return_customer"||status==="return_rto")&&(!Number.isFinite(amount)||Number(amount)<0)))return c;ok=true;const event={id:newRecordId("event"),status,eventDate:date,amount,createdAt:new Date().toISOString()};let adjustments=c.inventoryAdjustments;let docs=c.saleDocuments;let expenses=c.expenses;const orderPatch:Partial<LifecycleOrder>={};
+      if (status === "return_customer" || status === "return_rto") {
+        const isRto = status === "return_rto";
+        const fee = isRto ? (amount ?? 0) : (amount ?? Number(c.workspace.settings?.default_return_fee ?? 157));
+        orderPatch.returnFee = fee;
+        expenses = [{ id: newRecordId("return_fee"), date, type: "Return shipping fee",
+          description: `${isRto ? "RTO" : "Customer return"} shipping · ${o.orderReference}`,
+          amount: fee, paymentMode: "Cash", includeInCashFlow: false }, ...expenses];
+      }
+      if(status==="resellable"){
+        const invoice=docs.find(d=>d.type==="invoice"&&d.platform===o.platform&&d.orderId.trim().toLowerCase()===o.orderReference.trim().toLowerCase()&&d.status==="issued");
+        const creditNote=invoice&&docs.find(d=>d.type==="credit_note"&&d.originalDocumentId===invoice.id&&d.status==="issued");
+        if(creditNote){docs=docs.map(d=>d.id===creditNote.id?{...d,stockReturnStatus:"received",stockReturnDate:o.returnReceivedDate??date}:d);}
+        else {
+          const isRto=o.events.some(existingEvent=>existingEvent.status==="return_rto");
+          adjustments=[{id:newRecordId("stock_adjustment"),productId:o.productId,date,quantityDelta:o.quantity,unitCost:getAverageRecordedUnitCost(c,o.productId,date),reason:isRto?"RTO return resellable":"Customer return resellable",notes:o.orderReference},...adjustments];
+        }
+        orderPatch.returnResellable=true;orderPatch.returnReceivedDate=o.returnReceivedDate??date;
+      }
       if(status==="not_resellable"){orderPatch.returnResellable=false;orderPatch.returnReceivedDate=o.returnReceivedDate??date;orderPatch.returnWriteoffCost=round2(getAverageRecordedUnitCost(c,o.productId,date)*o.quantity);}
       if(status==="return_received")orderPatch.returnReceivedDate=date;
       return {...c,saleDocuments:docs,expenses,inventoryAdjustments:adjustments,orders:c.orders.map(x=>x.id!==id?x:{...x,...orderPatch,status,events:[...x.events,event],...(status==="shipped"?{shippedDate:date}:{}),...(status==="delivered"?{deliveredDate:date}:{}),...(status==="paid"?{paidDate:date,receivedAmount:amount}: {})}),audit:audit(c,"Order status updated",`${o.orderReference} → ${status}`)}});return ok;
   },[updateStore]);
   const savePayoutCheck=useCallback((input:Omit<PayoutCheck,"id"|"createdAt">,receivedDate:string)=>{let ok=false;updateStore(c=>{if(isReadOnly(c.role)||!isValidIsoDate(receivedDate))return c;const updated=c.orders.map(o=>input.orderIds.includes(o.id)?{...o,status:"paid" as const,paidDate:receivedDate,receivedAmount:round2(o.grossUnitPrice*o.quantity-o.discount+o.platformAdjustment),events:[...o.events,{id:newRecordId("event"),status:"paid" as const,eventDate:receivedDate,amount:round2(o.grossUnitPrice*o.quantity-o.discount+o.platformAdjustment),createdAt:new Date().toISOString()}]}:o);ok=true;return {...c,orders:updated,payoutChecks:[{...input,id:newRecordId("payout_check"),createdAt:new Date().toISOString()},...c.payoutChecks],audit:audit(c,"Payout check saved",`Actual ${input.actualTotal}; difference ${input.difference}.`)}});return ok},[updateStore]);
-  const undoLifecycleOrder=useCallback((id:string)=>{let ok=false;updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||o.events.length<2)return c;ok=true;const events=o.events.slice(0,-1),prev=events[events.length-1].status;return {...c,orders:c.orders.map(x=>x.id===id?{...x,status:prev,events,shippedDate:events.findLast(e=>e.status==="shipped")?.eventDate,deliveredDate:events.findLast(e=>e.status==="delivered")?.eventDate,paidDate:events.findLast(e=>e.status==="paid")?.eventDate,receivedAmount:prev==="paid"?events[events.length-1].amount:undefined}:x),audit:audit(c,"Order status undone",o.orderReference)}});return ok},[updateStore]);
+  const undoLifecycleOrder = useCallback((id: string) => {
+    let ok = false;
+    updateStore((current) => {
+      if (isReadOnly(current.role)) return current;
+      const order = current.orders.find((item) => item.id === id);
+      if (!order || !canUndoLifecycleOrder(order)) return current;
+      const events = sortLifecycleEvents(order.events).slice(0, -1);
+      const status = events[events.length - 1].status;
+      ok = true;
+      return {
+        ...current,
+        orders: current.orders.map((item) => item.id === id ? {
+          ...item, status, events,
+          shippedDate: events.findLast((event) => event.status === "shipped")?.eventDate,
+          deliveredDate: events.findLast((event) => event.status === "delivered")?.eventDate,
+        } : item),
+        audit: audit(current, "Order status undone", order.orderReference),
+      };
+    });
+    return ok;
+  }, [updateStore]);
 
   const recordPurchase = useCallback((input: NewPurchaseInput) => {
     const current = stateRef.current;
@@ -689,19 +707,20 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       const lines = input.lines.flatMap((line) => {
         const product = latest.products.find((item) => item.id === line.productId);
         if (!product || product.status !== "active") return [];
-        const taxable = round2(line.qty * line.unitCost);
-        const gstAmount = round2(taxable * line.gstRate);
+        const taxable = line.taxable ?? round2(line.qty * line.unitCost);
+        const gstAmount = line.gstAmount ?? round2(taxable * line.gstRate);
         return [
           {
             id: newRecordId("purchase_line"),
             productId: product.id,
             description: product.name,
             qty: line.qty,
-            unitCost: round2(line.unitCost),
+            unitCost: Math.round((line.unitCost + Number.EPSILON) * 1_000_000) / 1_000_000,
             taxable,
             gstRate: line.gstRate,
             gstAmount,
-            total: round2(taxable + gstAmount),
+            gstTreatment: line.gstTreatment,
+            total: line.total ?? round2(taxable + gstAmount),
           },
         ];
       });
@@ -1250,67 +1269,85 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     [updateStore],
   );
 
-  const recordCreditNote = useCallback((input: NewCreditNoteInput) => {
+  const recordCreditNote = useCallback((input: NewCreditNoteInput): string | null => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role)) return "This workspace is read-only.";
+    const original = current.saleDocuments.find((document) => document.id === input.originalDocumentId);
+    const error = validateCreditNote(input.documentNumber, input.documentDate, original, current.saleDocuments);
+    if (error || !original) return error ?? "Select an issued invoice.";
+    const order = matchingOrder(current, original.platform, original.orderId);
+    const creditNote: SaleDocument = {
+      id: newRecordId("credit_note"),
+      type: "credit_note",
+      documentNumber: input.documentNumber.trim(),
+      documentDate: input.documentDate,
+      orderDate: original.orderDate,
+      orderId: original.orderId,
+      platform: original.platform,
+      customerState: original.customerState,
+      placeOfSupplyCode: original.placeOfSupplyCode,
+      taxType: original.taxType,
+      status: "issued",
+      paymentStatus: "pending",
+      settlementStatus: "not_settled",
+      stockReturnStatus: initialCreditStockStatus(order),
+      originalDocumentId: original.id,
+      originalDocumentNumber: original.documentNumber,
+      notes: input.reason?.trim() || `Credit note against ${original.documentNumber}.`,
+      lines: original.lines.map((line) => ({ ...line, id: newRecordId("credit_line") })),
+      charges: original.charges.map((charge) => ({ ...charge, id: newRecordId("credit_charge") })),
+    };
+    updateStore((state) => ({
+      ...state,
+      saleDocuments: [creditNote, ...state.saleDocuments],
+      orders: order ? state.orders.map((item) => item.id === order.id
+        ? { ...item, creditNoteId: creditNote.id } : item) : state.orders,
+      audit: audit(state, "Credit note recorded", `${creditNote.documentNumber} corrects ${original.documentNumber}.`),
+    }));
+    return null;
+  }, [updateStore]);
+
+  const recordCreditRefund = useCallback((documentId: string, refundDate: string) => {
     updateStore((current) => {
-      if (isReadOnly(current.role)) return current;
-      const original = current.saleDocuments.find(
-        (doc) => doc.id === input.originalDocumentId && doc.type === "invoice",
-      );
-      if (!original) return current;
-
-      const documentId = newRecordId("credit_note");
-      const creditNote: SaleDocument = {
-        id: documentId,
-        type: "credit_note",
-        documentNumber: isDemoMode()
-          ? `cn-${String(Date.now()).slice(-6)}`
-          : `CN-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-        documentDate: input.documentDate,
-        orderDate: original.orderDate,
-        orderId: original.orderId,
-        platform: original.platform,
-        customerState: original.customerState,
-        placeOfSupplyCode: original.placeOfSupplyCode,
-        taxType: original.taxType,
-        status: "issued",
-        paymentStatus: "refunded",
-        settlementStatus: "not_settled",
-        stockReturnStatus: "pending",
-        originalDocumentId: original.id,
-        originalDocumentNumber: original.documentNumber,
-        notes:
-          input.reason?.trim() ||
-          `Credit note against ${original.documentNumber}.`,
-        lines: original.lines.map((line, index) => ({
-          ...line,
-          id: newRecordId(`credit_line_${index + 1}`),
-        })),
-        charges: original.charges.map((charge, index) => ({
-          ...charge,
-          id: newRecordId(`credit_charge_${index + 1}`),
-        })),
-      };
-
+      if (isReadOnly(current.role) || !isValidIsoDate(refundDate)) return current;
+      const document = current.saleDocuments.find((item) => item.id === documentId && item.type === "credit_note" && item.status === "issued");
+      if (!document) return current;
       return {
         ...current,
-        saleDocuments: [creditNote, ...current.saleDocuments],
-        audit: audit(
-          current,
-          "Credit note issued",
-          `${creditNote.documentNumber} corrects ${original.documentNumber}. Stock changes only when the return is physically received.`,
-        ),
+        saleDocuments: current.saleDocuments.map((item) => item.id === documentId ? { ...item, paymentStatus: "refunded", refundDate } : item),
+        audit: audit(current, "Credit refund recorded", `${document.documentNumber} · ${refundDate}.`),
       };
     });
   }, [updateStore]);
 
+  const recordOrderRefund = useCallback((orderId: string, refundDate: string, amount: number) => {
+    let saved = false;
+    updateStore((current) => {
+      const order = current.orders.find((item) => item.id === orderId);
+      if (isReadOnly(current.role) || !order || !canRecordUnbilledOrderRefund(order, current.saleDocuments) ||
+        !isValidIsoDate(refundDate) || !Number.isFinite(amount) || amount <= 0 || amount > round2(order.grossUnitPrice * order.quantity - order.discount)) return current;
+      saved = true;
+      return {
+        ...current,
+        orders: current.orders.map((item) => item.id === orderId ? { ...item, refundDate, refundAmount: round2(amount) } : item),
+        audit: audit(current, "Order refund recorded", `${order.orderReference} · ${refundDate}.`),
+      };
+    });
+    return saved;
+  }, [updateStore]);
+
   const setStockReturnStatus = useCallback(
-    (documentId: string, status: StockReturnStatus) => {
+    (documentId: string, status: StockReturnStatus, receivedDate?: string) => {
         updateStore((current) => {
         if (isReadOnly(current.role)) return current;
+        if (status === "received" && (!receivedDate || !isValidIsoDate(receivedDate))) return current;
+        const document = current.saleDocuments.find((item) => item.id === documentId && item.type === "credit_note");
+        if (!document || document.stockReturnStatus === "not_applicable" ||
+            matchingOrder(current, document.platform, document.orderId)) return current;
         return {
           ...current,
           saleDocuments: current.saleDocuments.map((doc) =>
-            doc.id === documentId ? { ...doc, stockReturnStatus: status } : doc,
+            doc.id === documentId && doc.type === "credit_note" ? { ...doc, stockReturnStatus: status, stockReturnDate: status === "received" ? receivedDate : undefined } : doc,
           ),
           audit: audit(
             current,
@@ -1345,6 +1382,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(json) as unknown;
         if (!isValidState(parsed)) return false;
         parsed.inventoryAdjustments ??= [];
+        parsed.orders ??= [];
+        parsed.payoutChecks ??= [];
         if (isReadOnly(state.role)) return false;
         const next = {
           ...parsed,
@@ -1399,6 +1438,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       dismissPricingDefaultsPrompt,
       setSettlementStatus,
       recordCreditNote,
+      recordCreditRefund,
+      recordOrderRefund,
       setStockReturnStatus,
       recordAudit,
       restoreState,
@@ -1441,6 +1482,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       dismissPricingDefaultsPrompt,
       setSettlementStatus,
       recordCreditNote,
+      recordCreditRefund,
+      recordOrderRefund,
       setStockReturnStatus,
       recordAudit,
       restoreState,

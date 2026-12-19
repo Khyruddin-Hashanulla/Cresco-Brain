@@ -35,11 +35,13 @@ import {
   formatDate,
   formatPercent,
   getStockForProduct,
+  getMarketplaceSoldUnitsForProduct,
   getAverageRecordedUnitCost,
   productStockStatus,
 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
-import type { Product } from "@/lib/types";
+import { PRODUCT_CATEGORIES } from "@/lib/types";
+import type { Product, ProductCategory } from "@/lib/types";
 import { MeeshoReturnInspections } from "@/components/meesho-return-inspections";
 
 export default function ProductsPage() {
@@ -52,6 +54,7 @@ export default function ProductsPage() {
   const [notice, setNotice] = useState("");
   const [adjustmentSearch, setAdjustmentSearch] = useState("");
   const [adjustmentDirection, setAdjustmentDirection] = useState<"all" | "added" | "removed">("all");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | ProductCategory>("all");
 
   /* eslint-disable react-hooks/set-state-in-effect -- URL intent is read once on mount to prefill the product form opened from the calculator. */
   useEffect(() => {
@@ -88,6 +91,21 @@ export default function ProductsPage() {
 
   const rows = state.products.map((product) => {
     const current = getStockForProduct(state, product.id);
+    const returnReceipts = state.inventoryAdjustments.filter((adjustment) =>
+      adjustment.productId === product.id &&
+      adjustment.quantityDelta > 0 &&
+      (["Customer return resellable", "RTO return resellable", "Meesho return receipt"].includes(adjustment.reason)),
+    );
+    const returnReceiptReferences = new Set(returnReceipts.map((adjustment) => adjustment.notes?.match(/(?:^|Order )(.*?)(?:; inspection |$)/)?.[1]?.trim()).filter(Boolean));
+    const creditNoteReturns = state.saleDocuments.reduce((total, document) => {
+      if (document.type !== "credit_note" || document.status !== "issued" || document.stockReturnStatus !== "received") return total;
+      if (document.orderId && returnReceiptReferences.has(document.orderId)) return total;
+      return total + document.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.qty, 0);
+    }, 0);
+    const returned = creditNoteReturns + returnReceipts.reduce((total, adjustment) => total + adjustment.quantityDelta, 0);
+    const returnReceiptUnits = returnReceipts.reduce((total, adjustment) => total + adjustment.quantityDelta, 0);
+    const adjusted = state.inventoryAdjustments.reduce((total, adjustment) =>
+      total + (adjustment.productId === product.id ? adjustment.quantityDelta : 0), 0) - returnReceiptUnits;
     return {
       product,
       current,
@@ -108,13 +126,22 @@ export default function ProductsPage() {
             .filter((line) => line.productId === product.id)
             .reduce((sum, line) => sum + line.qty, 0)
         );
-      }, 0),
-      returned: state.saleDocuments.reduce((total, document) => document.type === "credit_note" && document.status === "issued" && document.stockReturnStatus === "received"
-        ? total + document.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.qty, 0)
-        : total, 0),
-      adjusted: state.inventoryAdjustments.reduce((total, adjustment) => total + (adjustment.productId === product.id ? adjustment.quantityDelta : 0), 0),
+      }, 0) + getMarketplaceSoldUnitsForProduct(state, product.id),
+      returned,
+      netSold: Math.max(0, state.saleDocuments.reduce((total, document) => {
+        if (document.type !== "invoice" || document.status !== "issued") return total;
+        return total + document.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.qty, 0);
+      }, 0) + getMarketplaceSoldUnitsForProduct(state, product.id) - returned),
+      adjusted,
     };
   }).sort((a, b) => a.product.sku.localeCompare(b.product.sku, undefined, { numeric: true, sensitivity: "base" }));
+  const filteredRows = categoryFilter === "all"
+    ? rows
+    : rows.filter((row) => row.product.category === categoryFilter);
+  const availableCategories = [...new Set<ProductCategory>([
+    ...PRODUCT_CATEGORIES,
+    ...state.products.map((product) => product.category),
+  ])];
 
   const activeRows = rows.filter((row) => row.product.status === "active");
   const totalUnits = activeRows.reduce((total, row) => total + row.current, 0);
@@ -126,10 +153,17 @@ export default function ProductsPage() {
   const canManage = can(state.role, "manage:products");
   const adjustmentsAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
   const normalizedAdjustmentSearch = adjustmentSearch.trim().toLocaleLowerCase();
+  const displayAdjustmentReason = (adjustment: (typeof state.inventoryAdjustments)[number]) => {
+    if (adjustment.reason !== "Customer return resellable") return adjustment.reason;
+    const order = state.orders.find((item) => item.orderReference === adjustment.notes);
+    return order?.events.some((event) => event.status === "return_rto")
+      ? "RTO return resellable"
+      : adjustment.reason;
+  };
   const visibleAdjustments = [...state.inventoryAdjustments]
     .filter((adjustment) => {
       const productName = state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product";
-      const searchable = `${productName} ${adjustment.reason} ${adjustment.notes ?? ""}`.toLocaleLowerCase();
+      const searchable = `${productName} ${displayAdjustmentReason(adjustment)} ${adjustment.notes ?? ""}`.toLocaleLowerCase();
       const matchesDirection = adjustmentDirection === "all"
         || (adjustmentDirection === "added" && adjustment.quantityDelta > 0)
         || (adjustmentDirection === "removed" && adjustment.quantityDelta < 0);
@@ -207,7 +241,7 @@ export default function ProductsPage() {
         <StatCard
           label="Stock value"
           value={formatINR(stockValue)}
-          detail="At weighted average recorded cost"
+          detail="Weighted average taxable acquisition cost; GST treatment needs CA review"
           icon={CircleDollarSign}
           tone="neutral"
         />
@@ -223,9 +257,24 @@ export default function ProductsPage() {
       <Card>
         <CardHeader
           title="Product master"
-          description="HSN and GST rate are product-level defaults. Historical invoice lines keep the HSN actually issued."
+          description="HSN, GST rate and buy price are defaults. Purchase bills record their own GST treatment; stock valuation uses recorded taxable cost."
           action={<Badge tone="primary">HSN reviewed</Badge>}
         />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-5 py-3">
+          <p className="text-[12px] text-on-surface-variant">Showing {filteredRows.length} of {rows.length} products</p>
+          <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="product-category-filter">
+            Category
+            <select
+              id="product-category-filter"
+              className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)}
+            >
+              <option value="all">All categories</option>
+              {availableCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+          </label>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[980px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
@@ -240,8 +289,8 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {rows.length === 0 ? <tr><td colSpan={canManage ? 8 : 7} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">No products yet. Add your first product to start recording purchases and sales.</td></tr> : null}
-              {rows.map(({ product, current, status, purchased, sold, returned, adjusted }) => (
+              {filteredRows.length === 0 ? <tr><td colSpan={canManage ? 7 : 6} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">{rows.length === 0 ? "No products yet. Add your first product to start recording purchases and sales." : `No products in the ${categoryFilter} category.`}</td></tr> : null}
+              {filteredRows.map(({ product, current, status, purchased, sold, netSold, returned, adjusted }) => (
                 <tr key={product.id} className="hover:bg-surface-container-low/60">
                   <td className="px-5 py-3">
                     <div className="flex items-start gap-2">
@@ -266,7 +315,7 @@ export default function ProductsPage() {
                     <div className="space-y-1"><p><span className="mr-1 text-[10px] text-on-surface-variant">Buy</span>{formatINR(product.purchasePrice)}</p><p><span className="mr-1 text-[10px] text-on-surface-variant">Sell</span>{formatINR(product.sellingPrice)}</p></div>
                   </td>
                   <td className="px-3 py-3 text-[11px] tabular-nums text-on-surface-variant">
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1"><span>Bought <strong className="text-on-surface">{purchased}</strong></span><span>Sold <strong className="text-on-surface">{sold}</strong></span><span>Returned <strong className="text-on-surface">{returned}</strong></span><span>Adjusted <strong className="text-on-surface">{adjusted > 0 ? "+" : ""}{adjusted}</strong></span></div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1"><span>Bought <strong className="text-on-surface">{purchased}</strong></span><span title="Total units shipped before returns">Gross sold <strong className="text-on-surface">{sold}</strong></span><span>Returned <strong className="text-on-surface">{returned}</strong></span><span>Net sold <strong className="text-on-surface">{netSold}</strong></span><span>Adjusted <strong className="text-on-surface">{adjusted > 0 ? "+" : ""}{adjusted}</strong></span></div>
                   </td>
                   <td className="px-3 py-3 text-right font-bold tabular-nums">{current}</td>
                   <td className="px-5 py-3">
@@ -315,7 +364,7 @@ export default function ProductsPage() {
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant"><tr><th className="px-5 py-2.5">Date</th><th className="px-3 py-2.5">Product</th><th className="px-3 py-2.5 text-right">Change</th><th className="px-3 py-2.5 text-right">Unit cost</th><th className="px-3 py-2.5">Reason / notes</th></tr></thead>
             <tbody className="divide-y divide-outline-variant">
-              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded. Use Adjust stock for opening balances and physical corrections.</td></tr> : visibleAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No movements match these filters. Clear the search or choose All movements.</td></tr> : visibleAdjustments.map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{formatDate(adjustment.date)}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{adjustment.reason}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
+              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded. Use Adjust stock for opening balances and physical corrections.</td></tr> : visibleAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No movements match these filters. Clear the search or choose All movements.</td></tr> : visibleAdjustments.map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{formatDate(adjustment.date)}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{displayAdjustmentReason(adjustment)}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
             </tbody>
           </table>
         </div>
@@ -494,7 +543,7 @@ function ProductModal({
   onSave: (input: {
     sku: string;
     name: string;
-    category: "Kitchen" | "Jewellery" | "Other";
+    category: ProductCategory;
     hsn: string;
     gstRate: number;
     purchasePrice: number;
@@ -504,7 +553,7 @@ function ProductModal({
 }) {
   const [sku, setSku] = useState(product?.sku ?? "");
   const [name, setName] = useState(product?.name ?? "");
-  const [category, setCategory] = useState<"Kitchen" | "Jewellery" | "Other">(product?.category ?? "Other");
+  const [category, setCategory] = useState<ProductCategory>(product?.category ?? "Other");
   const [hsn, setHsn] = useState(product?.hsn ?? "");
   const [gstRate, setGstRate] = useState(String((product?.gstRate ?? 0) * 100));
   const [purchasePrice, setPurchasePrice] = useState(String(product?.purchasePrice ?? 0));
@@ -537,15 +586,15 @@ function ProductModal({
         {error ? <p className="rounded-lg bg-red-500/10 p-3 text-[12px] text-red-600" role="alert">{error}</p> : null}
         <div className="grid grid-cols-2 gap-3">
           <div><Label htmlFor="product-sku">SKU</Label><Input id="product-sku" value={sku} onChange={(event) => setSku(event.target.value)} required /></div>
-          <div><Label htmlFor="product-category">Category</Label><select id="product-category" value={category} onChange={(event) => setCategory(event.target.value as typeof category)} className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm"><option>Other</option><option>Kitchen</option><option>Jewellery</option></select></div>
+          <div><Label htmlFor="product-category">Category</Label><select id="product-category" value={category} onChange={(event) => setCategory(event.target.value as ProductCategory)} className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm">{[...new Set<ProductCategory>([...PRODUCT_CATEGORIES, ...(product ? [product.category] : [])])].map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
         </div>
         <div><Label htmlFor="product-name">Product name</Label><Input id="product-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
         <div className="grid grid-cols-2 gap-3">
           <div><Label htmlFor="product-hsn">HSN</Label><Input id="product-hsn" value={hsn} onChange={(event) => setHsn(event.target.value)} required /></div>
-          <div><Label htmlFor="product-gst">GST rate (%)</Label><Input id="product-gst" type="number" min="0" max="100" step="0.01" value={gstRate} onChange={(event) => setGstRate(event.target.value)} required /></div>
+          <div><Label htmlFor="product-gst">Default GST rate (%)</Label><Input id="product-gst" type="number" min="0" max="100" step="0.01" value={gstRate} onChange={(event) => setGstRate(event.target.value)} required /></div>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          <div><Label htmlFor="product-buy">Buy price (₹)</Label><Input id="product-buy" type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} required /></div>
+          <div><Label htmlFor="product-buy">Default buy price before GST (₹)</Label><Input id="product-buy" type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} required /></div>
           <div><Label htmlFor="product-sell">Sell price (₹)</Label><Input id="product-sell" type="number" min="0" step="0.01" value={sellingPrice} onChange={(event) => setSellingPrice(event.target.value)} required /></div>
           <div><Label htmlFor="product-min-stock">Min stock</Label><Input id="product-min-stock" type="number" min="0" step="0.001" value={minStock} onChange={(event) => setMinStock(event.target.value)} required /></div>
         </div>

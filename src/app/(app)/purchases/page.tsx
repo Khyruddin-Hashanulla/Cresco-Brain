@@ -36,12 +36,14 @@ import {
   getProduct,
   getSupplier,
   purchaseGst,
+  purchaseTaxable,
   purchaseOutstanding,
   purchasePaid,
   purchaseBillStatus,
   purchaseTotal,
   round2,
   isValidIsoDate,
+  calculatePurchaseLine,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import type {
@@ -379,6 +381,9 @@ export default function PurchasesPage() {
                     <td className="px-3 py-3 text-right tabular-nums">{units}</td>
                     <td className="px-3 py-3 text-right font-bold tabular-nums">
                       {formatINR(purchaseTotal(purchase))}
+                      <p className="mt-1 text-[10px] font-normal text-on-surface-variant">
+                        Taxable {formatINR(purchaseTaxable(purchase))} · GST {formatINR(purchaseGst(purchase))}
+                      </p>
                     </td>
                     <td className="px-5 py-3">
                       <Badge tone={due === 0 ? "success" : "warning"}>
@@ -688,6 +693,7 @@ type LineDraft = {
   qty: string;
   unitCost: string;
   gstRate: string;
+  gstTreatment: "added" | "included" | "none";
 };
 
 function lineKey() {
@@ -702,6 +708,7 @@ function makeLine(products: ProductOption[], key = lineKey()): LineDraft {
     qty: "1",
     unitCost: String(product?.purchasePrice ?? 0),
     gstRate: String(round2((product?.gstRate ?? 0) * 100)),
+    gstTreatment: "added",
   };
 }
 
@@ -743,9 +750,8 @@ function PurchaseModal({
     const qty = Number(line.qty) || 0;
     const unitCost = Number(line.unitCost) || 0;
     const gstRate = Number(line.gstRate) || 0;
-    const taxable = round2(qty * unitCost);
-    const gstAmount = round2(taxable * (gstRate / 100));
-    return { qty, unitCost, gstRate, taxable, gstAmount, total: round2(taxable + gstAmount) };
+    const calculated = calculatePurchaseLine({ qty, unitPrice: unitCost, gstRate: gstRate / 100, gstTreatment: line.gstTreatment });
+    return { qty, gstRate, ...calculated };
   });
   const taxableTotal = round2(lineNumbers.reduce((total, line) => total + line.taxable, 0));
   const gstTotal = round2(lineNumbers.reduce((total, line) => total + line.gstAmount, 0));
@@ -781,7 +787,7 @@ function PurchaseModal({
             return;
           }
           const parsed: NewPurchaseLineInput[] = [];
-          for (const line of lines) {
+          for (const [index, line] of lines.entries()) {
             const qty = Number(line.qty);
             const unitCost = Number(line.unitCost);
             const gstRate = Number(line.gstRate);
@@ -798,7 +804,8 @@ function PurchaseModal({
               setFormError("Each line needs a product, quantity above zero, a non-negative cost and GST between 0 and 100%.");
               return;
             }
-            parsed.push({ productId: line.productId, qty, unitCost, gstRate: gstRate / 100 });
+            const calculated = lineNumbers[index];
+            parsed.push({ productId: line.productId, qty, unitCost: calculated.unitCost, gstRate: line.gstTreatment === "none" ? 0 : gstRate / 100, gstTreatment: line.gstTreatment, taxable: calculated.taxable, gstAmount: calculated.gstAmount, total: calculated.total });
           }
           const ip = initialPayment;
           if (ip) {
@@ -932,7 +939,7 @@ function PurchaseModal({
             {lines.map((line, index) => {
               const numbers = lineNumbers[index];
               return (
-                <div key={line.key} className="grid gap-2 p-3 sm:grid-cols-[1fr_84px_110px_84px_auto]">
+                <div key={line.key} className="grid gap-2 p-3 sm:grid-cols-[1fr_76px_105px_145px_76px_auto]">
                   <div>
                     <label className={labelClass} htmlFor={`line-product-${line.key}`}>Product</label>
                     <select
@@ -970,7 +977,7 @@ function PurchaseModal({
                     />
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor={`line-cost-${line.key}`}>Unit cost (₹)</label>
+                    <label className={labelClass} htmlFor={`line-cost-${line.key}`}>Unit price (₹)</label>
                     <input
                       id={`line-cost-${line.key}`}
                       type="number"
@@ -983,6 +990,17 @@ function PurchaseModal({
                     />
                   </div>
                   <div>
+                    <label className={labelClass} htmlFor={`line-price-mode-${line.key}`}>GST treatment</label>
+                    <select id={`line-price-mode-${line.key}`} className={inputClass} value={line.gstTreatment} onChange={(event) => {
+                      const gstTreatment = event.target.value as LineDraft["gstTreatment"];
+                      updateLine(line.key, { gstTreatment, ...(gstTreatment === "none" ? { gstRate: "0" } : {}) });
+                    }}>
+                      <option value="added">GST added</option>
+                      <option value="included">GST included</option>
+                      <option value="none">No GST</option>
+                    </select>
+                  </div>
+                  <div>
                     <label className={labelClass} htmlFor={`line-gst-${line.key}`}>GST %</label>
                     <input
                       id={`line-gst-${line.key}`}
@@ -991,9 +1009,10 @@ function PurchaseModal({
                       max="100"
                       step="0.01"
                       className={inputClass}
-                      value={line.gstRate}
+                      value={line.gstTreatment === "none" ? "0" : line.gstRate}
                       onChange={(event) => updateLine(line.key, { gstRate: event.target.value })}
                       required
+                      disabled={line.gstTreatment === "none"}
                     />
                   </div>
                   <div className="flex items-end justify-between gap-2 sm:flex-col sm:items-end">
@@ -1002,7 +1021,7 @@ function PurchaseModal({
                       <br />
                       GST {formatINR(numbers.gstAmount)}
                       <br />
-                      <span className="font-bold text-on-surface">{formatINR(numbers.total)}</span>
+                      <span className="font-bold text-on-surface">Bill {formatINR(numbers.total)}</span>
                     </p>
                     <button
                       type="button"

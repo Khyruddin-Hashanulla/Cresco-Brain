@@ -20,7 +20,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "@/components/ui";
-import { formatINR, formatPercent, getStockForProduct } from "@/lib/accounting";
+import { formatINR, formatPercent, getStockForProduct, round2 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import { SELLING_PLATFORMS } from "@/lib/types";
 import type { SellingPlatform } from "@/lib/types";
@@ -30,6 +30,8 @@ export default function CalculatorPage() {
   const defaults = state.workspace.settings?.pricing_defaults;
   const [productId, setProductId] = useState(state.products[0]?.id || "");
   const [purchasePrice, setPurchasePrice] = useState(String(state.products[0]?.purchasePrice || 0));
+  const [purchaseGstTreatment, setPurchaseGstTreatment] = useState<"none" | "added" | "included">("none");
+  const [purchaseGstRate, setPurchaseGstRate] = useState(String((state.products[0]?.gstRate ?? 0) * 100));
   const [platform, setPlatform] = useState<SellingPlatform>(defaults?.platform ?? state.workspace.sellingPlatform ?? "Meesho");
   const [packaging, setPackaging] = useState("");
   const [transport, setTransport] = useState("");
@@ -47,6 +49,7 @@ export default function CalculatorPage() {
     const firstProduct = state.products[0];
     setProductId(firstProduct?.id ?? "");
     setPurchasePrice(String(firstProduct?.purchasePrice ?? 0));
+    setPurchaseGstRate(String((firstProduct?.gstRate ?? 0) * 100));
   }
 
   if (!can(state.role, "view:calculator")) {
@@ -63,8 +66,17 @@ export default function CalculatorPage() {
   const commissionValue = effective(commission, selectedCommissionDefault);
   const returnLossValue = effective(returnLoss, defaults?.returnLossPercent);
   const gstValue = effective(gstRate, defaults?.gstPercent ?? (product ? product.gstRate * 100 : 0));
+  const purchaseRate = purchaseGstTreatment === "none" ? 0 : effective(purchaseGstRate, product ? product.gstRate * 100 : 0) / 100;
+  const enteredPurchasePrice = Number(purchasePrice || 0);
+  const purchaseTaxable = round2(purchaseGstTreatment === "included"
+    ? enteredPurchasePrice / (1 + purchaseRate)
+    : enteredPurchasePrice);
+  const inputGst = round2(purchaseGstTreatment === "added"
+    ? purchaseTaxable * purchaseRate
+    : purchaseGstTreatment === "included" ? enteredPurchasePrice - purchaseTaxable : 0);
+  const supplierBillTotal = round2(purchaseGstTreatment === "added" ? purchaseTaxable + inputGst : enteredPurchasePrice);
   const targetValue = effective(targetProfit, targetProfitMode === "percent" ? defaults?.targetProfitPercent : 0);
-  const cost = Number(purchasePrice || 0) + packagingValue + transportValue + deliveryValue;
+  const cost = purchaseTaxable + packagingValue + transportValue + deliveryValue;
   const expectedReturnRate = returnLossValue / 100;
   const returnChargeValue = defaults?.returnChargePerProduct ?? 0;
   const expectedReturnCost = returnChargeValue * expectedReturnRate;
@@ -104,7 +116,7 @@ export default function CalculatorPage() {
         <Card>
           <CardHeader
             title="Inputs"
-            description="GST is added to your pre-tax selling price to calculate MRP. Blank fields use the defaults shown; enter 0 to override a default."
+            description="Choose how the supplier charged GST on your purchase. Sales GST is separate and is used to calculate the customer MRP."
           />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -130,6 +142,7 @@ export default function CalculatorPage() {
                   if (next) {
                     setPurchasePrice(String(next.purchasePrice));
                     setGstRate(String(next.gstRate * 100));
+                    setPurchaseGstRate(String(next.gstRate * 100));
                   }
                 }}
               >
@@ -145,9 +158,25 @@ export default function CalculatorPage() {
             </div>
             <NumberField
               id="calc-purchase"
-              label="Purchase price (ex-GST, ₹)"
+              label={purchaseGstTreatment === "included" ? "Purchase price (incl. GST, ₹)" : purchaseGstTreatment === "added" ? "Purchase price (before GST, ₹)" : "Purchase price (₹)"}
               value={purchasePrice}
               onChange={setPurchasePrice}
+            />
+            <div>
+              <label className={labelClass} htmlFor="calc-purchase-gst-treatment">Supplier GST treatment</label>
+              <select id="calc-purchase-gst-treatment" className={inputClass} value={purchaseGstTreatment} onChange={(event) => setPurchaseGstTreatment(event.target.value as "none" | "added" | "included")}>
+                <option value="none">No GST charged</option>
+                <option value="added">GST added to price</option>
+                <option value="included">GST included in price</option>
+              </select>
+            </div>
+            <NumberField
+              id="calc-purchase-gst"
+              label="Supplier GST rate (%)"
+              value={purchaseGstTreatment === "none" ? "0" : purchaseGstRate}
+              onChange={setPurchaseGstRate}
+              placeholder={product ? `Product default: ${formatPercent(product.gstRate)}` : "Enter invoice GST rate"}
+              disabled={purchaseGstTreatment === "none"}
             />
             <NumberField
               id="calc-packaging"
@@ -186,7 +215,7 @@ export default function CalculatorPage() {
             />
             <NumberField
               id="calc-gst"
-              label="GST (%)"
+              label="Sales GST (%)"
               value={gstRate}
               onChange={setGstRate}
               placeholder={`Default: ${gstValue}%`}
@@ -210,7 +239,7 @@ export default function CalculatorPage() {
             />
           </div>
           <div className="border-t border-outline-variant bg-surface-container-low px-5 py-3 text-[11px] leading-4 text-on-surface-variant">
-            Base costs {formatINR(cost)} + expected return cost ({formatINR(returnChargeValue)} × {formatPercent(expectedReturnRate)}) {formatINR(expectedReturnCost)} = total cost {formatINR(totalCost)} / unit. Stock on hand: {stock}.
+            Profit estimate uses pre-tax product cost {formatINR(purchaseTaxable)} plus operating costs. Supplier bill {formatINR(supplierBillTotal)} includes {formatINR(inputGst)} Input GST; Input GST is shown separately and is not assumed claimable. Stock on hand: {stock}.
           </div>
         </Card>
 
@@ -280,6 +309,14 @@ export default function CalculatorPage() {
                   <Line label="Profit / unit" value={formatINR(profit)} strong />
                 </div>
               </div>
+              <div className="mt-3 rounded-lg bg-surface-container-low p-3 text-[12px]">
+                <p className="font-bold text-on-surface">Supplier purchase (per unit)</p>
+                <Line label="Taxable purchase cost" value={formatINR(purchaseTaxable)} />
+                <Line label="Input GST recorded" value={formatINR(inputGst)} muted />
+                <Line label="Supplier bill total" value={formatINR(supplierBillTotal)} strong />
+                <p className="mt-2 text-[10px] leading-4 text-on-surface-variant">Input GST eligibility is not assessed by this pricing estimate. Verify it against the supplier invoice with your CA.</p>
+              </div>
+              {inputGst > 0 ? <p className="mt-2 text-[10px] leading-4 text-on-surface-variant">Profit and suggested MRP use the pre-tax purchase cost. If this Input GST is not recoverable, actual profit may be lower by up to {formatINR(inputGst)} per unit.</p> : null}
               <div className="mt-4 rounded-lg bg-surface-container-low p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-on-surface-variant">
@@ -331,12 +368,14 @@ function NumberField({
   value,
   onChange,
   placeholder,
+  disabled = false,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  disabled?: boolean;
 }) {
   return (
     <div>
@@ -351,6 +390,7 @@ function NumberField({
         className={inputClass}
         value={value}
         placeholder={placeholder}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>

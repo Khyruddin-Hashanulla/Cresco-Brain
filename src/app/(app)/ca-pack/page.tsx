@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import {
+  activityDates,
   buildGstSummary,
   computeDashboard,
   documentTotals,
@@ -28,6 +30,9 @@ import {
   formatMonth,
   financialQuarterBounds,
   latestActivityMonth,
+  monthBounds,
+  purchaseGst,
+  round2,
 } from "@/lib/accounting";
 import { downloadCsv, sanitizeFilename } from "@/lib/csv";
 import { can, ROLE_LABELS } from "@/lib/permissions";
@@ -35,17 +40,76 @@ import { CaMonthPack } from "@/components/ca-month-pack";
 
 export default function CaPackPage() {
   const { state, recordAudit } = useDemo();
+  const [periodMode, setPeriodMode] = useState<"month" | "quarter" | "year" | "custom">("quarter");
+  const [selectedMonth, setSelectedMonth] = useState("");
+  const [selectedQuarter, setSelectedQuarter] = useState("");
+  const [selectedYear, setSelectedYear] = useState("");
+  const [customFromMonth, setCustomFromMonth] = useState("");
+  const [customToMonth, setCustomToMonth] = useState("");
 
   if (!can(state.role, "view:ca")) {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
   }
 
-  const quarter = financialQuarterBounds(latestActivityMonth(state));
-  const period = quarter?.label ?? "Current quarter";
-  const from = quarter?.from ?? state.workspace.periodStart;
-  const to = quarter?.to ?? state.workspace.periodStart;
+  const activityMonths = activityDates(state).map((date) => date.slice(0, 7));
+  const firstActivityMonth = activityMonths[0] ?? state.workspace.periodStart.slice(0, 7);
+  const latestMonth = activityMonths[activityMonths.length - 1] ?? latestActivityMonth(state);
+  const availableMonths: string[] = [];
+  for (let month = firstActivityMonth; month <= latestMonth;) {
+    availableMonths.push(month);
+    const [year, monthNumber] = month.split("-").map(Number);
+    const next = new Date(Date.UTC(year, monthNumber, 1));
+    month = next.toISOString().slice(0, 7);
+  }
+  const quarterOptions = [...new Set(availableMonths
+    .map((month) => financialQuarterBounds(month)?.from.slice(0, 7))
+    .filter((month): month is string => Boolean(month)))].sort((a, b) => b.localeCompare(a));
+  const yearOptions = [...new Set(availableMonths.map((month) => {
+    const [year, monthNumber] = month.split("-").map(Number);
+    return String(monthNumber >= 4 ? year : year - 1);
+  }))].sort((a, b) => Number(b) - Number(a));
+  const latestQuarterStart = financialQuarterBounds(latestMonth)?.from.slice(0, 7) ?? latestMonth;
+  const latestFinancialYearStart = (() => {
+    const [year, month] = latestMonth.split("-").map(Number);
+    return String(month >= 4 ? year : year - 1);
+  })();
+  const month = selectedMonth || latestMonth;
+  const quarterStart = selectedQuarter || latestQuarterStart;
+  const yearStart = selectedYear || latestFinancialYearStart;
+  let fromMonth = customFromMonth || latestMonth;
+  const toMonth = customToMonth || latestMonth;
+  if (fromMonth > toMonth) fromMonth = toMonth;
+
+  let period: string;
+  let from: string;
+  let to: string;
+  if (periodMode === "month") {
+    const bounds = monthBounds(month);
+    period = formatMonth(month);
+    from = bounds?.from ?? state.workspace.periodStart;
+    to = bounds?.to ?? state.workspace.periodStart;
+  } else if (periodMode === "quarter") {
+    const bounds = financialQuarterBounds(quarterStart);
+    period = bounds?.label ?? "Current quarter";
+    from = bounds?.from ?? state.workspace.periodStart;
+    to = bounds?.to ?? state.workspace.periodStart;
+  } else if (periodMode === "year") {
+    const year = Number(yearStart);
+    period = `FY${year}-${String(year + 1).slice(-2)}`;
+    from = `${year}-04-01`;
+    to = `${year + 1}-03-31`;
+  } else {
+    const fromBounds = monthBounds(fromMonth);
+    const toBounds = monthBounds(toMonth);
+    period = fromMonth === toMonth ? formatMonth(fromMonth) : `${formatMonth(fromMonth)} – ${formatMonth(toMonth)}`;
+    from = fromBounds?.from ?? state.workspace.periodStart;
+    to = toBounds?.to ?? state.workspace.periodStart;
+  }
   const dashboard = computeDashboard(state, from, to);
   const gst = buildGstSummary(state, from, to);
+  const recordedPurchaseGst = round2(state.purchases
+    .filter((purchase) => purchase.date >= from && purchase.date <= to)
+    .reduce((total, purchase) => total + purchaseGst(purchase), 0));
   const documents = [...dashboard.documents].sort((a, b) =>
     b.documentDate.localeCompare(a.documentDate),
   );
@@ -64,8 +128,8 @@ export default function CaPackPage() {
   const lifecycleOrders = state.orders.filter(order => order.orderDate >= from && order.orderDate <= to);
   const returnFeeTotal = lifecycleOrders.reduce((sum, order) => sum + (order.returnFee ?? 0), 0);
   const writtenOffStockTotal = lifecycleOrders.reduce((sum, order) => sum + (order.returnWriteoffCost ?? 0), 0);
-  const customerReturnCount = lifecycleOrders.filter(order => order.status === "return_customer").length;
-  const rtoCount = lifecycleOrders.filter(order => order.status === "return_rto").length;
+  const customerReturnCount = lifecycleOrders.filter(order => order.events.some(event => event.status === "return_customer")).length;
+  const rtoCount = lifecycleOrders.filter(order => order.events.some(event => event.status === "return_rto")).length;
 
   const exportWorkingPaper = () => {
     const manifest: Array<Array<string | number>> = [
@@ -120,6 +184,71 @@ export default function CaPackPage() {
         }
       />
 
+      <Card>
+        <CardHeader
+          title="Report period"
+          description="Choose the period for CA Pack summaries, transaction tables, and the exported working paper."
+        />
+        <div className="flex flex-wrap items-end gap-3 p-5">
+          <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="ca-period-mode">
+            Period type
+            <select id="ca-period-mode" className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface" value={periodMode} onChange={(event) => setPeriodMode(event.target.value as typeof periodMode)}>
+              <option value="month">Monthly</option>
+              <option value="quarter">Quarterly</option>
+              <option value="year">Yearly (financial year)</option>
+              <option value="custom">Custom month range</option>
+            </select>
+          </label>
+          {periodMode === "month" ? (
+            <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="ca-select-month">
+              Month
+              <select id="ca-select-month" className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface" value={month} onChange={(event) => setSelectedMonth(event.target.value)}>
+                {[...availableMonths].reverse().map((option) => <option key={option} value={option}>{formatMonth(option)}</option>)}
+              </select>
+            </label>
+          ) : null}
+          {periodMode === "quarter" ? (
+            <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="ca-select-quarter">
+              Quarter
+              <select id="ca-select-quarter" className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface" value={quarterStart} onChange={(event) => setSelectedQuarter(event.target.value)}>
+                {quarterOptions.map((option) => <option key={option} value={option}>{financialQuarterBounds(option)?.label ?? option}</option>)}
+              </select>
+            </label>
+          ) : null}
+          {periodMode === "year" ? (
+            <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="ca-select-year">
+              Financial year
+              <select id="ca-select-year" className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface" value={yearStart} onChange={(event) => setSelectedYear(event.target.value)}>
+                {yearOptions.map((option) => <option key={option} value={option}>FY{option}-{String(Number(option) + 1).slice(-2)}</option>)}
+              </select>
+            </label>
+          ) : null}
+          {periodMode === "custom" ? <>
+            <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="ca-custom-from">
+              From month
+              <select id="ca-custom-from" className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface" value={fromMonth} onChange={(event) => {
+                const next = event.target.value;
+                setCustomFromMonth(next);
+                if (next > toMonth) setCustomToMonth(next);
+              }}>
+                {availableMonths.map((option) => <option key={option} value={option}>{formatMonth(option)}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="ca-custom-to">
+              To month
+              <select id="ca-custom-to" className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface" value={toMonth} onChange={(event) => {
+                const next = event.target.value;
+                setCustomToMonth(next);
+                if (next < fromMonth) setCustomFromMonth(next);
+              }}>
+                {[...availableMonths].reverse().map((option) => <option key={option} value={option}>{formatMonth(option)}</option>)}
+              </select>
+            </label>
+          </> : null}
+          <p className="pb-2 text-xs font-semibold text-primary">Selected: {period} · {formatDate(from)} to {formatDate(to)}</p>
+        </div>
+      </Card>
+
       {!state.workspace.isDemo && state.role === "owner" ? <CaMonthPack /> : null}
 
       <Card className="border-[#cfe3ff] bg-[#f5faff]">
@@ -152,9 +281,9 @@ export default function CaPackPage() {
 
       <section aria-labelledby="ca-financial-summary" className="space-y-3">
         <h2 id="ca-financial-summary" className="text-sm font-semibold text-on-surface">Financial summary</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
-          label="Net sales"
+          label="Issued-document net sales"
           value={formatINR(dashboard.netSales)}
           detail={`${dashboard.invoiceCount} invoices · ${dashboard.creditNoteCount} credit notes`}
           icon={FileText}
@@ -168,11 +297,18 @@ export default function CaPackPage() {
           tone="neutral"
         />
         <StatCard
-          label="Estimated profit"
+          label="Document-based estimate"
           value={formatINR(dashboard.estimatedProfit)}
-          detail="After purchase-cost COGS and expenses"
+          detail="Issued-document taxable sales less estimated COGS and expenses"
           icon={CheckCircle2}
           tone={dashboard.estimatedProfit >= 0 ? "success" : "error"}
+        />
+        <StatCard
+          label="Input GST recorded"
+          value={formatINR(recordedPurchaseGst)}
+          detail="Purchase bills · recorded amount only, not an ITC determination"
+          icon={ShieldCheck}
+          tone="warning"
         />
         <StatCard
           label={state.workspace.isDemo ? "Open review items" : "Rows needing mapping"}
@@ -184,12 +320,24 @@ export default function CaPackPage() {
         </div>
       </section>
 
+      <Card>
+        <CardHeader
+          title="Dashboard reconciliation"
+          description="Management figures for the selected period. The GST working paper uses issued documents only."
+        />
+        <div className="grid gap-4 p-5 sm:grid-cols-3">
+          <StatCard label="Dashboard net sales" value={formatINR(dashboard.dashboardNetSales)} detail="Issued documents plus paid unbilled Meesho orders, less uncredited returns" icon={FileText} tone="primary" />
+          <StatCard label="Paid unbilled Meesho" value={formatINR(dashboard.paidMeeshoSales - dashboard.paidMeeshoReturns)} detail="Payment-date sales less return-date reversals · GST-inclusive" icon={ShieldCheck} tone="neutral" />
+          <StatCard label="Management estimate" value={formatINR(dashboard.managementProfit)} detail="Estimated taxable sales less recorded costs and expenses" icon={CheckCircle2} tone={dashboard.managementProfit >= 0 ? "success" : "error"} />
+        </div>
+      </Card>
+
       <section aria-labelledby="ca-lifecycle-summary" className="space-y-3">
         <h2 id="ca-lifecycle-summary" className="text-sm font-semibold text-on-surface">Returns &amp; order lifecycle</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <StatCard label="Reverse shipping fees" value={formatINR(returnFeeTotal)} detail={`${customerReturnCount} customer returns · CA review`} icon={AlertTriangle} tone="warning" />
           <StatCard label="Written-off stock" value={formatINR(writtenOffStockTotal)} detail="Returned units marked not resellable · CA review" icon={AlertTriangle} tone="warning" />
-          <StatCard label="Returns and RTO" value={`${customerReturnCount} / ${rtoCount}`} detail="Lifecycle orders in this draft period" icon={Clock3} tone="neutral" />
+          <StatCard label="Returns and RTO" value={`${customerReturnCount} / ${rtoCount}`} detail="Order-date cohort, including inspected returns" icon={Clock3} tone="neutral" />
         </div>
       </section>
 

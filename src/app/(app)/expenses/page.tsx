@@ -36,6 +36,10 @@ export default function ExpensesPage() {
   const { state, recordExpense } = useDemo();
   const [modalOpen, setModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [paymentModeFilter, setPaymentModeFilter] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   if (!can(state.role, "view:expenses")) {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
@@ -43,6 +47,16 @@ export default function ExpensesPage() {
 
   const cash = computeCashPosition(state);
   const expenses = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
+  const expenseTypes = [...new Set(["Packaging", "Travel", "CA Fees", "Transport", "Porter", "Other", ...expenses.map((expense) => expense.type)])].sort((a, b) => a.localeCompare(b));
+  const paymentModes = [...new Set(["Cash", "UPI", "Bank Transfer", ...expenses.map((expense) => expense.paymentMode)])].sort((a, b) => a.localeCompare(b));
+  const filteredExpenses = expenses.filter((expense) =>
+    (typeFilter === "all" || expense.type === typeFilter)
+    && (paymentModeFilter === "all" || expense.paymentMode === paymentModeFilter)
+    && (!fromDate || expense.date >= fromDate)
+    && (!toDate || expense.date <= toDate),
+  );
+  const filteredExpenseTotal = filteredExpenses.reduce((total, expense) => total + expense.amount, 0);
+  const hasExpenseFilters = typeFilter !== "all" || paymentModeFilter !== "all" || Boolean(fromDate || toDate);
   const canManage = can(state.role, "manage:expenses");
 
   return (
@@ -50,9 +64,7 @@ export default function ExpensesPage() {
       <PageHeader
         eyebrow="Cash & operating costs"
         title="Expenses and cash position"
-        description={state.workspace.isDemo
-          ? "A simple capital-and-cash reconciliation. Meesho settlement, bank remittance and COD payouts are still placeholders until the reports arrive."
-          : "Record business expenses and review the cash estimate. Reconcile marketplace remittances with settlement reports and bank statements."}
+        description="Record business expenses and review the cash estimate. Reconcile recorded marketplace remittances with settlement reports and bank statements."
         actions={
           canManage ? (
             <button
@@ -82,9 +94,9 @@ export default function ExpensesPage() {
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Owner capital"
-          value={formatINR(state.workspace.capital)}
-          detail={state.workspace.isDemo ? "Confirmed starting capital for the demo" : "Opening capital saved in this workspace"}
+          label="Opening cash"
+          value={formatINR(cash.openingCash)}
+          detail={`Owner capital ${formatINR(state.workspace.capital)} · opening cash setting takes precedence when set`}
           icon={Landmark}
           tone="primary"
         />
@@ -98,14 +110,14 @@ export default function ExpensesPage() {
         <StatCard
           label="Cash received"
           value={formatINR(cash.cashIn - cash.refunds)}
-          detail="Paid invoices less refunds"
+          detail="Paid invoices and recorded marketplace payouts less refunds"
           icon={Banknote}
           tone="success"
         />
         <StatCard
           label="Estimated closing cash"
           value={formatINR(cash.closingCash)}
-          detail="Before Meesho settlement and bank reconciliation"
+          detail="Recorded cash movements · bank reconciliation pending"
           icon={Wallet}
           tone={cash.closingCash >= 0 ? "success" : "error"}
         />
@@ -117,6 +129,36 @@ export default function ExpensesPage() {
             title="Expense register"
             description="Include in cash flow is explicit; an expense can exist for P&L without reducing the cash ledger."
           />
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-outline-variant px-5 py-3">
+            <p className="text-[12px] text-on-surface-variant">
+              Showing {filteredExpenses.length} of {expenses.length} entries · Filtered total {formatINR(filteredExpenseTotal)}
+            </p>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-type-filter">
+                Type
+                <select id="expense-type-filter" className={inputClass} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                  <option value="all">All types</option>
+                  {expenseTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+                </select>
+              </label>
+              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-from-date">
+                From date
+                <input id="expense-from-date" type="date" className={inputClass} value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} />
+              </label>
+              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-to-date">
+                To date
+                <input id="expense-to-date" type="date" className={inputClass} value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} />
+              </label>
+              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-payment-filter">
+                Payment mode
+                <select id="expense-payment-filter" className={inputClass} value={paymentModeFilter} onChange={(event) => setPaymentModeFilter(event.target.value)}>
+                  <option value="all">All modes</option>
+                  {paymentModes.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
+                </select>
+              </label>
+              {hasExpenseFilters ? <button type="button" className={secondaryButtonClass} onClick={() => { setTypeFilter("all"); setPaymentModeFilter("all"); setFromDate(""); setToDate(""); }}>Clear filters</button> : null}
+            </div>
+          </div>
           {expenses.length === 0 ? (
             <div className="border-t border-outline-variant px-5 py-8 text-center">
               <span className="mx-auto flex size-10 items-center justify-center rounded-full bg-surface-container-low text-primary">
@@ -126,6 +168,10 @@ export default function ExpensesPage() {
               <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-on-surface-variant">
                 Add an expense to see it here. You can record operating costs even when they are not paid from cash.
               </p>
+            </div>
+          ) : filteredExpenses.length === 0 ? (
+            <div className="border-t border-outline-variant px-5 py-8 text-center text-[13px] text-on-surface-variant">
+              No expenses match these filters.
             </div>
           ) : <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[13px]">
@@ -139,7 +185,7 @@ export default function ExpensesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant">
-                {expenses.map((expense) => (
+                {filteredExpenses.map((expense) => (
                   <tr key={expense.id} className="hover:bg-surface-container-low/60">
                     <td className="px-5 py-3 text-on-surface-variant">
                       {formatDate(expense.date)}
@@ -167,7 +213,8 @@ export default function ExpensesPage() {
           />
           <div className="space-y-1 px-5 py-4 text-[13px]">
             <CashRow label="Opening cash" value={formatINR(cash.openingCash)} />
-            <CashRow label="Add: paid invoices" value={formatINR(cash.cashIn)} />
+            <CashRow label="Add: paid invoices" value={formatINR(cash.invoiceCash)} />
+            <CashRow label="Add: recorded marketplace payouts" value={formatINR(cash.marketplaceCash)} />
             <CashRow
               label="Less: credit-note refunds"
               value={`- ${formatINR(cash.refunds)}`}
@@ -194,8 +241,9 @@ export default function ExpensesPage() {
           <div className="border-t border-outline-variant px-5 py-3">
             <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3 py-2 text-[11px] leading-4 text-on-warning-container">
               <CircleDollarSign className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Meesho COD/prepaid remittances and bank charges are not included until
-              the settlement report is recorded. The CA pack flags missing settlement data.
+              Recorded payouts are included once. Unrecorded settlements and bank charges remain outside this estimate.
+              {cash.incompletePayoutChecks > 0 ? ` ${cash.incompletePayoutChecks} payout checks need review.` : ""}
+              {cash.missingMarketplaceReceipts > 0 ? ` ${cash.missingMarketplaceReceipts} paid orders lack a recorded receipt amount.` : ""}
             </div>
           </div>
         </Card>

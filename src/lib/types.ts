@@ -13,12 +13,42 @@ export type PaymentStatus = "pending" | "paid" | "partial" | "refunded";
 export type SettlementStatus = "not_settled" | "pending" | "settled" | "partial";
 
 export type StockReturnStatus = "not_applicable" | "pending" | "received" | "not_returned";
-export type LifecycleOrderStatus = "ordered" | "shipped" | "delivered" | "paid" | "return_customer" | "return_rto" | "return_received" | "resellable" | "not_resellable";
-export interface LifecycleOrder { id:string; orderReference:string; platform:Platform; productId:string; quantity:number; grossUnitPrice:number; discount:number; orderDate:string; customerState:string; placeOfSupplyCode:string; status:LifecycleOrderStatus; shippedDate?:string; deliveredDate?:string; paidDate?:string; receivedAmount?:number; platformAdjustment:number; returnFee?:number; returnReceivedDate?:string; returnResellable?:boolean; returnWriteoffCost?:number; creditNoteId?:string; events:{id:string;status:LifecycleOrderStatus;eventDate:string;amount?:number;note?:string;createdAt:string}[]; }
+export type LifecycleOrderStatus = "ordered" | "shipped" | "delivered" | "paid" | "cancelled" | "return_customer" | "return_rto" | "return_received" | "resellable" | "not_resellable";
+export interface LifecycleOrder { id:string; orderReference:string; platform:Platform; productId:string; quantity:number; grossUnitPrice:number; discount:number; orderDate:string; customerState:string; placeOfSupplyCode:string; status:LifecycleOrderStatus; shippedDate?:string; deliveredDate?:string; paidDate?:string; receivedAmount?:number; platformAdjustment:number; returnFee?:number; returnReceivedDate?:string; returnResellable?:boolean; returnWriteoffCost?:number; creditNoteId?:string; refundDate?:string; refundAmount?:number; events:{id:string;status:LifecycleOrderStatus;eventDate:string;amount?:number;note?:string;createdAt:string}[]; }
 
 export type Platform = "Meesho" | "Amazon" | "Flipkart" | "Website" | "Offline";
 export const SELLING_PLATFORMS = ["Meesho", "Amazon", "Flipkart", "Shopify", "Own website", "Other"] as const;
 export type SellingPlatform = (typeof SELLING_PLATFORMS)[number];
+
+export const PRODUCT_CATEGORIES = [
+  "Appliances",
+  "Automotive & Motorcycle",
+  "Baby & Kids",
+  "Bags & Luggage",
+  "Beauty & Personal Care",
+  "Books & Stationery",
+  "Clothing & Fashion",
+  "Computers & Accessories",
+  "Electronics",
+  "Food & Grocery",
+  "Furniture",
+  "Garden & Outdoor",
+  "Health & Wellness",
+  "Home & Kitchen",
+  "Home Decor",
+  "Jewellery & Accessories",
+  "Music & Instruments",
+  "Office Supplies",
+  "Pet Supplies",
+  "Shoes & Footwear",
+  "Sports & Outdoors",
+  "Tools & Home Improvement",
+  "Toys & Games",
+  "Watches",
+  "Other",
+] as const;
+
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number] | "Kitchen" | "Jewellery";
 
 export interface PricingDefaults {
   platform: SellingPlatform;
@@ -73,7 +103,7 @@ export interface Product {
   id: string;
   sku: string;
   name: string;
-  category: "Kitchen" | "Jewellery" | "Other";
+  category: ProductCategory;
   hsn: string;
   gstRate: number;
   purchasePrice: number;
@@ -101,6 +131,7 @@ export interface PurchaseLine {
   taxable?: number;
   gstRate?: number;
   gstAmount?: number;
+  gstTreatment?: "added" | "included" | "none";
   total: number;
 }
 
@@ -158,6 +189,10 @@ export interface NewPurchaseLineInput {
   qty: number;
   unitCost: number;
   gstRate: number;
+  gstTreatment: "added" | "included" | "none";
+  taxable?: number;
+  gstAmount?: number;
+  total?: number;
 }
 
 export interface NewPurchaseInitialPayment {
@@ -240,6 +275,8 @@ export interface SaleDocument {
   originalDocumentId?: string;
   originalDocumentNumber?: string;
   stockReturnStatus: StockReturnStatus;
+  stockReturnDate?: string;
+  refundDate?: string;
   notes?: string;
   lines: SaleLine[];
   charges: SaleCharge[];

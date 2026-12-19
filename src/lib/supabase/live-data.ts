@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sortLifecycleEvents } from "@/lib/order-lifecycle";
 import type {
   DemoState,
   Expense,
@@ -21,6 +22,22 @@ type DbRow = Record<string, unknown>;
 
 function rows<T extends DbRow>(data: unknown): T[] {
   return Array.isArray(data) ? (data as T[]) : [];
+}
+
+async function loadWorkspaceRows(client: SupabaseClient, table: string, workspaceId: string, sort = "id", ascending = true) {
+  const data: DbRow[] = [];
+  const pageSize = 500;
+  for (;;) {
+    let query = client.from(table).select("*", { count: "exact" }).eq("workspace_id", workspaceId).order(sort, { ascending });
+    if (sort !== "id") query = query.order("id");
+    const result = await query.range(data.length, data.length + pageSize - 1);
+    if (result.error) return { data: null, error: result.error };
+    const page = rows<DbRow>(result.data);
+    data.push(...page);
+    if (page.length === 0 || (result.count != null ? data.length >= result.count : page.length < pageSize)) {
+      return { data, error: null };
+    }
+  }
 }
 
 function number(value: unknown, fallback = 0) {
@@ -154,21 +171,21 @@ export async function loadLiveState(
     auditResult,
   ] = await Promise.all([
     client.from("workspaces").select("*").eq("id", workspaceId).single(),
-    client.from("products").select("*").eq("workspace_id", workspaceId).order("sku"),
-    client.from("platform_listings").select("*").eq("workspace_id", workspaceId),
-    client.from("suppliers").select("*").eq("workspace_id", workspaceId).order("name"),
-    client.from("purchases").select("*").eq("workspace_id", workspaceId).order("purchase_date", { ascending: false }),
-    client.from("purchase_lines").select("*").eq("workspace_id", workspaceId),
-    client.from("purchase_payments").select("*").eq("workspace_id", workspaceId).order("payment_date", { ascending: false }),
-    client.from("inventory_adjustments").select("*").eq("workspace_id", workspaceId).order("effective_date", { ascending: false }),
-    client.from("sale_documents").select("*").eq("workspace_id", workspaceId).order("document_date", { ascending: false }),
-    client.from("orders").select("*").eq("workspace_id", workspaceId).order("order_date", { ascending: false }),
-    client.from("order_events").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-    client.from("payout_checks").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false}),
-    client.from("sale_lines").select("*").eq("workspace_id", workspaceId),
-    client.from("sale_charges").select("*").eq("workspace_id", workspaceId),
-    client.from("expenses").select("*").eq("workspace_id", workspaceId).order("expense_date", { ascending: false }),
-    client.from("import_rows").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+    loadWorkspaceRows(client, "products", workspaceId, "sku"),
+    loadWorkspaceRows(client, "platform_listings", workspaceId),
+    loadWorkspaceRows(client, "suppliers", workspaceId, "name"),
+    loadWorkspaceRows(client, "purchases", workspaceId, "purchase_date", false),
+    loadWorkspaceRows(client, "purchase_lines", workspaceId),
+    loadWorkspaceRows(client, "purchase_payments", workspaceId, "payment_date", false),
+    loadWorkspaceRows(client, "inventory_adjustments", workspaceId, "effective_date", false),
+    loadWorkspaceRows(client, "sale_documents", workspaceId, "document_date", false),
+    loadWorkspaceRows(client, "orders", workspaceId, "order_date", false),
+    loadWorkspaceRows(client, "order_events", workspaceId, "created_at", false),
+    loadWorkspaceRows(client, "payout_checks", workspaceId, "created_at", false),
+    loadWorkspaceRows(client, "sale_lines", workspaceId),
+    loadWorkspaceRows(client, "sale_charges", workspaceId),
+    loadWorkspaceRows(client, "expenses", workspaceId, "expense_date", false),
+    loadWorkspaceRows(client, "import_rows", workspaceId, "created_at", false),
     client.from("audit_logs").select("*").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(100),
   ]);
 
@@ -251,6 +268,7 @@ export async function loadLiveState(
         taxable: line.taxable == null ? number(line.total) : number(line.taxable),
         gstRate: number(line.gst_rate),
         gstAmount: number(line.gst_amount),
+        gstTreatment: String(line.gst_treatment ?? "added") as "added" | "included" | "none",
         total: number(line.total),
       })),
   }));
@@ -329,6 +347,8 @@ export async function loadLiveState(
     paymentStatus: String(document.payment_status ?? "pending") as SaleDocument["paymentStatus"],
     settlementStatus: String(document.settlement_status ?? "not_settled") as SaleDocument["settlementStatus"],
     stockReturnStatus: String(document.stock_return_status ?? "not_applicable") as SaleDocument["stockReturnStatus"],
+    stockReturnDate: document.stock_return_date ? String(document.stock_return_date) : undefined,
+    refundDate: document.refund_date ? String(document.refund_date) : undefined,
     originalDocumentId: document.original_document_id ? String(document.original_document_id) : undefined,
     originalDocumentNumber: document.original_document_number ? String(document.original_document_number) : undefined,
     notes: document.notes ? String(document.notes) : undefined,
@@ -338,7 +358,7 @@ export async function loadLiveState(
 
   const orderEventRows = rows(orderEventsResult.data);
   const orders: LifecycleOrder[] = rows(ordersResult.data).map((row) => ({
-    id:String(row.id),orderReference:String(row.order_reference),platform:platform(row.platform),productId:String(row.product_id),quantity:number(row.quantity),grossUnitPrice:number(row.gross_unit_price),discount:number(row.discount),orderDate:String(row.order_date),customerState:String(row.customer_state),placeOfSupplyCode:String(row.place_of_supply_code),status:String(row.status) as LifecycleOrder["status"],shippedDate:row.shipped_date?String(row.shipped_date):undefined,deliveredDate:row.delivered_date?String(row.delivered_date):undefined,paidDate:row.paid_date?String(row.paid_date):undefined,receivedAmount:row.received_amount==null?undefined:number(row.received_amount),platformAdjustment:number(row.platform_adjustment),returnFee:row.return_fee==null?undefined:number(row.return_fee),returnReceivedDate:row.return_received_date?String(row.return_received_date):undefined,returnResellable:row.return_resellable==null?undefined:Boolean(row.return_resellable),returnWriteoffCost:row.return_writeoff_cost==null?undefined:number(row.return_writeoff_cost),creditNoteId:row.credit_note_document_id?String(row.credit_note_document_id):undefined,events:orderEventRows.filter(e=>e.order_id===row.id).map(e=>({id:String(e.id),status:String(e.status) as LifecycleOrder["status"],eventDate:String(e.event_date),amount:e.amount==null?undefined:number(e.amount),note:e.note?String(e.note):undefined,createdAt:String(e.created_at)}))
+    id:String(row.id),orderReference:String(row.order_reference),platform:platform(row.platform),productId:String(row.product_id),quantity:number(row.quantity),grossUnitPrice:number(row.gross_unit_price),discount:number(row.discount),orderDate:String(row.order_date),customerState:String(row.customer_state),placeOfSupplyCode:String(row.place_of_supply_code),status:String(row.status) as LifecycleOrder["status"],shippedDate:row.shipped_date?String(row.shipped_date):undefined,deliveredDate:row.delivered_date?String(row.delivered_date):undefined,paidDate:row.paid_date?String(row.paid_date):undefined,receivedAmount:row.received_amount==null?undefined:number(row.received_amount),platformAdjustment:number(row.platform_adjustment),returnFee:row.return_fee==null?undefined:number(row.return_fee),returnReceivedDate:row.return_received_date?String(row.return_received_date):undefined,returnResellable:row.return_resellable==null?undefined:Boolean(row.return_resellable),returnWriteoffCost:row.return_writeoff_cost==null?undefined:number(row.return_writeoff_cost),creditNoteId:row.credit_note_document_id?String(row.credit_note_document_id):undefined,refundDate:row.refund_date?String(row.refund_date):undefined,refundAmount:row.refund_amount==null?undefined:number(row.refund_amount),events:sortLifecycleEvents(orderEventRows.filter(e=>e.order_id===row.id).map(e=>({id:String(e.id),status:String(e.status) as LifecycleOrder["status"],eventDate:String(e.event_date),amount:e.amount==null?undefined:number(e.amount),note:e.note?String(e.note):undefined,createdAt:String(e.created_at)})))
   }));
 
   const expenses: Expense[] = rows(expensesResult.data).map((expense) => ({

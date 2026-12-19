@@ -4,23 +4,41 @@ import { useState } from "react";
 import { Ban, Clock3, PackageCheck, RotateCcw, ShoppingBag, Wallet, CircleHelp, Banknote, CheckCheck, TrendingUp, PackageMinus } from "lucide-react";
 import { Card, CardHeader, StatCard } from "@/components/ui";
 import { formatINR } from "@/lib/accounting";
+import { isValidMonthRange } from "@/lib/sales-filters";
 
 type Basis = "order" | "delivery" | "payment";
 type Result = { available: boolean; reason?: string; basis?: Basis; from?: string; to?: string; metrics?: Record<string, number>; rows?: Record<string, unknown>[] };
 type ProfitResult = { basis: "order" | "payout"; metrics: Record<string, number>; rows: Record<string, unknown>[] };
-const monthNow = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const monthNow = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
 const money = (v: unknown) => formatINR(Number(v) || 0);
 
 export function MeeshoSalesSummary() {
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [basis, setBasis] = useState<Basis>("order"); const [result, setResult] = useState<Result | null>(null); const [profitBasis, setProfitBasis] = useState<"order" | "payout">("order"); const [profit, setProfit] = useState<ProfitResult | null>(null); const [profitError, setProfitError] = useState(""); const [profitBusy, setProfitBusy] = useState(false); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  async function load() { const current = monthNow(); const selectedFrom = from || current; const selectedTo = to || current; setFrom(selectedFrom); setTo(selectedTo); setBusy(true); setError(""); try { const start = `${selectedFrom}-01`; const [y, m] = selectedTo.split("-").map(Number); const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); const r = await fetch(`/api/sales/meesho?from=${start}&to=${end}&basis=${basis}`); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not load summary"); setResult(j); } catch (e) { setError(e instanceof Error ? e.message : "Could not load summary"); } finally { setBusy(false); } }
-  async function loadProfit() { const current = monthNow(); const selectedFrom = from || current; const selectedTo = to || current; setFrom(selectedFrom); setTo(selectedTo); setProfitBusy(true); setProfitError(""); try { const start = `${selectedFrom}-01`; const [y, m] = selectedTo.split("-").map(Number); const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); const r = await fetch(`/api/sales/meesho/profit?from=${start}&to=${end}&basis=${profitBasis}`); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not load profit view"); setProfit(j); } catch (e) { setProfitError(e instanceof Error ? e.message : "Could not load profit view"); } finally { setProfitBusy(false); } }
+  function clearDateResults() { setResult(null); setProfit(null); setError(""); setProfitError(""); }
+  async function load() {
+    const current = monthNow(); const selectedFrom = from || current; const selectedTo = to || current;
+    setResult(null); setError("");
+    if (!isValidMonthRange(selectedFrom, selectedTo)) { setError("Choose a valid date range with the start month on or before the end month."); return; }
+    setFrom(selectedFrom); setTo(selectedTo); setBusy(true);
+    try { const start = `${selectedFrom}-01`; const [y, m] = selectedTo.split("-").map(Number); const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); const r = await fetch(`/api/sales/meesho?from=${start}&to=${end}&basis=${basis}`); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not load summary"); setResult(j); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not load summary"); }
+    finally { setBusy(false); }
+  }
+  async function loadProfit() {
+    const current = monthNow(); const selectedFrom = from || current; const selectedTo = to || current;
+    setProfit(null); setProfitError("");
+    if (!isValidMonthRange(selectedFrom, selectedTo)) { setProfitError("Choose a valid date range with the start month on or before the end month."); return; }
+    setFrom(selectedFrom); setTo(selectedTo); setProfitBusy(true);
+    try { const start = `${selectedFrom}-01`; const [y, m] = selectedTo.split("-").map(Number); const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); const r = await fetch(`/api/sales/meesho/profit?from=${start}&to=${end}&basis=${profitBasis}`); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not load profit view"); setProfit(j); }
+    catch (e) { setProfitError(e instanceof Error ? e.message : "Could not load profit view"); }
+    finally { setProfitBusy(false); }
+  }
   const metrics = result?.metrics ?? {}; const rows = result?.rows ?? [];
-  return <Card><CardHeader title="Meesho order and settlement summary" description="Amounts follow the selected date basis. Imported figures remain separate from GST invoices and bank-confirmed cash." />
+  return <Card><CardHeader title="Imported Meesho order and settlement summary" description="Only uploaded Meesho export rows appear here. Manually tracked marketplace orders below stay separate until you import and match the seller files." />
     <div className="flex flex-wrap items-end gap-3 border-b border-outline-variant p-5">
-      <div><label className="mb-1 block text-xs font-bold" htmlFor="meesho-from">From month</label><input id="meesho-from" type="month" value={from} onChange={e => setFrom(e.target.value)} className="rounded-lg border border-outline-variant p-2" /></div>
-      <div><label className="mb-1 block text-xs font-bold" htmlFor="meesho-to">To month</label><input id="meesho-to" type="month" value={to} onChange={e => setTo(e.target.value)} className="rounded-lg border border-outline-variant p-2" /></div>
-      <div><label className="mb-1 block text-xs font-bold" htmlFor="meesho-basis">Date basis</label><select id="meesho-basis" className="rounded-lg border border-outline-variant bg-white p-2" value={basis} onChange={e => setBasis(e.target.value as Basis)}><option value="order">Order date</option><option value="delivery">Delivery date</option><option value="payment">Payment date</option></select></div>
+      <div><label className="mb-1 block text-xs font-bold" htmlFor="meesho-from">From month</label><input id="meesho-from" type="month" value={from} onChange={e => { setFrom(e.target.value); clearDateResults(); }} className="rounded-lg border border-outline-variant p-2" /></div>
+      <div><label className="mb-1 block text-xs font-bold" htmlFor="meesho-to">To month</label><input id="meesho-to" type="month" value={to} onChange={e => { setTo(e.target.value); clearDateResults(); }} className="rounded-lg border border-outline-variant p-2" /></div>
+      <div><label className="mb-1 block text-xs font-bold" htmlFor="meesho-basis">Date basis</label><select id="meesho-basis" className="rounded-lg border border-outline-variant bg-white p-2" value={basis} onChange={e => { setBasis(e.target.value as Basis); setResult(null); setError(""); }}><option value="order">Order date</option><option value="delivery">Delivery date</option><option value="payment">Payment date</option></select></div>
       <button type="button" disabled={busy} onClick={() => void load()} className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-on-primary">{busy ? "Loading…" : "Apply period"}</button>
     </div>
     {error ? <p role="alert" className="p-5 text-sm text-error">{error}</p> : null}
@@ -47,7 +65,7 @@ export function MeeshoSalesSummary() {
     <div className="border-t border-outline-variant bg-surface-container-low/50">
       <CardHeader title="Profit view · management estimate" description="Order month or estimated payout month. Not a tax filing, bank reconciliation, or certified profit statement." className="border-b-0 pb-2" />
       <div className="grid grid-cols-1 items-end gap-4 px-5 pb-5 sm:grid-cols-[minmax(220px,1fr)_auto]">
-        <div className="min-w-0"><label className="mb-1.5 block text-xs font-bold" htmlFor="profit-basis">Profit month basis</label><select id="profit-basis" className="h-10 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm sm:max-w-sm" value={profitBasis} onChange={e => setProfitBasis(e.target.value as "order" | "payout")}><option value="order">Order month</option><option value="payout">Estimated payout month</option></select></div>
+        <div className="min-w-0"><label className="mb-1.5 block text-xs font-bold" htmlFor="profit-basis">Profit month basis</label><select id="profit-basis" className="h-10 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm sm:max-w-sm" value={profitBasis} onChange={e => { setProfitBasis(e.target.value as "order" | "payout"); setProfit(null); setProfitError(""); }}><option value="order">Order month</option><option value="payout">Estimated payout month</option></select></div>
         <button type="button" className="h-10 w-full rounded-lg bg-primary px-4 text-sm font-bold text-on-primary sm:w-auto" disabled={profitBusy} onClick={() => void loadProfit()}>{profitBusy ? "Calculating…" : "Calculate estimate"}</button>
       </div>
       {profitError ? <p role="alert" className="px-5 pb-4 text-sm text-error">{profitError}</p> : null}

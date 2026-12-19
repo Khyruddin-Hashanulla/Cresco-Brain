@@ -234,7 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {formatINR(cashPosition.closingCash)}
           </p>
           <p className="mt-1 text-[11px] leading-4 text-on-surface-variant">
-            Capital {formatINR(state.workspace.capital)} · {state.workspace.isDemo ? "demo ledger" : "Supabase ledger"}
+            Opening cash {formatINR(cashPosition.openingCash)} · {state.workspace.isDemo ? "demo ledger" : "Supabase ledger"}
           </p>
           {state.workspace.isDemo ? <button
             type="button"

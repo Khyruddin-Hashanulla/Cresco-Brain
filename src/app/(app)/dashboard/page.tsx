@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -23,6 +24,7 @@ import {
   buildGstSummary,
   computeDashboard,
   computeCashPosition,
+  documentTotals,
   formatDate,
   formatINR,
   formatMonth,
@@ -30,10 +32,19 @@ import {
   latestActivityMonth,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
+import { buildOrderSalesReport } from "@/lib/order-sales-report";
 
 export default function DashboardPage() {
   const { state, dismissPricingDefaultsPrompt } = useDemo();
+  const [today, setToday] = useState("1970-01-01");
   const showPricingDefaultsPrompt = state.role === "owner" && state.workspace.settings?.pricing_defaults_prompt_pending === true;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setToday(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   if (!can(state.role, "view:dashboard")) {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
@@ -46,10 +57,20 @@ export default function DashboardPage() {
   const metrics = computeDashboard(state, from, to);
   const cash = computeCashPosition(state);
   const gst = buildGstSummary(state, from, to);
-  const recent = [...state.saleDocuments]
-    .filter((document) => document.status === "issued")
-    .sort((a, b) => b.documentDate.localeCompare(a.documentDate))
-    .slice(0, 5);
+  const marketplace = buildOrderSalesReport(state, from.slice(0, 7), to.slice(0, 7), today);
+  const recent = [
+    ...metrics.documents.map((document) => ({
+      key: `document-${document.id}`, reference: document.documentNumber, date: document.documentDate,
+      platform: document.platform, kind: document.type === "credit_note" ? "Credit note" : "Tax invoice",
+      status: document.type === "credit_note" ? "Credit" : document.settlementStatus,
+      total: documentTotals(document).total * (document.type === "credit_note" ? -1 : 1),
+    })),
+    ...metrics.paidMeeshoActivity.map((order) => ({
+      key: `${order.type}-${order.id}`, reference: order.reference, date: order.date, platform: "Meesho",
+      kind: order.type === "paid_order" ? "Paid order · no issued invoice" : "Order return · no credit note",
+      status: order.type === "paid_order" ? "Paid" : "Returned", total: order.total,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 
   return (
     <div className="space-y-5">
@@ -97,48 +118,95 @@ export default function DashboardPage() {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Net invoiced sales"
-          value={formatINR(metrics.netSales)}
-          detail={`${metrics.invoiceCount} invoices · ${metrics.creditNoteCount} credit notes`}
+          value={formatINR(metrics.dashboardNetSales)}
+          detail={`Net documents ${formatINR(metrics.netSales)} · paid Meesho ${formatINR(metrics.paidMeeshoSales)} · returns ${formatINR(metrics.paidMeeshoReturns)}`}
           icon={BadgeIndianRupee}
           tone="primary"
         />
         <StatCard
-          label="GST collected (draft)"
+          label="Net output GST (draft)"
           value={formatINR(metrics.netTax)}
-          detail={`Ex-GST taxable value ${formatINR(metrics.netTaxable)}`}
+          detail={`Invoice GST less credit-note GST · taxable ${formatINR(metrics.netTaxable)}`}
           icon={FileText}
           tone="neutral"
         />
         <StatCard
-          label="Estimated cash balance"
+          label="Estimated cash position"
           value={formatINR(cash.closingCash)}
-          detail={`Opening cash ${formatINR(openingCash)} · settlements not imported`}
+          detail={`Opening cash ${formatINR(openingCash)} · recorded payouts included${cash.missingMarketplaceReceipts || cash.incompletePayoutChecks ? " · payout data needs review" : ""}`}
           icon={Wallet}
           tone={cash.closingCash >= 0 ? "success" : "error"}
         />
         <StatCard
           label="Stock attention"
           value={`${metrics.lowStock.length} SKUs`}
-          detail={`Stock value ${formatINR(metrics.stockValue)} at average recorded cost`}
+          detail={`Stock value ${formatINR(metrics.stockValue)} at average taxable acquisition cost`}
           icon={PackageOpen}
           tone={metrics.lowStock.length > 0 ? "warning" : "success"}
         />
       </section>
 
+      <p className="text-[12px] leading-5 text-on-surface-variant">
+        Net invoiced sales includes {metrics.paidMeeshoOrderCount} paid Meesho orders without a matching issued invoice. The order value includes GST and uses the payment date. Recorded customer returns use the return date unless an issued credit note exists. GST and CA reports continue to use issued documents.
+      </p>
+
+      <Card>
+        <CardHeader
+          title="Marketplace orders"
+          description={`Order-date activity for ${quarter?.label ?? "this period"}. Paid orders without a matching invoice also appear in Net invoiced sales by payment date.`}
+          action={
+            <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">
+              Review orders
+            </Link>
+          }
+        />
+        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Orders placed"
+            value={`${marketplace.placed}`}
+            detail={`${formatINR(marketplace.placedValue)} order value · includes cancelled`}
+            icon={PackageOpen}
+            tone="primary"
+          />
+          <StatCard
+            label="Delivered"
+            value={`${marketplace.delivered}`}
+            detail={`${marketplace.assumedDelivered} assumed from dispatch date`}
+            icon={ArrowRight}
+            tone="success"
+          />
+          <StatCard
+            label="Cancelled · returns · RTO"
+            value={`${marketplace.cancelled} · ${marketplace.customerReturns} · ${marketplace.rto}`}
+            detail="Order records by order date"
+            icon={PackageOpen}
+            tone="warning"
+          />
+          <StatCard
+            label="Estimated marketplace profit"
+            value={formatINR(marketplace.estimatedProfit)}
+            detail="Management estimate from order, fee and product cost data"
+            icon={BadgeIndianRupee}
+            tone={marketplace.estimatedProfit >= 0 ? "success" : "error"}
+          />
+        </div>
+      </Card>
+
       <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
             title="Estimated operating view"
-            description="GST-exclusive sales less estimated COGS and operating expenses. Use the CA pack for the final review."
+            description="Issued documents and paid unbilled Meesho orders, with estimated GST-exclusive sales and recorded costs."
             action={<Badge tone="secondary">Companion view</Badge>}
           />
           <div className="divide-y divide-outline-variant px-5 py-1 text-[14px]">
-            <Row label="Net taxable sales" value={formatINR(metrics.netTaxable)} />
+            <Row label="Estimated net taxable sales" value={formatINR(metrics.managementTaxable)} />
             <Row
               label="Less: estimated COGS at average recorded cost"
-              value={`- ${formatINR(metrics.estimatedCogs)}`}
+              value={`- ${formatINR(metrics.managementCogs)}`}
               muted
             />
+            <Row label="Less: unbilled Meesho RTO stock write-offs" value={`- ${formatINR(metrics.managementRtoWriteoffs)}`} muted />
             <Row
               label="Less: operating expenses"
               value={`- ${formatINR(metrics.expenses)}`}
@@ -146,22 +214,22 @@ export default function DashboardPage() {
             />
             <Row
               label="Estimated operating profit"
-              value={formatINR(metrics.estimatedProfit)}
+              value={formatINR(metrics.managementProfit)}
               strong
-              tone={metrics.estimatedProfit >= 0 ? "success" : "error"}
+              tone={metrics.managementProfit >= 0 ? "success" : "error"}
             />
           </div>
           <div className="border-t border-outline-variant px-5 py-3 text-[11px] leading-4 text-on-surface-variant">
-            {state.workspace.isDemo
-              ? "COGS is an estimate until October opening stock and purchase bills are imported. Meesho settlement and bank remittance data are also pending, so cash is a working estimate."
-              : "Estimated COGS and stock value use average recorded acquisition costs. Reconcile stock movements, marketplace settlements and bank remittances before relying on the cash estimate."}
+            This management estimate uses product-master GST rates for unbilled Meesho orders and average recorded taxable acquisition costs. Recorded expenses are included. The marketplace card above uses order dates and may include unpaid orders. Reconcile unrecorded fees and bank remittances before relying on the estimate.
+            {metrics.managementMissingCostOrTax > 0 ? ` ${metrics.managementMissingCostOrTax} paid orders lack a product or valid GST rate.` : ""}
+            {metrics.undatedReceivedCredits > 0 ? ` ${metrics.undatedReceivedCredits} received credit notes use their document date until a receipt date is recorded.` : ""}
           </div>
         </Card>
 
         <Card>
           <CardHeader
             title="GST split"
-            description={`Net of credit notes · ${formatMonth(from.slice(0, 7))} onwards`}
+            description={`Issued documents · ${formatDate(from)} to ${formatDate(to)}`}
             action={<Badge tone="warning">Draft</Badge>}
           />
           <div className="space-y-4 px-5 py-4">
@@ -184,7 +252,7 @@ export default function DashboardPage() {
             </div>
             <div className="rounded-lg bg-surface-container-low px-3 py-2">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-on-surface-variant">Net GST collected</span>
+                <span className="text-on-surface-variant">Net output GST on documents</span>
                 <span className="font-display text-[16px] font-bold tabular-nums">
                   {formatINR(metrics.netTax)}
                 </span>
@@ -202,8 +270,8 @@ export default function DashboardPage() {
       <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
-            title="Recent sales documents"
-            description="Invoices and credit notes, ordered by document date."
+            title="Recent sales activity"
+            description="This quarter’s issued documents and paid Meesho orders without an issued invoice."
             action={
               <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">
                 View all
@@ -214,7 +282,7 @@ export default function DashboardPage() {
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
                 <tr>
-                  <th className="px-5 py-2.5 font-bold">Document</th>
+                  <th className="px-5 py-2.5 font-bold">Reference</th>
                   <th className="px-3 py-2.5 font-bold">Date</th>
                   <th className="px-3 py-2.5 font-bold">Platform</th>
                   <th className="px-3 py-2.5 font-bold">Status</th>
@@ -222,45 +290,45 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant">
-                {recent.map((document) => {
-                  const total =
-                    document.lines.reduce((value, line) => value + line.total, 0) +
-                    document.charges.reduce((value, charge) => value + charge.total, 0);
+                {recent.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center">
+                      <p className="text-[13px] font-semibold text-on-surface">No sales activity in this quarter.</p>
+                      <Link href="/sales" className="mt-3 inline-flex text-[12px] font-bold text-primary hover:underline">
+                        Record a sale / invoice
+                      </Link>
+                    </td>
+                  </tr>
+                ) : recent.map((entry) => {
                   return (
-                    <tr key={document.id} className="hover:bg-surface-container-low/60">
+                    <tr key={entry.key} className="hover:bg-surface-container-low/60">
                       <td className="px-5 py-3">
                         <span className="font-mono text-[11px] text-on-surface">
-                          {document.documentNumber}
+                          {entry.reference}
                         </span>
                         <span className="mt-0.5 block text-[11px] text-on-surface-variant">
-                          {document.type === "credit_note" ? "Credit note" : "Tax invoice"}
-                          {document.originalDocumentNumber
-                            ? ` · against ${document.originalDocumentNumber}`
-                            : ""}
+                          {entry.kind}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-on-surface-variant">
-                        {formatDate(document.documentDate)}
+                        {formatDate(entry.date)}
                       </td>
-                      <td className="px-3 py-3 text-on-surface-variant">{document.platform}</td>
+                      <td className="px-3 py-3 text-on-surface-variant">{entry.platform}</td>
                       <td className="px-3 py-3">
                         <Badge
                           tone={
-                            document.type === "credit_note"
+                            entry.total < 0
                               ? "warning"
-                              : document.settlementStatus === "settled"
+                              : entry.status === "settled" || entry.status === "Paid"
                                 ? "success"
                                 : "neutral"
                           }
                         >
-                          {document.type === "credit_note"
-                            ? "Credit"
-                            : document.settlementStatus}
+                          {entry.status}
                         </Badge>
                       </td>
                       <td className="px-5 py-3 text-right font-bold tabular-nums">
-                        {document.type === "credit_note" ? "− " : ""}
-                        {formatINR(total)}
+                        {formatINR(entry.total)}
                       </td>
                     </tr>
                   );
