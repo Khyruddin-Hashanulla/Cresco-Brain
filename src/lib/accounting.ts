@@ -1,5 +1,6 @@
 import type {
   DemoState,
+  Expense,
   Product,
   Purchase,
   PurchaseBillStatus,
@@ -391,7 +392,7 @@ export function activityDates(state: DemoState) {
     ...state.saleDocuments.flatMap((document) => [document.documentDate, document.stockReturnDate ?? "", document.refundDate ?? ""]),
     ...state.purchases.map((purchase) => purchase.date),
     ...(state.purchasePayments ?? []).map((payment) => payment.paymentDate),
-    ...state.expenses.map((expense) => expense.date),
+    ...state.expenses.flatMap((expense) => [expense.date, expense.paymentDate ?? ""]),
     ...(state.payoutChecks ?? []).map((check) => check.periodEnd),
     ...(state.inventoryAdjustments ?? []).map((adjustment) => adjustment.date),
     ...state.orders.flatMap((order) => [order.orderDate, order.paidDate ?? "", order.returnReceivedDate ?? "", order.refundDate ?? "", ...(order.events ?? []).map((event) => event.eventDate)]),
@@ -458,6 +459,10 @@ export function marketplaceRefunds(state: DemoState, from: string, to: string) {
   return round2(documentRefunds + orderRefunds(state, from, to));
 }
 
+export function expenseCashDate(expense: Expense) {
+  return expense.includeInCashFlow ? expense.paymentDate ?? expense.date : undefined;
+}
+
 export function computeCashPosition(state: DemoState, through = latestActivityDate(state)) {
   const documents = state.saleDocuments.filter(
     (document) => document.status === "issued" && isValidIsoDate(document.documentDate) && document.documentDate <= through,
@@ -482,9 +487,8 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
   const refunds = round2(documentRefunds + orderRefunds(state, "0001-01-01", through));
   const cashPurchases = sum(
     state.purchases
-      .filter((purchase) => isValidIsoDate(purchase.date) && purchase.date <= through)
       .map((purchase) => round2(
-        purchaseLegacyPaid(purchase) +
+        (isValidIsoDate(purchase.date) && purchase.date <= through ? purchaseLegacyPaid(purchase) : 0) +
         (state.purchasePayments ?? [])
           .filter((payment) => payment.purchaseId === purchase.id && payment.status === "posted" && isValidIsoDate(payment.paymentDate) && payment.paymentDate <= through)
           .reduce((total, payment) => total + payment.amount, 0),
@@ -497,7 +501,10 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
   );
   const cashExpenses = sum(
     state.expenses
-      .filter((expense) => isValidIsoDate(expense.date) && expense.date <= through && expense.includeInCashFlow)
+      .filter((expense) => {
+        const date = expenseCashDate(expense);
+        return date && isValidIsoDate(date) && date <= through;
+      })
       .map((expense) => expense.amount),
   );
   const openingCash = state.workspace.settings?.pricing_defaults?.openingCash ?? state.workspace.capital;
@@ -552,19 +559,19 @@ export function formatMonth(value: string) {
   return date.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
 
-function paidMeeshoOrderSales(state: DemoState, from: string, to: string) {
+function paidOrderSales(state: DemoState, from: string, to: string) {
   const reference = (value: string) => value.trim().toLowerCase();
-  const issuedMeeshoDocuments = state.saleDocuments.filter(
-    (document) => document.platform === "Meesho" && document.status === "issued",
-  );
-  const invoicedReferences = new Set(
-    issuedMeeshoDocuments.filter((document) => document.type === "invoice").map((document) => reference(document.orderId)),
+  const keyFor = (platform: string, value: string) => `${platform}:${reference(value)}`;
+  const issuedDocuments = state.saleDocuments.filter((document) => document.status === "issued");
+  const invoicesByReference = new Map(
+    issuedDocuments.filter((document) => document.type === "invoice" && document.orderId.trim())
+      .map((document) => [keyFor(document.platform, document.orderId), document]),
   );
   const creditedReferences = new Set(
-    issuedMeeshoDocuments.filter((document) => document.type === "credit_note").map((document) => reference(document.orderId)),
+    issuedDocuments.filter((document) => document.type === "credit_note").map((document) => keyFor(document.platform, document.orderId)),
   );
   const creditNoteIds = new Set(
-    issuedMeeshoDocuments.filter((document) => document.type === "credit_note").map((document) => document.id),
+    issuedDocuments.filter((document) => document.type === "credit_note").map((document) => document.id),
   );
   const seen = new Set<string>();
   let sales = 0;
@@ -576,12 +583,33 @@ function paidMeeshoOrderSales(state: DemoState, from: string, to: string) {
   let restoredCost = 0;
   let rtoWriteoffs = 0;
   let missingCostOrTax = 0;
-  const activity: { id: string; reference: string; date: string; total: number; type: "paid_order" | "order_return" }[] = [];
+  const activity: { id: string; reference: string; platform: DemoState["orders"][number]["platform"]; date: string; total: number; type: "paid_order" | "order_return" }[] = [];
 
   for (const order of state.orders) {
-    const key = reference(order.orderReference);
-    if (order.platform !== "Meesho" || !key || seen.has(key) || invoicedReferences.has(key)) continue;
+    if (!order.orderReference.trim()) continue;
+    const key = keyFor(order.platform, order.orderReference);
+    if (seen.has(key)) continue;
     seen.add(key);
+    const invoice = invoicesByReference.get(key);
+    if (invoice) {
+      const credit = issuedDocuments.find((document) => document.type === "credit_note" &&
+        (document.originalDocumentId === invoice.id || document.id === order.creditNoteId ||
+          keyFor(document.platform, document.orderId) === key));
+      const returned = order.events.find((event) => event.status === "return_customer" || event.status === "return_rto");
+      if (returned && !credit && isDateInPeriod(returned.eventDate, from, to)) {
+        const totals = documentTotals(invoice);
+        returns += totals.total;
+        taxableReturns += totals.taxable;
+        activity.push({ id: order.id, reference: order.orderReference, platform: order.platform,
+          date: returned.eventDate, total: -totals.total, type: "order_return" });
+      }
+      if (order.returnResellable === true && order.returnReceivedDate &&
+          isDateInPeriod(order.returnReceivedDate, from, to) && credit?.stockReturnStatus !== "received") {
+        restoredCost += invoice.lines.reduce((total, line) =>
+          total + getAverageRecordedUnitCost(state, line.productId, invoice.documentDate) * line.qty, 0);
+      }
+      continue;
+    }
     const rto = order.status === "return_rto" || order.events.some((event) => event.status === "return_rto");
     if (rto && order.returnResellable === false && order.returnReceivedDate && isDateInPeriod(order.returnReceivedDate, from, to)) {
       rtoWriteoffs += order.returnWriteoffCost ?? 0;
@@ -598,14 +626,14 @@ function paidMeeshoOrderSales(state: DemoState, from: string, to: string) {
       taxableSales += taxable;
       costOfSales += cost;
       if (!validRate || !product) missingCostOrTax += 1;
-      activity.push({ id: order.id, reference: order.orderReference, date: order.paidDate, total: orderValue, type: "paid_order" });
+      activity.push({ id: order.id, reference: order.orderReference, platform: order.platform, date: order.paidDate, total: orderValue, type: "paid_order" });
     }
     const customerReturn = order.events.find((event) => event.status === "return_customer");
     if (customerReturn && !creditedReferences.has(key) && !(order.creditNoteId && creditNoteIds.has(order.creditNoteId)) &&
       isDateInPeriod(customerReturn.eventDate, from, to)) {
       returns += orderValue;
       taxableReturns += taxable;
-      activity.push({ id: order.id, reference: order.orderReference, date: customerReturn.eventDate, total: -orderValue, type: "order_return" });
+      activity.push({ id: order.id, reference: order.orderReference, platform: order.platform, date: customerReturn.eventDate, total: -orderValue, type: "order_return" });
     }
     if (!creditedReferences.has(key) && !(order.creditNoteId && creditNoteIds.has(order.creditNoteId)) &&
       order.returnResellable === true && order.returnReceivedDate && isDateInPeriod(order.returnReceivedDate, from, to)) restoredCost += cost;
@@ -658,7 +686,7 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
   );
 
   const netSales = round2(invoiceTotals.total - creditTotals.total);
-  const paidMeesho = paidMeeshoOrderSales(state, from, to);
+  const paidOrders = paidOrderSales(state, from, to);
   const netTaxable = round2(invoiceTotals.taxable - creditTotals.taxable);
   const netTax = round2(invoiceTotals.tax - creditTotals.tax);
 
@@ -695,9 +723,9 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
         });
     }),
   ));
-  const managementTaxable = round2(netTaxable + paidMeesho.taxableSales - paidMeesho.taxableReturns);
-  const managementCogs = round2(estimatedCogs + paidMeesho.costOfSales - paidMeesho.restoredCost);
-  const managementProfit = round2(managementTaxable - managementCogs - paidMeesho.rtoWriteoffs - expenses);
+  const managementTaxable = round2(netTaxable + paidOrders.taxableSales - paidOrders.taxableReturns);
+  const managementCogs = round2(estimatedCogs + paidOrders.costOfSales - paidOrders.restoredCost);
+  const managementProfit = round2(managementTaxable - managementCogs - paidOrders.rtoWriteoffs - expenses);
 
   const activeProducts = state.products.filter((product) => product.status === "active");
 
@@ -717,11 +745,11 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     invoices,
     creditNotes,
     netSales,
-    dashboardNetSales: round2(netSales + paidMeesho.sales - paidMeesho.returns),
-    paidMeeshoSales: paidMeesho.sales,
-    paidMeeshoReturns: paidMeesho.returns,
-    paidMeeshoOrderCount: paidMeesho.orderCount,
-    paidMeeshoActivity: paidMeesho.activity,
+    dashboardNetSales: round2(netSales + paidOrders.sales - paidOrders.returns),
+    paidOrdersSales: paidOrders.sales,
+    paidOrdersReturns: paidOrders.returns,
+    paidOrdersOrderCount: paidOrders.orderCount,
+    paidOrdersActivity: paidOrders.activity,
     netTaxable,
     netTax,
     invoicesTotal: round2(invoiceTotals.total),
@@ -740,9 +768,9 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
     estimatedProfit: round2(netTaxable - estimatedCogs - expenses),
     managementTaxable,
     managementCogs,
-    managementRtoWriteoffs: paidMeesho.rtoWriteoffs,
+    managementRtoWriteoffs: paidOrders.rtoWriteoffs,
     managementProfit,
-    managementMissingCostOrTax: paidMeesho.missingCostOrTax,
+    managementMissingCostOrTax: paidOrders.missingCostOrTax,
     undatedReceivedCredits: receivedCredits.filter((document) => !document.stockReturnDate).length,
     lowStock,
     stockValue,

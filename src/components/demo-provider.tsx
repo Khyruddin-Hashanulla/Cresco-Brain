@@ -25,6 +25,9 @@ import {
 } from "@/lib/accounting";
 import { isReadOnly } from "@/lib/permissions";
 import { initialCreditStockStatus, isMarketplacePlatform, matchingOrder, validateCreditNote, validateNewSale, type NewSaleInput } from "@/lib/sale-invoices";
+import { makeExpense, markExpensePaid as applyExpensePayment, validateExpense } from "@/lib/expense-workflow";
+import { isProvisionalPurchaseReference } from "@/lib/purchase-reference";
+import { canApplySaleDate, makeSaleOrder, validateSaleOrder, type SaleOrderInput } from "@/lib/sale-workflow";
 import { canRecordUnbilledOrderRefund, canUndoLifecycleOrder, sortLifecycleEvents } from "@/lib/order-lifecycle";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
@@ -35,8 +38,8 @@ import type {
   PayoutCheck,
   PricingDefaults,
   ProductCategory,
-  Expense,
   ImportRow,
+  NewExpenseInput,
   NewPurchaseInput,
   NewPurchasePaymentInput,
   NewInventoryAdjustmentInput,
@@ -50,14 +53,6 @@ import type {
 } from "@/lib/types";
 
 const STORAGE_KEY = "cresco.demo.v1";
-
-type NewExpenseInput = {
-  date: string;
-  type: string;
-  description: string;
-  amount: number;
-  paymentMode: PurchasePaymentMethod;
-};
 
 type NewProductInput = {
   sku: string;
@@ -89,12 +84,13 @@ type DemoStore = {
   signOut: () => Promise<boolean>;
   setRole: (role: Role) => void;
   createProduct: (input: NewProductInput) => boolean;
-  createSupplier: (input: NewSupplierInput) => boolean;
+  createSupplier: (input: NewSupplierInput) => string | null;
   updateSupplier: (supplierId: string, input: NewSupplierInput) => boolean;
   setSupplierStatus: (supplierId: string, status: SupplierStatus) => void;
   updateProduct: (productId: string, input: NewProductInput) => boolean;
   setProductStatus: (productId: string, status: "active" | "inactive") => void;
   recordSale: (input: NewSaleInput) => string | null;
+  recordSaleOrders: (inputs: SaleOrderInput[]) => string | null;
   createLifecycleOrder: (input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">, initialStatus?: "ordered"|"shipped") => boolean;
   transitionLifecycleOrder: (id:string,status:LifecycleOrderStatus,date:string,amount?:number) => boolean;
   transitionLifecycleOrders: (ids:string[],status:LifecycleOrderStatus,date:string) => number;
@@ -107,7 +103,9 @@ type DemoStore = {
   recordInventoryAdjustment: (input: NewInventoryAdjustmentInput) => boolean;
   updatePurchasePayment: (paymentId: string, input: UpdatePurchasePaymentInput) => boolean;
   reversePurchasePayment: (paymentId: string, reason: string) => boolean;
-  recordExpense: (input: NewExpenseInput) => void;
+  recordExpense: (input: NewExpenseInput) => boolean;
+  updateExpense: (id: string, input: NewExpenseInput) => boolean;
+  markExpensePaid: (id: string, date: string, method: PurchasePaymentMethod) => boolean;
   updateMapping: (rowId: string, productId: string) => void;
   ignoreImportRow: (rowId: string) => void;
   postReadyImports: () => number;
@@ -459,13 +457,14 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
           supplier.id !== excludeId &&
           supplier.name.trim().toLowerCase() === name.toLowerCase(),
       );
-    if (isReadOnly(current.role) || !name || duplicate(current.suppliers)) return false;
+    if (isReadOnly(current.role) || !name || duplicate(current.suppliers)) return null;
+    const supplierId = newRecordId("supplier");
     updateStore((latest) => {
       if (isReadOnly(latest.role) || duplicate(latest.suppliers)) return latest;
-      const supplier = { id: newRecordId("supplier"), ...input, name, area: input.area.trim(), contact: input.contact.trim(), status: "active" as const };
+      const supplier = { id: supplierId, ...input, name, area: input.area.trim(), contact: input.contact.trim(), status: "active" as const };
       return { ...latest, suppliers: [...latest.suppliers, supplier], audit: audit(latest, "Supplier created", `${supplier.name} added to the supplier directory.`) };
     });
-    return true;
+    return supplierId;
   }, [updateStore]);
 
   const updateSupplier = useCallback((supplierId: string, input: NewSupplierInput) => {
@@ -602,6 +601,49 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, [updateStore]);
 
+  const recordSaleOrders = useCallback((inputs: SaleOrderInput[]): string | null => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role)) return "This workspace is read-only.";
+    if (!inputs.length) return "Enter at least one order reference.";
+    const orders: LifecycleOrder[] = [];
+    const invoices: SaleDocument[] = [];
+    for (const entry of inputs) {
+      const input = !entry.orderReference.trim() && inputs.length === 1 && !isMarketplacePlatform(entry.platform)
+        ? { ...entry, orderReference: `SALE-${crypto.randomUUID().toUpperCase()}` }
+        : entry;
+      const error = validateSaleOrder(input, {
+        products: current.products, orders: [...orders, ...current.orders],
+        saleDocuments: [...invoices, ...current.saleDocuments],
+      });
+      if (error) return error;
+      const order = makeSaleOrder(input, newRecordId, new Date().toISOString());
+      orders.push(order);
+      if (input.invoice) {
+        const product = current.products.find((item) => item.id === input.productId)!;
+        const taxType = taxTreatmentForPlaceOfSupply(input.placeOfSupplyCode, current.workspace.stateCode);
+        invoices.push({
+          id: newRecordId("doc"), type: "invoice", documentNumber: input.invoice.number.trim(),
+          documentDate: input.invoice.date, orderDate: input.orderDate, orderId: order.orderReference,
+          platform: input.platform, customerState: order.customerState, placeOfSupplyCode: order.placeOfSupplyCode,
+          taxType, status: "issued", paymentStatus: input.stage === "paid" ? "paid" : "pending",
+          settlementStatus: "not_settled", stockReturnStatus: "not_applicable",
+          lines: [makeSaleLine({
+            id: newRecordId("line"), product: { ...product, hsn: input.invoice.hsn.trim(), gstRate: input.invoice.taxRate },
+            qty: input.quantity, gross: input.grossUnitPrice, discount: input.discount, taxType,
+          })],
+          charges: [],
+        });
+      }
+    }
+    updateStore((state) => ({
+      ...state,
+      orders: [...orders, ...state.orders],
+      saleDocuments: [...invoices, ...state.saleDocuments],
+      audit: audit(state, "Sales or orders recorded", `${orders.length} order(s) recorded.`),
+    }));
+    return null;
+  }, [updateStore]);
+
   const createLifecycleOrder = useCallback((input: Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">, initialStatus: "ordered"|"shipped"="shipped") => {
     const current=stateRef.current;
     if(isReadOnly(current.role)||!input.orderReference.trim()||!input.productId||!input.customerState.trim()||!/^\d{1,2}$/.test(input.placeOfSupplyCode)||!isValidIsoDate(input.orderDate)||!Number.isInteger(input.quantity)||input.quantity<1||!Number.isFinite(input.grossUnitPrice)||input.grossUnitPrice<0||!Number.isFinite(input.discount)||input.discount<0||input.discount>input.grossUnitPrice*input.quantity||current.orders.some(o=>o.platform===input.platform&&o.orderReference.toLowerCase()===input.orderReference.trim().toLowerCase())) return false;
@@ -619,17 +661,17 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     updateStore(cur=>({...cur,orders:[...orders,...cur.orders],audit:audit(cur,"Bulk orders recorded",`${orders.length} orders created atomically.`)}));return true;
   },[updateStore]);
   const transitionLifecycleOrders=useCallback((ids:string[],status:LifecycleOrderStatus,date:string)=>{
-    let count=0;const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
-    updateStore(c=>{if(isReadOnly(c.role))return c;const chosen=c.orders.filter(o=>ids.includes(o.id));if(!chosen.length||chosen.some(o=>!allowed[o.status].includes(status)))return c;count=chosen.length;const now=new Date().toISOString();return {...c,orders:c.orders.map(o=>ids.includes(o.id)?{...o,status,events:[...o.events,{id:newRecordId("event"),status,eventDate:date,createdAt:now}],...(status==="shipped"?{shippedDate:date}:{}),...(status==="delivered"?{deliveredDate:date}:{})}:o),audit:audit(c,"Bulk order status updated",`${count} orders → ${status}`)}});return count;
+    let count=0;const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped","cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
+    updateStore(c=>{if(isReadOnly(c.role)||status!=="delivered")return c;const chosen=c.orders.filter(o=>ids.includes(o.id));if(!chosen.length||chosen.length!==new Set(ids).size||chosen.some(o=>!allowed[o.status].includes(status)||!canApplySaleDate(o,date)))return c;count=chosen.length;const now=new Date().toISOString();return {...c,orders:c.orders.map(o=>ids.includes(o.id)?{...o,status,events:[...o.events,{id:newRecordId("event"),status,eventDate:date,createdAt:now}],deliveredDate:date}:o),audit:audit(c,"Bulk order status updated",`${count} orders → ${status}`)}});return count;
   },[updateStore]);
   const transitionLifecycleOrder=useCallback((id:string,status:LifecycleOrderStatus,date:string,amount?:number)=>{
-    const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
-    let ok=false; updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||!allowed[o.status].includes(status)||!isValidIsoDate(date)||((status==="paid"||status==="return_customer"||status==="return_rto")&&(!Number.isFinite(amount)||Number(amount)<0)))return c;ok=true;const event={id:newRecordId("event"),status,eventDate:date,amount,createdAt:new Date().toISOString()};let adjustments=c.inventoryAdjustments;let docs=c.saleDocuments;let expenses=c.expenses;const orderPatch:Partial<LifecycleOrder>={};
+    const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped","cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
+    let ok=false; updateStore(c=>{if(isReadOnly(c.role))return c;const o=c.orders.find(x=>x.id===id);if(!o||!allowed[o.status].includes(status)||!canApplySaleDate(o,date)||((status==="paid"||status==="return_customer"||status==="return_rto")&&(!Number.isFinite(amount)||Number(amount)<0)))return c;ok=true;const event={id:newRecordId("event"),status,eventDate:date,amount,createdAt:new Date().toISOString()};let adjustments=c.inventoryAdjustments;let docs=c.saleDocuments;let expenses=c.expenses;const orderPatch:Partial<LifecycleOrder>={};
       if (status === "return_customer" || status === "return_rto") {
         const isRto = status === "return_rto";
         const fee = isRto ? (amount ?? 0) : (amount ?? Number(c.workspace.settings?.default_return_fee ?? 157));
         orderPatch.returnFee = fee;
-        expenses = [{ id: newRecordId("return_fee"), date, type: "Return shipping fee",
+        if (fee > 0) expenses = [{ id: newRecordId("return_fee"), date, type: "Return shipping fee",
           description: `${isRto ? "RTO" : "Customer return"} shipping · ${o.orderReference}`,
           amount: fee, paymentMode: "Cash", includeInCashFlow: false }, ...expenses];
       }
@@ -674,7 +716,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     const current = stateRef.current;
     const validSupplier =
       Boolean(input.supplierId) &&
-      current.suppliers.some((supplier) => supplier.id === input.supplierId);
+      current.suppliers.some((supplier) => supplier.id === input.supplierId && supplier.status === "active");
     const lineIsValid = (line: NewPurchaseInput["lines"][number]) => {
       const product = current.products.find((item) => item.id === line.productId);
       return Boolean(
@@ -701,6 +743,12 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     ) {
       return false;
     }
+
+    const total = round2(input.lines.reduce((amount, line) => amount + (line.total ?? round2(line.qty * line.unitCost * (1 + line.gstRate))), 0));
+    const initialPayment = input.initialPayment;
+    if (initialPayment && (!Number.isFinite(initialPayment.amount) || round2(initialPayment.amount) <= 0 ||
+        initialPayment.amount > total + 0.001 || !isValidIsoDate(initialPayment.paymentDate) ||
+        (initialPayment.method !== "Cash" && !initialPayment.reference?.trim()))) return false;
 
     updateStore((latest) => {
       if (isReadOnly(latest.role) || latest.purchases.some((item) => item.supplierId === input.supplierId && item.invoiceNo.trim().toLowerCase() === input.invoiceNo.trim().toLowerCase())) return latest;
@@ -834,12 +882,12 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     const reference = invoiceNo.trim();
     if (
       isReadOnly(current.role) || !purchase || !reference || reference.toLowerCase() === "nil" ||
-      (purchase.invoiceNo.trim().toLowerCase() !== "nil" && purchase.invoiceNo.trim() !== "") ||
+      !isProvisionalPurchaseReference(purchase.invoiceNo) ||
       current.purchases.some((item) => item.id !== purchaseId && item.supplierId === purchase.supplierId && item.invoiceNo.trim().toLowerCase() === reference.toLowerCase())
     ) return false;
     updateStore((latest) => {
       const target = latest.purchases.find((item) => item.id === purchaseId);
-      if (!target || (target.invoiceNo.trim().toLowerCase() !== "nil" && target.invoiceNo.trim() !== "") || latest.purchases.some((item) => item.id !== purchaseId && item.supplierId === target.supplierId && item.invoiceNo.trim().toLowerCase() === reference.toLowerCase())) return latest;
+      if (!target || !isProvisionalPurchaseReference(target.invoiceNo) || latest.purchases.some((item) => item.id !== purchaseId && item.supplierId === target.supplierId && item.invoiceNo.trim().toLowerCase() === reference.toLowerCase())) return latest;
       return {
         ...latest,
         purchases: latest.purchases.map((item) => item.id === purchaseId ? { ...item, invoiceNo: reference } : item),
@@ -996,27 +1044,37 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const recordExpense = useCallback((input: NewExpenseInput) => {
-    updateStore((current) => {
-      if (isReadOnly(current.role)) return current;
-      const expense: Expense = {
-        id: newRecordId("expense"),
-        date: input.date,
-        type: input.type,
-        description: input.description,
-        amount: input.amount,
-        paymentMode: input.paymentMode,
-        includeInCashFlow: true,
-      };
-      return {
-        ...current,
-        expenses: [expense, ...current.expenses],
-        audit: audit(
-          current,
-          "Expense recorded",
-          `${input.type} for ₹${input.amount} was added.`,
-        ),
-      };
-    });
+    if (isReadOnly(stateRef.current.role) || validateExpense(input)) return false;
+    const expense = makeExpense(input, newRecordId("expense"));
+    updateStore((current) => ({
+      ...current, expenses: [expense, ...current.expenses],
+      audit: audit(current, "Expense recorded", `${expense.type} for ₹${expense.amount} was added.`),
+    }));
+    return true;
+  }, [updateStore]);
+
+  const updateExpense = useCallback((id: string, input: NewExpenseInput) => {
+    const current = stateRef.current;
+    const existing = current.expenses.find((item) => item.id === id);
+    if (isReadOnly(current.role) || !existing || (!existing.paymentStatus && !existing.includeInCashFlow) || validateExpense(input)) return false;
+    const updated = makeExpense(input, id);
+    updateStore((state) => ({
+      ...state, expenses: state.expenses.map((item) => item.id === id ? updated : item),
+      audit: audit(state, "Expense updated", `${updated.type} · ₹${updated.amount}.`),
+    }));
+    return true;
+  }, [updateStore]);
+
+  const markExpensePaid = useCallback((id: string, date: string, method: PurchasePaymentMethod) => {
+    const current = stateRef.current;
+    const expense = current.expenses.find((item) => item.id === id);
+    const paid = expense && applyExpensePayment(expense, date, method);
+    if (isReadOnly(current.role) || !paid) return false;
+    updateStore((state) => ({
+      ...state, expenses: state.expenses.map((item) => item.id === id ? paid : item),
+      audit: audit(state, "Expense paid", `${paid.type} · ₹${paid.amount} paid on ${date}.`),
+    }));
+    return true;
   }, [updateStore]);
 
   const updateMapping = useCallback((rowId: string, productId: string) => {
@@ -1415,6 +1473,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updateProduct,
       setProductStatus,
       recordSale,
+      recordSaleOrders,
       createLifecycleOrder,
       transitionLifecycleOrder,
       transitionLifecycleOrders, createLifecycleOrders,
@@ -1427,6 +1486,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updatePurchasePayment,
       reversePurchasePayment,
       recordExpense,
+      updateExpense,
+      markExpensePaid,
       updateMapping,
       ignoreImportRow,
       postReadyImports,
@@ -1459,6 +1520,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updateProduct,
       setProductStatus,
       recordSale,
+      recordSaleOrders,
       createLifecycleOrder,
       transitionLifecycleOrder,
       transitionLifecycleOrders, createLifecycleOrders,
@@ -1471,6 +1533,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updatePurchasePayment,
       reversePurchasePayment,
       recordExpense,
+      updateExpense,
+      markExpensePaid,
       updateMapping,
       ignoreImportRow,
       postReadyImports,

@@ -1,4 +1,7 @@
+import { makeExpense, markExpensePaid, validateExpense } from "../src/lib/expense-workflow.ts";
+import { isProvisionalPurchaseReference } from "../src/lib/purchase-reference.ts";
 import { test } from "node:test";
+import { canApplySaleDate, makeSaleOrder, nextSaleAction, validateSaleOrder, type SaleOrderInput } from "../src/lib/sale-workflow.ts";
 import { validateNewSale, validateCreditNote, matchingOrder, isMarketplacePlatform, initialCreditStockStatus, hasRecordedPayment } from "../src/lib/sale-invoices.ts";
 import assert from "node:assert/strict";
 import {
@@ -80,6 +83,109 @@ function line(productId, qty, gross, gstRate = 0.18) {
     total: split.total,
   };
 }
+
+function workflowInput(overrides: Partial<SaleOrderInput> = {}): SaleOrderInput {
+  return {
+    orderReference: "order-1", platform: "Meesho", productId: "P01", quantity: 2,
+    grossUnitPrice: 118, discount: 0, orderDate: "2026-12-01",
+    customerState: "", placeOfSupplyCode: "", stage: "ordered", stageDate: "2026-12-03",
+    ...overrides,
+  };
+}
+
+test("sale workflow validates product, duplicate references, dates, amounts and invoice details", () => {
+  const state = { products: [product("P01")], orders: [], saleDocuments: [] };
+  const input = workflowInput();
+  assert.equal(validateSaleOrder(input, state), null);
+  assert.match(validateSaleOrder({ ...input, quantity: 0 }, state)!, /quantity/);
+  assert.match(validateSaleOrder({ ...input, discount: 237 }, state)!, /discount/);
+  assert.match(validateSaleOrder({ ...input, productId: "missing" }, state)!, /product/);
+  assert.match(validateSaleOrder({ ...input, stage: "shipped", stageDate: "2026-11-30" }, state)!, /dates/);
+  assert.match(validateSaleOrder({ ...input, stage: "paid" }, state)!, /actually received/);
+  assert.equal(validateSaleOrder({ ...input, stage: "paid", receivedAmount: 0 }, state), null);
+  assert.match(validateSaleOrder({ ...input, customerState: "Karnataka" }, state)!, /state/);
+  const order = makeSaleOrder(input, (prefix) => prefix, "2026-12-01T10:00:00Z");
+  assert.match(validateSaleOrder({ ...input, orderReference: " ORDER-1 " }, { ...state, orders: [order] })!, /already/);
+  assert.equal(validateSaleOrder({ ...input, platform: "Amazon" }, { ...state, orders: [order] }), null);
+  const invoice = { number: "INV-1", date: "2026-12-02", hsn: "850940", taxRate: 0.18 };
+  assert.match(validateSaleOrder({ ...input, invoice }, state)!, /state/);
+  assert.equal(validateSaleOrder({ ...input, invoice, customerState: "Karnataka", placeOfSupplyCode: "29" }, state), null);
+  const existing = { ...saleDoc({ id: "inv", orderId: "order-1", documentDate: "2026-12-02", lines: [line("P01", 2, 118)] }), platform: "Meesho" as const };
+  assert.match(validateSaleOrder(input, { ...state, saleDocuments: [existing] })!, /invoice already/);
+});
+
+test("sale workflow records actual payment and advances stock once", () => {
+  let sequence = 0;
+  const id = (prefix: string) => `${prefix}-${++sequence}`;
+  const input = workflowInput({ stage: "paid", receivedAmount: 195 });
+  const order = makeSaleOrder(input, id, "2026-12-03T10:00:00Z");
+  assert.equal(order.paidDate, "2026-12-03");
+  assert.equal(order.receivedAmount, 195);
+  assert.deepEqual(order.events.map((event) => event.status), ["ordered", "paid"]);
+  assert.equal(order.events[1].amount, 195);
+  assert.equal(canApplySaleDate(order, "2026-12-02"), false);
+  assert.equal(canApplySaleDate(order, "2026-12-03"), true);
+  assert.equal(canApplySaleDate(order, "2026-02-30"), false);
+  const state = {
+    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 0, periodStart: "2026-12-01" },
+    role: "owner", products: [product("P01")], suppliers: [], purchases: [], purchasePayments: [],
+    inventoryAdjustments: [], saleDocuments: [], expenses: [], importRows: [], audit: [], payoutChecks: [], orders: [order],
+  } as unknown as DemoState;
+  assert.equal(getStockForProduct(state, "P01"), -2);
+  const invoice = { ...saleDoc({ id: "inv", orderId: "ORDER-1", documentDate: "2026-12-02", lines: [line("P01", 2, 118)] }), platform: "Meesho" as const };
+  assert.equal(getStockForProduct({ ...state, saleDocuments: [invoice] }, "P01"), -2);
+  assert.equal(computeCashPosition(state, "2026-12-31").cashIn, 195);
+  assert.equal(computeDashboard(state, "2026-12-01", "2026-12-31").dashboardNetSales, 236);
+  assert.equal(nextSaleAction("ordered")?.status, "shipped");
+  assert.equal(nextSaleAction("shipped")?.status, "delivered");
+  assert.equal(nextSaleAction("delivered")?.status, "paid");
+  assert.equal(nextSaleAction("paid"), undefined);
+});
+
+test("paid orders on different platforms are independently counted and matched", () => {
+  const orders = (["Meesho", "Amazon", "Offline"] as const).map((platform, index) =>
+    makeSaleOrder(workflowInput({ platform, stage: "paid", receivedAmount: 200 }), (prefix) => `${prefix}-${index}`, "2026-12-03T10:00:00Z"));
+  const invoice = { ...saleDoc({ id: "inv", orderId: "ORDER-1", documentDate: "2026-12-02", lines: [line("P01", 2, 118)] }), platform: "Amazon" as const };
+  const state = {
+    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 0, periodStart: "2026-12-01" },
+    role: "owner", products: [product("P01")], suppliers: [], purchases: [], purchasePayments: [],
+    inventoryAdjustments: [], saleDocuments: [invoice], expenses: [], importRows: [], audit: [], payoutChecks: [], orders,
+  } as unknown as DemoState;
+  const dashboard = computeDashboard(state, "2026-12-01", "2026-12-31");
+  assert.equal(dashboard.dashboardNetSales, 708);
+  assert.equal(dashboard.paidOrdersSales, 472);
+  assert.equal(dashboard.paidOrdersOrderCount, 2);
+  assert.equal(dashboard.netTax, 36);
+  assert.equal(computeCashPosition(state, "2026-12-31").cashIn, 600);
+});
+
+test("invoiced returns affect management once and restore inspected stock once", () => {
+  const order = makeSaleOrder(workflowInput({ stage: "paid", receivedAmount: 200 }), (prefix) => prefix, "2026-12-03T10:00:00Z");
+  order.status = "resellable";
+  order.returnResellable = true;
+  order.returnReceivedDate = "2027-01-07";
+  order.events.push({ id: "r", status: "return_customer", eventDate: "2027-01-05", createdAt: "2027-01-05T10:00:00Z" });
+  const invoice = { ...saleDoc({ id: "inv", orderId: "order-1", documentDate: "2026-12-02", lines: [line("P01", 2, 118)] }), platform: "Meesho" as const };
+  const state = {
+    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 0, periodStart: "2026-12-01" },
+    role: "owner", products: [product("P01")], suppliers: [], purchases: [], purchasePayments: [],
+    inventoryAdjustments: [], saleDocuments: [invoice], expenses: [], importRows: [], audit: [], payoutChecks: [], orders: [order],
+  } as unknown as DemoState;
+  const beforeCredit = computeDashboard(state, "2027-01-01", "2027-01-31");
+  assert.equal(beforeCredit.dashboardNetSales, -236);
+  assert.equal(beforeCredit.managementTaxable, -200);
+  assert.equal(beforeCredit.managementCogs, -200);
+  assert.equal(beforeCredit.netTax, 0); // GST stays on issued documents.
+  const credit = { ...saleDoc({ id: "cn", type: "credit_note", orderId: "order-1", documentDate: "2027-01-08",
+    stockReturnStatus: "received", lines: [line("P01", 2, 118)] }), platform: "Meesho" as const,
+    originalDocumentId: invoice.id, stockReturnDate: "2027-01-07" };
+  const afterCredit = computeDashboard({ ...state, saleDocuments: [invoice, credit] }, "2027-01-01", "2027-01-31");
+  assert.equal(afterCredit.dashboardNetSales, -236);
+  assert.equal(afterCredit.managementCogs, -200);
+  assert.equal(afterCredit.netTax, -36);
+  const rto = { ...order, events: order.events.map((event) => event.status === "return_customer" ? { ...event, status: "return_rto" as const } : event) };
+  assert.equal(computeDashboard({ ...state, orders: [rto] }, "2027-01-01", "2027-01-31").dashboardNetSales, -236);
+});
 
 test("inclusive extraction never adds tax on top", () => {
   const split = splitInclusive(499, 0, 0.18, "igst");
@@ -604,12 +710,12 @@ test("dashboard, cash and Sales reconcile paid orders and checked payouts withou
   assert.equal(buildOrderSalesReport(state, "2026-12", "2026-12", "2026-12-31").cashReceived, 195);
   const dashboard = computeDashboard(state, "2026-12-01", "2026-12-31");
   assert.equal(dashboard.dashboardNetSales, 236);
-  assert.equal(dashboard.paidMeeshoSales, 118);
+  assert.equal(dashboard.paidOrdersSales, 118);
   assert.equal(dashboard.managementTaxable, 200);
   assert.equal(dashboard.managementCogs, 200);
   assert.equal(dashboard.managementProfit, 0);
   assert.equal(dashboard.netTax, 18);
-  assert.equal(dashboard.paidMeeshoActivity.length, 1);
+  assert.equal(dashboard.paidOrdersActivity.length, 1);
 });
 
 test("unbilled return and physical receipt affect the management estimate in their own periods", () => {
@@ -702,7 +808,7 @@ test("unbilled order refunds affect cash on the refund date and do not duplicate
 test("invoice recording validates references, linked quantities, dates and discounts", () => {
   const productRecord = product("P01");
   const order = {
-    id: "o1", orderReference: "ABC", platform: "Meesho", productId: "P01", quantity: 2,
+    id: "o1", orderReference: "ABC", platform: "Meesho", productId: "P01", quantity: 2, orderDate: "2026-12-10",
   } as LifecycleOrder;
   const input = {
     productId: "P01", qty: 2, gross: 118, discount: 10, hsn: "761510", taxRate: 0.18, platform: "Meesho" as const,
@@ -716,6 +822,7 @@ test("invoice recording validates references, linked quantities, dates and disco
   assert.match(validateNewSale({ ...input, hsn: "" }, state)!, /HSN/);
   assert.match(validateNewSale({ ...input, discount: 300 }, state)!, /discount/);
   assert.match(validateNewSale({ ...input, documentDate: "2026-02-30" }, state)!, /date/);
+  assert.match(validateNewSale({ ...input, documentDate: "2026-12-09" }, state)!, /order date/);
   assert.match(validateNewSale({ ...input, documentNumber: " " }, state)!, /invoice number/);
   const existing = { ...saleDoc({ id: "i1", documentNumber: "INV-1", orderId: "ABC", documentDate: "2026-12-17", lines: [] }), platform: "Meesho" as const };
   state.saleDocuments = [existing];
@@ -748,4 +855,61 @@ test("marketplace invoice payment status follows the order payout", () => {
   assert.equal(hasRecordedPayment(invoice, { orders: [{ ...order, receivedAmount: undefined }] }), false);
   assert.equal(hasRecordedPayment(invoice, { orders: [order] }), true);
   assert.equal(hasRecordedPayment({ ...invoice, platform: "Offline" }, { orders: [] }), true);
+});
+
+test("expense workflow validates inputs and separates expense and payment dates", () => {
+  const input = { date: "2026-12-10", type: "Packaging", description: "", amount: 125.50,
+    paymentMode: "Cash" as const, paymentStatus: "unpaid" as const };
+  assert.equal(validateExpense(input), null);
+  assert.match(validateExpense({ ...input, amount: NaN })!, /amount/);
+  assert.match(validateExpense({ ...input, amount: -1 })!, /amount/);
+  assert.match(validateExpense({ ...input, date: "2026-02-30" })!, /date/);
+  assert.match(validateExpense({ ...input, paymentStatus: "paid", paymentDate: "invalid" })!, /payment date/);
+  const unpaid = makeExpense(input, "expense-1");
+  assert.equal(unpaid.includeInCashFlow, false);
+  assert.equal(unpaid.description, "Packaging");
+  const paid = markExpensePaid(unpaid, "2027-01-05", "UPI")!;
+  assert.equal(paid.paymentDate, "2027-01-05");
+  assert.equal(markExpensePaid(paid, "2027-01-06", "Cash"), null);
+  assert.equal(markExpensePaid(unpaid, "2027-02-30", "Cash"), null);
+  const settlement = makeExpense({ ...input, paymentStatus: "settlement" }, "expense-2");
+  assert.equal(markExpensePaid(settlement, "2027-01-05", "Cash"), null);
+  const state = {
+    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 500, periodStart: "2026-12-01" },
+    role: "owner", products: [], suppliers: [], purchases: [], purchasePayments: [],
+    saleDocuments: [], orders: [], expenses: [paid, settlement], inventoryAdjustments: [],
+  } as unknown as DemoState;
+  const december = computeCashPosition(state, "2026-12-31");
+  assert.equal(december.expenses, 251);
+  assert.equal(december.cashExpenses, 0);
+  assert.equal(december.closingCash, 500);
+  const january = computeCashPosition(state, "2027-01-31");
+  assert.equal(january.cashExpenses, 125.5);
+  assert.equal(january.closingCash, 374.5);
+  const legacy = { id: "legacy", date: "2026-12-01", type: "Travel", description: "Travel",
+    amount: 20, paymentMode: "Cash" as const, includeInCashFlow: true };
+  assert.equal(computeCashPosition({ ...state, expenses: [legacy] }, "2026-12-31").cashExpenses, 20);
+});
+
+test("supplier prepayments affect cash on their payment date", () => {
+  const purchase = { id: "purchase-1", date: "2027-01-03", invoiceNo: "P-1", supplierId: "s",
+    paymentMode: "UPI" as const, legacyPaidAmount: 0,
+    lines: [{ id: "l", productId: "P01", description: "P01", qty: 1, unitCost: 100, total: 100 }] };
+  const state = {
+    workspace: { id: "w", state: "Karnataka", stateCode: "29", capital: 500, periodStart: "2026-12-01" },
+    role: "owner", products: [], suppliers: [], purchases: [purchase],
+    purchasePayments: [{ id: "p", purchaseId: "purchase-1", amount: 40, paymentDate: "2026-12-30",
+      method: "UPI", status: "posted" }],
+    saleDocuments: [], orders: [], expenses: [], inventoryAdjustments: [],
+  } as unknown as DemoState;
+  assert.equal(computeCashPosition(state, "2026-12-29").cashPurchases, 0);
+  assert.equal(computeCashPosition(state, "2026-12-31").cashPurchases, 40);
+  assert.equal(computeCashPosition(state, "2027-01-31").closingCash, 460);
+});
+
+test("only temporary purchase references can be corrected", () => {
+  assert.equal(isProvisionalPurchaseReference(" Nil "), true);
+  assert.equal(isProvisionalPurchaseReference("INTERNAL-123E4567-E89B-12D3-A456-426614174000"), true);
+  assert.equal(isProvisionalPurchaseReference("INV-123"), false);
+  assert.equal(isProvisionalPurchaseReference("INTERNAL-ABC"), false);
 });

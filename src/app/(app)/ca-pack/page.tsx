@@ -326,8 +326,8 @@ export default function CaPackPage() {
           description="Management figures for the selected period. The GST working paper uses issued documents only."
         />
         <div className="grid gap-4 p-5 sm:grid-cols-3">
-          <StatCard label="Dashboard net sales" value={formatINR(dashboard.dashboardNetSales)} detail="Issued documents plus paid unbilled Meesho orders, less uncredited returns" icon={FileText} tone="primary" />
-          <StatCard label="Paid unbilled Meesho" value={formatINR(dashboard.paidMeeshoSales - dashboard.paidMeeshoReturns)} detail="Payment-date sales less return-date reversals · GST-inclusive" icon={ShieldCheck} tone="neutral" />
+          <StatCard label="Dashboard net sales" value={formatINR(dashboard.dashboardNetSales)} detail="Issued documents plus paid unbilled orders, less uncredited returns" icon={FileText} tone="primary" />
+          <StatCard label="Order adjustments" value={formatINR(dashboard.paidOrdersSales - dashboard.paidOrdersReturns)} detail="Unbilled paid sales less uncredited order returns · GST-inclusive" icon={ShieldCheck} tone="neutral" />
           <StatCard label="Management estimate" value={formatINR(dashboard.managementProfit)} detail="Estimated taxable sales less recorded costs and expenses" icon={CheckCircle2} tone={dashboard.managementProfit >= 0 ? "success" : "error"} />
         </div>
       </Card>

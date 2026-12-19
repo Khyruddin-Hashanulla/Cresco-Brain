@@ -284,6 +284,18 @@ export interface SaleDocument {
 
 export interface PayoutCheck {id:string;platform:Platform;periodStart:string;periodEnd:string;expectedTotal:number;actualTotal:number;difference:number;orderIds:string[];note?:string;createdAt:string;}
 
+export type ExpensePaymentStatus = "paid" | "unpaid" | "settlement";
+
+export interface NewExpenseInput {
+  date: string;
+  type: string;
+  description: string;
+  amount: number;
+  paymentMode: PurchasePaymentMethod;
+  paymentStatus?: ExpensePaymentStatus;
+  paymentDate?: string;
+}
+
 export interface Expense {
   id: string;
   date: string;
@@ -292,6 +304,8 @@ export interface Expense {
   amount: number;
   paymentMode: PurchasePaymentMethod;
   includeInCashFlow: boolean;
+  paymentStatus?: ExpensePaymentStatus;
+  paymentDate?: string;
 }
 
 export interface ImportRow {

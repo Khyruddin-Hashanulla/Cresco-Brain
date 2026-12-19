@@ -26,6 +26,7 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import { formatDate, formatINR } from "@/lib/accounting";
+import { todayLocalDate } from "@/lib/returns";
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
 import { SELLING_PLATFORMS } from "@/lib/types";
 import type { PricingDefaults, Role, SellingPlatform } from "@/lib/types";
@@ -534,16 +535,18 @@ export default function SettingsPage() {
                         setNotice("Enter valid expense type and amount > 0.");
                         return;
                       }
-                      recordExpense({
-                        date: new Date().toISOString().slice(0, 10),
+                      const saved = recordExpense({
+                        date: todayLocalDate(),
                         type: expenseType,
                         description: expenseDesc,
                         amount: Number(expenseAmount),
                         paymentMode: expensePayment as "Cash" | "UPI" | "Bank Transfer",
                       });
-                      setNotice(
-        `Expense recorded: ${expenseType} — ₹${expenseAmount}. Added to cash flow.`
-      );
+                      if (!saved) {
+                        setNotice("Expense could not be saved. Check the amount and your access.");
+                        return;
+                      }
+                      setNotice(`Expense recorded: ${expenseType} · ₹${expenseAmount}. Added to cash flow.`);
                       setExpenseType("");
                       setExpenseDesc("");
                       setExpenseAmount("");

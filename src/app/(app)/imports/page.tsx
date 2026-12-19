@@ -286,13 +286,23 @@ export default function ImportsPage() {
         title="Marketplace imports and SKU mapping"
         description={state.workspace.isDemo
           ? "Raw platform values are preserved. Review and map rows before posting them to the demo ledger."
-          : "Raw platform values are preserved. Review, map and post marketplace rows into your Supabase workspace."}
+          : "Download your Meesho order or payment report from the Supplier Panel, then upload it here. Review and map rows before Cresco updates your workspace."}
       />
 
       {!canManageImports ? (
         <div className="rounded-xl border border-warning-container bg-warning-container px-4 py-3 text-[12px] leading-5 text-on-warning-container">
           Read-only view. Import actions are disabled for {ROLE_LABELS[state.role]}.
         </div>
+      ) : null}
+
+      {!state.workspace.isDemo ? (
+        <Card className="border-[#cfe3ff] bg-[#edf6ff]">
+          <div className="space-y-1 px-5 py-4 text-[13px] leading-5 text-[#003352]">
+            <h2 className="font-bold">How to bring in Meesho data</h2>
+            <p>Download the orders or payments file from your Meesho Supplier Panel. Choose the matching report below, preview the rows, fix any product matches, and then post them. Uploading the same report twice will not add it twice.</p>
+            <p className="text-xs">Cresco does not sign in to your Meesho account. Import a fresh report when you want to update order or payout information.</p>
+          </div>
+        </Card>
       ) : null}
 
       {canManageImports && !state.workspace.isDemo ? <MeeshoImportPanel /> : null}

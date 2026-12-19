@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   BadgeIndianRupee,
+  Check,
   FileText,
   PackageOpen,
   ShieldCheck,
@@ -57,6 +58,12 @@ export default function DashboardPage() {
   const metrics = computeDashboard(state, from, to);
   const cash = computeCashPosition(state);
   const gst = buildGstSummary(state, from, to);
+  const setupSteps = [
+    { title: "Add your products", detail: "Enter each product you sell.", href: "/products", done: state.products.some((product) => product.status === "active") },
+    { title: "Add your starting stock", detail: "Record a purchase or opening stock so stock and product costs are useful.", href: "/purchases", done: state.purchases.length > 0 || state.inventoryAdjustments.some((adjustment) => adjustment.reason === "Opening stock") },
+    { title: "Record your first order", detail: "Add an order once. Cresco updates its status, sales and stock reports.", href: "/sales", done: state.orders.length > 0 || state.saleDocuments.some((document) => document.type === "invoice" && document.status === "issued") },
+  ];
+  const showGettingStarted = !isReadOnly(state.role) && setupSteps.some((step) => !step.done);
   const marketplace = buildOrderSalesReport(state, from.slice(0, 7), to.slice(0, 7), today);
   const recent = [
     ...metrics.documents.map((document) => ({
@@ -65,8 +72,8 @@ export default function DashboardPage() {
       status: document.type === "credit_note" ? "Credit" : document.settlementStatus,
       total: documentTotals(document).total * (document.type === "credit_note" ? -1 : 1),
     })),
-    ...metrics.paidMeeshoActivity.map((order) => ({
-      key: `${order.type}-${order.id}`, reference: order.reference, date: order.date, platform: "Meesho",
+    ...metrics.paidOrdersActivity.map((order) => ({
+      key: `${order.type}-${order.id}`, reference: order.reference, date: order.date, platform: order.platform,
       kind: order.type === "paid_order" ? "Paid order · no issued invoice" : "Order return · no credit note",
       status: order.type === "paid_order" ? "Paid" : "Returned", total: order.total,
     })),
@@ -115,11 +122,34 @@ export default function DashboardPage() {
         </div>
       ) : null}
 
+      {showGettingStarted ? (
+        <Card>
+          <CardHeader
+            title="Getting started"
+            description="Complete these basics for more useful stock, sales and cash totals. Your progress saves automatically."
+          />
+          <ol className="grid gap-2 p-4 sm:grid-cols-3">
+            {setupSteps.map((step, index) => (
+              <li key={step.title} className="rounded-lg border border-outline-variant p-3">
+                <div className="flex items-center gap-2">
+                  <span className={step.done ? "flex size-7 items-center justify-center rounded-full bg-success-container text-on-success-container" : "flex size-7 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant"}>
+                    {step.done ? <Check className="size-4" aria-label="Complete" /> : <span className="text-xs font-bold">{index + 1}</span>}
+                  </span>
+                  <h2 className="text-sm font-semibold">{step.title}</h2>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-on-surface-variant">{step.detail}</p>
+                {!step.done ? <Link href={step.href} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">Start <ArrowRight className="size-3.5" aria-hidden /></Link> : <p className="mt-3 text-xs font-semibold text-success">Done</p>}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      ) : null}
+
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Net invoiced sales"
+          label="Net sales"
           value={formatINR(metrics.dashboardNetSales)}
-          detail={`Net documents ${formatINR(metrics.netSales)} · paid Meesho ${formatINR(metrics.paidMeeshoSales)} · returns ${formatINR(metrics.paidMeeshoReturns)}`}
+          detail={`Net documents ${formatINR(metrics.netSales)} · paid orders ${formatINR(metrics.paidOrdersSales)} · returns ${formatINR(metrics.paidOrdersReturns)}`}
           icon={BadgeIndianRupee}
           tone="primary"
         />
@@ -147,17 +177,20 @@ export default function DashboardPage() {
       </section>
 
       <p className="text-[12px] leading-5 text-on-surface-variant">
-        Net invoiced sales includes {metrics.paidMeeshoOrderCount} paid Meesho orders without a matching issued invoice. The order value includes GST and uses the payment date. Recorded customer returns use the return date unless an issued credit note exists. GST and CA reports continue to use issued documents.
+        Net sales includes {metrics.paidOrdersOrderCount} paid orders without a matching issued invoice. The order value includes GST and uses the payment date. Recorded returns and RTO use the return date unless an issued credit note exists. GST and CA reports continue to use issued documents.
       </p>
 
       <Card>
         <CardHeader
-          title="Marketplace orders"
-          description={`Order-date activity for ${quarter?.label ?? "this period"}. Paid orders without a matching invoice also appear in Net invoiced sales by payment date.`}
+          title="Order activity"
+          description={`Order-date activity for ${quarter?.label ?? "this period"}. Paid orders without a matching invoice also appear in Net sales by payment date.`}
           action={
-            <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">
-              Review orders
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+              {state.workspace.sellingPlatform === "Meesho" && !state.workspace.isDemo ? (
+                <Link href="/imports" className="text-[12px] font-bold text-primary hover:underline">Upload Meesho report</Link>
+              ) : null}
+              <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">Review orders</Link>
+            </div>
           }
         />
         <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -183,7 +216,7 @@ export default function DashboardPage() {
             tone="warning"
           />
           <StatCard
-            label="Estimated marketplace profit"
+            label="Estimated order profit"
             value={formatINR(marketplace.estimatedProfit)}
             detail="Management estimate from order, fee and product cost data"
             icon={BadgeIndianRupee}
@@ -196,7 +229,7 @@ export default function DashboardPage() {
         <Card className="xl:col-span-2">
           <CardHeader
             title="Estimated operating view"
-            description="Issued documents and paid unbilled Meesho orders, with estimated GST-exclusive sales and recorded costs."
+            description="Issued documents and paid unbilled orders, with estimated GST-exclusive sales and recorded costs."
             action={<Badge tone="secondary">Companion view</Badge>}
           />
           <div className="divide-y divide-outline-variant px-5 py-1 text-[14px]">
@@ -206,7 +239,7 @@ export default function DashboardPage() {
               value={`- ${formatINR(metrics.managementCogs)}`}
               muted
             />
-            <Row label="Less: unbilled Meesho RTO stock write-offs" value={`- ${formatINR(metrics.managementRtoWriteoffs)}`} muted />
+            <Row label="Less: unbilled order RTO stock write-offs" value={`- ${formatINR(metrics.managementRtoWriteoffs)}`} muted />
             <Row
               label="Less: operating expenses"
               value={`- ${formatINR(metrics.expenses)}`}
@@ -220,7 +253,7 @@ export default function DashboardPage() {
             />
           </div>
           <div className="border-t border-outline-variant px-5 py-3 text-[11px] leading-4 text-on-surface-variant">
-            This management estimate uses product-master GST rates for unbilled Meesho orders and average recorded taxable acquisition costs. Recorded expenses are included. The marketplace card above uses order dates and may include unpaid orders. Reconcile unrecorded fees and bank remittances before relying on the estimate.
+            This management estimate uses product-master GST rates for unbilled orders and average recorded taxable acquisition costs. Recorded expenses are included. The marketplace card above uses order dates and may include unpaid orders. Reconcile unrecorded fees and bank remittances before relying on the estimate.
             {metrics.managementMissingCostOrTax > 0 ? ` ${metrics.managementMissingCostOrTax} paid orders lack a product or valid GST rate.` : ""}
             {metrics.undatedReceivedCredits > 0 ? ` ${metrics.undatedReceivedCredits} received credit notes use their document date until a receipt date is recorded.` : ""}
           </div>
@@ -271,7 +304,7 @@ export default function DashboardPage() {
         <Card className="xl:col-span-2">
           <CardHeader
             title="Recent sales activity"
-            description="This quarter’s issued documents and paid Meesho orders without an issued invoice."
+            description="This quarter’s issued documents and paid orders without an issued invoice."
             action={
               <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">
                 View all

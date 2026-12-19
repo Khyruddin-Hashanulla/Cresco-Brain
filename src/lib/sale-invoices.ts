@@ -49,6 +49,7 @@ export function validateNewSale(
     return "Enter a valid quantity, price and discount. The discount cannot exceed the line total.";
   }
   const linked = matchingOrder(state, input.platform, input.orderId);
+  if (linked && input.documentDate < linked.orderDate) return "The invoice date must be on or after the order date.";
   if (linked && (linked.productId !== input.productId || linked.quantity !== input.qty)) {
     return "The product and quantity must match the linked order. This form records one full order per invoice.";
   }
@@ -107,9 +108,8 @@ export function initialCreditStockStatus(order: LifecycleOrder | undefined): Sto
 }
 
 export function hasRecordedPayment(document: SaleDocument, state: Pick<DemoState, "orders">) {
-  if (isMarketplacePlatform(document.platform)) {
-    const order = matchingOrder(state, document.platform, document.orderId);
-    return Boolean(order?.paidDate && order.receivedAmount != null);
-  }
+  const order = matchingOrder(state, document.platform, document.orderId);
+  if (order?.paidDate && order.receivedAmount != null) return true;
+  if (isMarketplacePlatform(document.platform)) return false;
   return document.paymentStatus === "paid" || document.settlementStatus === "settled";
 }

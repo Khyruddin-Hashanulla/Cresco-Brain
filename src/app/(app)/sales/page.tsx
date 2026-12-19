@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   ChevronDown,
   Download,
@@ -29,12 +30,13 @@ import {
   formatDate,
   formatINR,
   formatPercent,
+  getStockForProduct,
   isValidIsoDate,
   round2,
   splitInclusive,
 } from "@/lib/accounting";
 import { buildOrderSalesReport, getDueMeeshoOrders } from "@/lib/order-sales-report";
-import { canRecordUnbilledOrderRefund, canUndoLifecycleOrder } from "@/lib/order-lifecycle";
+import { assumedDeliveryDate, expectedPayoutDate, canRecordUnbilledOrderRefund, canUndoLifecycleOrder } from "@/lib/order-lifecycle";
 import { filterMarketplaceOrders, filterSalesDocuments } from "@/lib/sales-filters";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import type { LifecycleOrder, LifecycleOrderStatus, Platform, Product, SaleDocument, StockReturnStatus, TaxType } from "@/lib/types";
@@ -42,6 +44,7 @@ import { cn } from "@/lib/cn";
 import { MeeshoSalesSummary } from "@/components/meesho-sales-summary";
 import { todayLocalDate } from "@/lib/returns";
 import { hasRecordedPayment, isMarketplacePlatform, matchingOrder, type NewSaleInput } from "@/lib/sale-invoices";
+import { INDIA_STATES, nextSaleAction, type SaleOrderInput, type SaleStage } from "@/lib/sale-workflow";
 
 type Filter = "all" | "invoice" | "credit_note";
 const REPORT_DATE_BASIS = "order_date" as const;
@@ -51,14 +54,17 @@ function orderHasReturnEvent(order: LifecycleOrder) {
 }
 
 export default function SalesPage() {
-  const { state, recordSale, recordCreditNote, recordCreditRefund, recordOrderRefund, setStockReturnStatus, createLifecycleOrder, createLifecycleOrders, transitionLifecycleOrder, transitionLifecycleOrders, undoLifecycleOrder, savePayoutCheck } = useDemo();
+  const { state, hydrated, recordSale, recordSaleOrders, recordCreditNote, recordCreditRefund, recordOrderRefund, setStockReturnStatus, transitionLifecycleOrder, transitionLifecycleOrders, undoLifecycleOrder, savePayoutCheck } = useDemo();
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [bulkOrderMode, setBulkOrderMode] = useState(false);
   const [statusAction, setStatusAction] = useState<{ ids: string[]; status: LifecycleOrderStatus } | null>(null);
   const [creditNoteFor, setCreditNoteFor] = useState<SaleDocument | null>(null);
   const [refundOrderId, setRefundOrderId] = useState<string | null>(null);
+  const [payoutCheckOpen, setPayoutCheckOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [selectedOrders,setSelectedOrders]=useState<string[]>([]);
   const [orderSearch,setOrderSearch]=useState("");
@@ -77,6 +83,29 @@ export default function SalesPage() {
     setToMonth(month);
   },[]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const openSale = () => {
+      if (can(state.role, "manage:sales")) {
+        setBulkOrderMode(false);
+        setOrderModalOpen(true);
+      }
+    };
+    const handleHash = () => {
+      if (window.location.hash !== "#record-sale") return;
+      openSale();
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    };
+    handleHash();
+    window.addEventListener("cresco:record-sale", openSale);
+    window.addEventListener("hashchange", handleHash);
+    return () => {
+      window.removeEventListener("cresco:record-sale", openSale);
+      window.removeEventListener("hashchange", handleHash);
+    };
+  }, [hydrated, state.role]);
+
 
   const documents = [...state.saleDocuments]
     .filter((document) => document.status === "issued")
@@ -121,6 +150,8 @@ export default function SalesPage() {
     .reduce((total, document) => total + documentTotals(document).total, 0);
 
   const canManage = can(state.role, "manage:sales");
+  const preferred = state.workspace.sellingPlatform ?? state.workspace.settings?.pricing_defaults?.platform ?? "Meesho";
+  const initialPlatform: Platform = preferred === "Shopify" || preferred === "Own website" ? "Website" : preferred === "Other" ? "Offline" : preferred;
   const visibleOrders=filterMarketplaceOrders(state.orders,orderSearch,orderStatusFilter);
 
   function downloadCsv() {
@@ -171,14 +202,17 @@ export default function SalesPage() {
     <div className="w-full min-w-0 space-y-6">
       <PageHeader
         eyebrow="Document register"
-        title="Sales, credit notes & GST"
-        description="Meesho and offline documents. Prices are GST-inclusive; the ledger extracts taxable value and keeps credit notes linked to their original invoice."
+        title="Sales & orders"
+        description="Add each sale once. Cresco links order tracking, stock, payment records and reports."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={primaryButtonClass} onClick={() => setModalOpen(true)}>
+            {can(state.role, "manage:sales") ? <button type="button" className={primaryButtonClass} onClick={() => { setBulkOrderMode(false); setOrderModalOpen(true); }}>
               <ReceiptIndianRupee className="size-4" aria-hidden />
-              Record sale / invoice
-            </button>
+              Record sale / order
+            </button> : null}
+            {can(state.role, "manage:sales") ? <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(null); setModalOpen(true); }}>
+              Record existing invoice
+            </button> : null}
             <button type="button" className={secondaryButtonClass} onClick={downloadCsv}>
               <Download className="size-4" aria-hidden />
               Export CSV
@@ -239,33 +273,19 @@ export default function SalesPage() {
             <button className={primaryButtonClass} onClick={() => {
               const dueOrders = getDueMeeshoOrders(state, today);
               if (!dueOrders.length) { setNotice("No due Meesho orders for payout check."); return; }
-              const expected = dueOrders.reduce((sum, order) => sum + order.grossUnitPrice * order.quantity - order.discount, 0);
-              const actualText = window.prompt(`Expected order value ${formatINR(expected)} before marketplace adjustments. Total actually received?`, String(expected));
-              if (actualText === null) return;
-              const actual = Number(actualText);
-              if (!Number.isFinite(actual) || actual < 0) { setNotice("Enter a valid, non-negative payout amount."); return; }
-              const date = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-              savePayoutCheck({ platform: "Meesho", periodStart: state.payoutChecks[0]?.periodEnd ?? date, periodEnd: date, expectedTotal: expected, actualTotal: actual, difference: actual - expected, orderIds: dueOrders.map(order => order.id) }, date);
-              setNotice(`Payout saved. Difference ${formatINR(actual - expected)} remains visible in cash reconciliation.`);
+              setPayoutCheckOpen(true);
             }}>Payout check (Meesho due orders)</button>
           </div>
         </Card>;
       })()}
 
       <Card className="w-full min-w-0 overflow-hidden">
-        <CardHeader title="Marketplace orders" description="Track fulfillment separately from issued tax documents. RTO credit notes on issued invoices are flagged for CA review." />
+        <CardHeader title="Sales & order register" description="Track fulfillment separately from issued tax documents. RTO credit notes on issued invoices are flagged for CA review." />
         <div className="flex flex-wrap items-center justify-end gap-2 border-b border-outline-variant px-5 py-3">
-          {canManage && state.products.some(p=>p.status==="active") ? <button type="button" className={primaryButtonClass} onClick={()=>setOrderModalOpen(true)}>Add order</button>:null}
-          <div className="flex justify-end"><button className={secondaryButtonClass} onClick={()=>{
-          const text=window.prompt("Paste Order IDs separated by spaces, commas or new lines"); if(!text)return;
-          const ids=[...new Set(text.split(/[\s,]+/).map(x=>x.trim()).filter(Boolean))];
-          const product=state.products.find(p=>p.status==="active"); if(!product)return;
-          const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
-          const known=new Set(state.orders.filter(o=>o.platform==="Meesho").map(o=>o.orderReference.toLowerCase())); const fresh=ids.filter(id=>!known.has(id.toLowerCase()));
-          if(!window.confirm(`Preview: ${ids.length} IDs\n${ids.map(id=>`${known.has(id.toLowerCase())?"DUPLICATE · ":""}${id}`).join("\n")}\n\nSave ${fresh.length} unique orders?`))return;
-          const ok=createLifecycleOrders(fresh.map(orderReference=>({orderReference,platform:"Meesho" as Platform,productId:product.id,quantity:1,grossUnitPrice:product.sellingPrice,discount:0,orderDate:today,customerState:state.workspace.state,placeOfSupplyCode:state.workspace.stateCode})));
-          setNotice(ok?`${fresh.length} orders created in one save.`:"Nothing saved: a duplicate or invalid row was found.");
-        }}>Paste IDs</button></div>
+          {canManage && state.products.some((product) => product.status === "active") ? <>
+            <button type="button" className={primaryButtonClass} onClick={() => { setBulkOrderMode(false); setOrderModalOpen(true); }}>Add sale / order</button>
+            <button type="button" className={secondaryButtonClass} onClick={() => { setBulkOrderMode(true); setOrderModalOpen(true); }}>Paste order IDs</button>
+          </> : null}
         </div>
         <div className="grid gap-3 border-b border-outline-variant bg-surface-container-low/40 p-4 sm:grid-cols-[minmax(220px,1fr)_220px]">
           <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Search Order ID<input className={inputClass} value={orderSearch} onChange={e=>{setOrderSearch(e.target.value);setSelectedOrders([])}} placeholder="Enter an order reference" /></label>
@@ -275,25 +295,81 @@ export default function SalesPage() {
           <span>Showing {visibleOrders.length} of {state.orders.length} orders</span>
           {orderSearch || orderStatusFilter !== "all" ? <button type="button" className="font-semibold text-primary underline" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setSelectedOrders([])}}>Clear filters</button> : null}
         </div>
-        {selectedOrders.length>0?<div className="flex max-w-full flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/50 p-4"><span className="w-full text-sm font-semibold">{selectedOrders.length} selected</span>{selectedOrders.every(id=>state.orders.find(o=>o.id===id)?.status==="shipped")?<button className={secondaryButtonClass} onClick={()=>setStatusAction({ids:selectedOrders,status:"delivered"})}>Delivered</button>:null}<span className="text-xs text-on-surface-variant">Use each order’s Actions menu to cancel an unshipped order, record payment, or manage returns.</span></div>:null}{visibleOrders.length===0?<div className="m-4 rounded-xl border border-dashed border-outline-variant bg-surface-container-low/40 px-5 py-8 text-center"><p className="font-semibold text-on-surface">{state.orders.length===0?"No marketplace orders yet":"No orders match these filters"}</p><p className="mt-1 text-sm text-on-surface-variant">{state.orders.length===0?"Add an order or paste a list of Order IDs to start tracking delivery, payout, returns and stock.":"Try another Order ID or choose All statuses."}</p></div>:<div className="max-w-full overflow-x-auto scrollbar-none"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr><th className="p-2">Select</th><th className="p-2">Order ID</th><th className="p-2">Order date</th><th className="p-2">Product</th><th className="p-2">Platform</th><th className="p-2">Status</th><th className="p-2">Payout date</th><th className="p-2">Action</th></tr></thead><tbody>{visibleOrders.map(o=>{const shipped=o.shippedDate;const delivered=o.deliveredDate|| (shipped?new Date(new Date(shipped+"T12:00:00").getTime()+Number(state.workspace.settings?.assumed_delivery_days??5)*86400000).toISOString().slice(0,10):undefined);const due=delivered?new Date(new Date(delivered+"T12:00:00").getTime()+Number(state.workspace.settings?.payment_days_after_delivery??7)*86400000).toISOString().slice(0,10):"—";return <tr key={o.id} className="border-t border-outline-variant"><td className="p-2"><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(e.target.checked?[...selectedOrders,o.id]:selectedOrders.filter(id=>id!==o.id))}/></td><td className="p-2 font-semibold">{o.orderReference}</td><td className="p-2 whitespace-nowrap">{formatDate(o.orderDate)}</td><td className="p-2">{state.products.find(p=>p.id===o.productId)?.name||"—"}</td><td className="p-2">{o.platform}</td><td className="p-2">{o.status.replaceAll("_"," ")}{o.status==="shipped"&&!o.deliveredDate?<> · assumed <button className="underline" onClick={()=>setStatusAction({ids:[o.id],status:"delivered"})}>Confirm date</button></>:""}</td><td className="p-2 whitespace-nowrap">{o.paidDate?`Paid ${formatDate(o.paidDate)}`:orderHasReturnEvent(o)?"—":due}</td><td className="p-2">{canManage?<OrderActionsMenu order={o} onStatus={(status)=>setStatusAction({ids:[o.id],status})} onRefund={canRecordUnbilledOrderRefund(o,state.saleDocuments)?()=>setRefundOrderId(o.id):undefined} onUndo={()=>{const undone=undoLifecycleOrder(o.id);if(undone)setNotice(`Last update undone for order ${o.orderReference}.`);return undone}}/>:"—"}</td></tr>})}</tbody></table></div>}
+        {selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/50 p-4">
+          <span className="w-full text-sm font-semibold">{selectedOrders.length} selected</span>
+          {selectedOrders.every((id) => state.orders.find((order) => order.id === id)?.status === "shipped") ?
+            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: selectedOrders, status: "delivered" })}>Mark delivered</button> : null}
+          <span className="text-xs text-on-surface-variant">Use Actions for returns or cancellation.</span>
+        </div> : null}
+        {visibleOrders.length === 0 ? <div className="m-4 rounded-xl border border-dashed border-outline-variant bg-surface-container-low/40 px-5 py-8 text-center">
+          <p className="font-semibold text-on-surface">{state.orders.length === 0 ? "No sales or orders yet" : "No orders match these filters"}</p>
+          <p className="mt-1 text-sm text-on-surface-variant">{state.orders.length === 0
+            ? "Add a sale or paste order IDs to track delivery, payment, returns and stock."
+            : "Try another order reference or choose All statuses."}</p>
+        </div> : <div className="max-w-full overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead><tr>{["Select", "Order ID", "Order date", "Product", "Platform", "Status", "Payout date", "Action"].map((heading) =>
+              <th key={heading} className="p-2">{heading}</th>)}</tr></thead>
+            <tbody>{visibleOrders.map((order) => {
+              const days = (value: unknown, fallback: number) => {
+                const parsed = Number(value ?? fallback);
+                return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : fallback;
+              };
+              const delivered = order.deliveredDate || (order.shippedDate && isValidIsoDate(order.shippedDate)
+                ? assumedDeliveryDate(order.shippedDate, days(state.workspace.settings?.assumed_delivery_days, 5)) : undefined);
+              const due = delivered && isValidIsoDate(delivered)
+                ? expectedPayoutDate(delivered, days(state.workspace.settings?.payment_days_after_delivery, 7)) : undefined;
+              const next = nextSaleAction(order.status);
+              return <tr key={order.id} className="border-t border-outline-variant">
+                <td className="p-2"><input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
+                  onChange={(event) => setSelectedOrders(event.target.checked ? [...selectedOrders, order.id] : selectedOrders.filter((id) => id !== order.id))} /></td>
+                <td className="p-2 font-semibold">{order.orderReference}</td>
+                <td className="whitespace-nowrap p-2">{formatDate(order.orderDate)}</td>
+                <td className="p-2">{state.products.find((product) => product.id === order.productId)?.name || "—"}</td>
+                <td className="p-2">{order.platform}</td>
+                <td className="p-2">{order.status.replaceAll("_", " ")}
+                  {canManage && order.status === "shipped" && delivered && delivered <= today ? <button type="button" className="ml-2 text-primary underline"
+                    onClick={() => setStatusAction({ ids: [order.id], status: "delivered" })}>Confirm delivery</button> : null}
+                </td>
+                <td className="whitespace-nowrap p-2">{order.paidDate ? `Paid ${formatDate(order.paidDate)}`
+                  : orderHasReturnEvent(order) || order.status === "cancelled" || !due ? "—" : `Expected ${formatDate(due)}`}</td>
+                <td className="p-2">{canManage ? <div className="flex flex-wrap gap-2">
+                  {next ? <button type="button" className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-container-low"
+                    onClick={() => setStatusAction({ ids: [order.id], status: next.status })}>{next.label}</button> : null}
+                  {order.status !== "cancelled" && state.products.some((product) => product.id === order.productId && product.status === "active") &&
+                    !state.saleDocuments.some((document) => document.type === "invoice" && document.status === "issued" && document.platform === order.platform &&
+                      document.orderId.trim().toLowerCase() === order.orderReference.trim().toLowerCase()) ?
+                    <button type="button" className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-container-low"
+                      onClick={() => { setInvoiceOrderId(order.id); setModalOpen(true); }}>Record invoice</button> : null}
+                  <OrderActionsMenu order={order} onStatus={(status) => setStatusAction({ ids: [order.id], status })}
+                    onRefund={canRecordUnbilledOrderRefund(order, state.saleDocuments) ? () => setRefundOrderId(order.id) : undefined}
+                    onUndo={() => {
+                      const undone = undoLifecycleOrder(order.id);
+                      if (undone) setNotice(`Last update undone for order ${order.orderReference}.`);
+                      return undone;
+                    }} />
+                </div> : "—"}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>}
       </Card>
 
-      <LifecycleOrderModal
-        open={orderModalOpen}
+      {orderModalOpen ? <SaleWorkflowModal
         onClose={() => setOrderModalOpen(false)}
         products={state.products.filter((product) => product.status === "active")}
-        businessState={state.workspace.state}
-        businessStateCode={state.workspace.stateCode}
-        initialDate={today}
-        onSave={(input, initialStatus) => {
-          const ok = createLifecycleOrder(input, initialStatus);
-          if (ok) {
-            setOrderModalOpen(false);
-            setNotice(`Marketplace order saved as ${initialStatus}. Record an issued sales invoice separately when required; orders alone do not add Output GST to CA Pack.`);
-          }
-          return ok;
+        initialDate={today || todayLocalDate()}
+        initialBulk={bulkOrderMode}
+        initialPlatform={initialPlatform}
+        stockForProduct={(id) => getStockForProduct(state, id)}
+        onSave={(inputs) => {
+          const error = recordSaleOrders(inputs);
+          if (error) return error;
+          setOrderModalOpen(false);
+          setNotice("Sale / order saved. Stock, cash and reports update from the recorded details.");
+          return null;
         }}
-      />
+      /> : null}
       {statusAction ? <LifecycleStatusModal
         open
         status={statusAction.status}
@@ -324,6 +400,33 @@ export default function SalesPage() {
           return saved;
         }}
       /> : null}
+      {payoutCheckOpen ? (() => {
+        const dueOrders = getDueMeeshoOrders(state, today);
+        if (!dueOrders.length) return null;
+        const expected = round2(dueOrders.reduce((sum, order) => sum + order.grossUnitPrice * order.quantity - order.discount, 0));
+        return <PayoutCheckModal
+          orderCount={dueOrders.length}
+          expected={expected}
+          initialDate={today || todayLocalDate()}
+          onClose={() => setPayoutCheckOpen(false)}
+          onSave={(date, actual) => {
+            const saved = savePayoutCheck({
+              platform: "Meesho",
+              periodStart: state.payoutChecks[0]?.periodEnd ?? date,
+              periodEnd: date,
+              expectedTotal: expected,
+              actualTotal: actual,
+              difference: round2(actual - expected),
+              orderIds: dueOrders.map((order) => order.id),
+            }, date);
+            if (saved) {
+              setPayoutCheckOpen(false);
+              setNotice(`Payout recorded. Difference ${formatINR(round2(actual - expected))} is included in cash reconciliation.`);
+            }
+            return saved;
+          }}
+        />;
+      })() : null}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
@@ -478,6 +581,8 @@ export default function SalesPage() {
         onClose={() => setModalOpen(false)}
         isDemo={state.workspace.isDemo}
         businessStateCode={state.workspace.stateCode}
+        initialOrder={state.orders.find((order) => order.id === invoiceOrderId)}
+        initialDate={today || todayLocalDate()}
         orders={state.orders}
         documents={state.saleDocuments}
         products={state.products.filter((product) => product.status === "active")}
@@ -764,141 +869,206 @@ function DetailLine({
   );
 }
 
-function LifecycleOrderModal({
-  open,
-  onClose,
-  onSave,
-  products,
-  businessState,
-  businessStateCode,
-  initialDate,
-}: {
-  open: boolean;
+function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk, initialPlatform, stockForProduct }: {
   onClose: () => void;
-  onSave: (input: Omit<LifecycleOrder, "id" | "status" | "events" | "platformAdjustment">, initialStatus: "ordered" | "shipped") => boolean;
+  onSave: (inputs: SaleOrderInput[]) => string | null;
   products: Product[];
-  businessState: string;
-  businessStateCode: string;
   initialDate: string;
+  initialBulk: boolean;
+  initialPlatform: Platform;
+  stockForProduct: (id: string) => number;
 }) {
-  const [orderReference, setOrderReference] = useState("");
-  const [platform, setPlatform] = useState<Platform>("Meesho");
-  const [productId, setProductId] = useState(products[0]?.id ?? "");
+  const [bulk, setBulk] = useState(initialBulk);
+  const [reference, setReference] = useState("");
+  const [platform, setPlatform] = useState<Platform>(initialPlatform);
+  const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [grossUnitPrice, setGrossUnitPrice] = useState(String(products[0]?.sellingPrice ?? 0));
+  const [price, setPrice] = useState("");
   const [discount, setDiscount] = useState("0");
   const [orderDate, setOrderDate] = useState(initialDate);
-  const [initialStatus, setInitialStatus] = useState<"ordered" | "shipped">("shipped");
-  const [shippedDate, setShippedDate] = useState(initialDate);
-  const [customerState, setCustomerState] = useState(businessState);
-  const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState(businessStateCode);
+  const [stage, setStage] = useState<SaleStage>("ordered");
+  const [stageDate, setStageDate] = useState(initialDate);
+  const [received, setReceived] = useState("");
+  const [stateCode, setStateCode] = useState("");
+  const [withInvoice, setWithInvoice] = useState(false);
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [invoiceDate, setInvoiceDate] = useState(initialDate);
+  const [hsn, setHsn] = useState("");
+  const [gst, setGst] = useState("");
   const [error, setError] = useState("");
-  const defaultProductId = products[0]?.id ?? "";
-  const defaultProductPrice = products[0]?.sellingPrice ?? 0;
+  const product = products.find((item) => item.id === productId);
+  const total = round2(Math.max(0, (Number(price) || 0) * (Number(quantity) || 0) - (Number(discount) || 0)));
+  const stateName = INDIA_STATES.find(([code]) => code === stateCode)?.[1] ?? "";
+  const previewRate = withInvoice && gst !== "" ? Number(gst) / 100 : product?.gstRate;
+  const preview = previewRate != null && Number.isFinite(previewRate) && previewRate >= 0 && previewRate <= 1
+    ? splitInclusive(total, 0, previewRate, "igst") : null;
 
-  /* eslint-disable react-hooks/set-state-in-effect -- Reset controlled fields whenever this modal opens for a fresh order. */
-  useEffect(() => {
-    if (!open) return;
-    setOrderReference("");
-    setPlatform("Meesho");
-    setProductId(defaultProductId);
-    setQuantity("1");
-    setGrossUnitPrice(String(defaultProductPrice));
-    setDiscount("0");
-    setOrderDate(initialDate);
-    setInitialStatus("shipped");
-    setShippedDate(initialDate);
-    setCustomerState(businessState);
-    setPlaceOfSupplyCode(businessStateCode);
-    setError("");
-  }, [open, defaultProductId, defaultProductPrice, initialDate, businessState, businessStateCode]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  function selectProduct(id: string) {
+    const next = products.find((item) => item.id === id);
+    setProductId(id);
+    setPrice(next ? String(next.sellingPrice) : "");
+    setHsn(next?.hsn ?? "");
+    setGst(next ? String(Number((next.gstRate * 100).toFixed(4))) : "");
+  }
 
-  const total = Math.max(0, (Number(grossUnitPrice) || 0) * (Number(quantity) || 0) - (Number(discount) || 0));
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Add marketplace order"
-      description="Record the order details for delivery, payout, returns and stock tracking. This does not issue a tax invoice."
-      wide
-    >
-      <form className="space-y-4" onSubmit={(event) => {
-        event.preventDefault();
-        setError("");
-        const saved = onSave({
-          orderReference: orderReference.trim(),
-          platform,
-          productId,
-          quantity: Number(quantity),
-          grossUnitPrice: Number(grossUnitPrice),
-          discount: Number(discount),
-          orderDate,
-          customerState: customerState.trim(),
-          placeOfSupplyCode: placeOfSupplyCode.trim(),
-            shippedDate: initialStatus === "shipped" ? shippedDate : undefined,
-        }, initialStatus);
-        if (!saved) setError("Could not save this order. Check the details and make sure this Order ID is not already recorded for this platform.");
-      }}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Marketplace Order ID
-            <input className={inputClass} value={orderReference} onChange={(e) => setOrderReference(e.target.value)} required maxLength={160} placeholder="Enter the Order ID" />
+  return <Modal open onClose={onClose} title="Record sale / order"
+    description="Enter the details once. Cresco updates the linked stock, payment and reporting views." wide>
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      const references = bulk ? reference.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean) : [reference];
+      if (new Set(references.map((item) => item.trim().toLowerCase())).size !== references.length) {
+        setError("The pasted list contains duplicate order IDs.");
+        return;
+      }
+      const result = onSave(references.map((orderReference) => ({
+        orderReference, platform, productId, quantity: Number(quantity), grossUnitPrice: Number(price),
+        discount: Number(discount), orderDate, customerState: stateName, placeOfSupplyCode: stateCode,
+        stage, stageDate, ...(stage === "paid" ? { receivedAmount: received === "" ? undefined : Number(received) } : {}),
+        ...(withInvoice && !bulk ? { invoice: { number: invoiceNumber, date: invoiceDate, hsn, taxRate: Number(gst) / 100 } } : {}),
+      })));
+      if (result) setError(result);
+    }}>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={bulk} onChange={(event) => { setBulk(event.target.checked); setWithInvoice(false); setReference(""); setError(""); if (event.target.checked && stage === "paid") setStage("ordered"); }} />
+        Enter multiple orders with the same product and details
+      </label>
+      {!products.length ? <p className="rounded-lg bg-surface-container-low p-3 text-sm">Add an active product in <Link href="/products" onClick={onClose} className="font-semibold text-primary underline">Products &amp; Stock</Link> before recording a sale.</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Where did you sell?
+          <select className={inputClass} value={platform} onChange={(event) => setPlatform(event.target.value as Platform)}>
+            {(["Meesho", "Amazon", "Flipkart", "Website", "Offline"] as Platform[]).map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">{bulk ? "Order IDs" : isMarketplacePlatform(platform) ? "Order ID / reference" : "Reference (optional)"}
+          {bulk ? <textarea className={inputClass} required rows={4} value={reference} onChange={(event) => setReference(event.target.value)}
+            placeholder="One order ID per line" /> : <input className={inputClass} required={isMarketplacePlatform(platform)} maxLength={160} value={reference} onChange={(event) => setReference(event.target.value)}
+            placeholder="Enter order ID or your own reference" />}
+        </label>
+        <label className="grid gap-1 text-sm font-semibold sm:col-span-2">Product
+          <select className={inputClass} required value={productId} onChange={(event) => selectProduct(event.target.value)}>
+            <option value="">Choose a product</option>
+            {products.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.sku}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Quantity
+          <input className={inputClass} type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Price per item (₹, including GST)
+          <input className={inputClass} type="number" min="0" step="0.01" required value={price} onChange={(event) => setPrice(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Order date
+          <input className={inputClass} type="date" required max={initialDate} value={orderDate} onChange={(event) => setOrderDate(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Current stage
+          <select className={inputClass} value={stage} onChange={(event) => setStage(event.target.value as SaleStage)}>
+            <option value="ordered">Ordered · not shipped</option>
+            <option value="shipped">Shipped</option>
+            <option value="delivered">Delivered</option>
+            {!bulk ? <option value="paid">Payment received</option> : null}
+          </select>
+        </label>
+        {stage !== "ordered" ? <label className="grid gap-1 text-sm font-semibold">Stage date
+          <input className={inputClass} type="date" required min={orderDate} max={initialDate} value={stageDate}
+            onChange={(event) => setStageDate(event.target.value)} />
+        </label> : null}
+        {stage === "paid" ? <label className="grid gap-1 text-sm font-semibold">Amount actually received (₹)
+          <input className={inputClass} type="number" min="0" step="0.01" required value={received}
+            onChange={(event) => setReceived(event.target.value)} placeholder="Enter actual payment" />
+        </label> : null}
+      </div>
+      <div className="rounded-lg bg-surface-container-low p-3">
+        <div className="flex justify-between gap-3 text-sm"><span>Order total</span><strong>{formatINR(total)}</strong></div>
+        {product ? <p className="mt-1 text-xs text-on-surface-variant">Product GST {formatPercent(product.gstRate)} · HSN {product.hsn}</p> : null}
+        {product ? <p className="mt-1 text-xs text-on-surface-variant">Available stock {stockForProduct(product.id)} units</p> : null}
+        {product && !bulk && Number(quantity) > stockForProduct(product.id) ? <p className="mt-1 text-xs text-error">Quantity exceeds available stock. Check your purchase and stock records.</p> : null}
+        {product && preview ? <p className="mt-1 text-xs text-on-surface-variant">Estimated taxable value {formatINR(preview.taxable)} · GST {formatINR(preview.tax)}. GST reports use issued invoices.</p> : null}
+      </div>
+      <details className="rounded-lg border border-outline-variant p-3">
+        <summary className="cursor-pointer text-sm font-semibold">Discount and customer state</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-semibold">Order discount (₹)
+            <input className={inputClass} type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} />
           </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Platform
-            <select className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>
-              {(["Meesho", "Amazon", "Flipkart", "Website", "Offline"] as Platform[]).map((item) => <option key={item} value={item}>{item}</option>)}
+          <label className="grid gap-1 text-sm font-semibold">Place of supply
+            <select className={inputClass} value={stateCode} onChange={(event) => setStateCode(event.target.value)}>
+              <option value="">Choose if known</option>
+              {INDIA_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select>
           </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Order stage
-            <select className={inputClass} value={initialStatus} onChange={(e) => setInitialStatus(e.target.value as "ordered" | "shipped")}>
-              <option value="shipped">Already shipped</option>
-              <option value="ordered">Not shipped yet</option>
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant sm:col-span-2">Product
-            <select className={inputClass} value={productId} onChange={(e) => {
-              const next = products.find((product) => product.id === e.target.value);
-              setProductId(e.target.value);
-              if (next) setGrossUnitPrice(String(next.sellingPrice));
-            }} required>
-              {products.map((product) => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Order date
-            <input className={inputClass} type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} required />
-          </label>
-          {initialStatus === "shipped" ? <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Shipped date
-            <input className={inputClass} type="date" value={shippedDate} onChange={(e) => setShippedDate(e.target.value)} required />
-          </label> : null}
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Customer state
-            <input className={inputClass} value={customerState} onChange={(e) => setCustomerState(e.target.value)} required maxLength={100} />
-          </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Place of supply state code
-            <input className={inputClass} value={placeOfSupplyCode} onChange={(e) => setPlaceOfSupplyCode(e.target.value)} required inputMode="numeric" maxLength={2} pattern="[0-9]{1,2}" />
-          </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Quantity
-            <input className={inputClass} type="number" min="1" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
-          </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Selling price per unit (₹, GST inclusive)
-            <input className={inputClass} type="number" min="0" step="0.01" value={grossUnitPrice} onChange={(e) => setGrossUnitPrice(e.target.value)} required />
-          </label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Order discount (₹)
-            <input className={inputClass} type="number" min="0" max={Math.max(0, (Number(grossUnitPrice) || 0) * (Number(quantity) || 0))} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} required />
-          </label>
-          <div className="flex items-end rounded-lg bg-surface-container-low px-4 py-3 sm:col-span-2 sm:justify-between">
-            <span className="text-sm text-on-surface-variant">Expected gross order value</span>
-            <strong className="ml-auto text-base tabular-nums text-on-surface">{formatINR(total)}</strong>
-          </div>
         </div>
-        {error ? <p role="alert" className="rounded-lg border border-error/30 bg-error-container px-3 py-2 text-sm text-on-error-container">{error}</p> : null}
-        <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
-          <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
-          <button type="submit" className={primaryButtonClass}>Save order</button>
-        </div>
-      </form>
-    </Modal>
-  );
+      </details>
+      {bulk ? <p className="text-xs text-on-surface-variant">All pasted IDs use the same product, quantity, price, date and stage. Record payments individually.</p> : null}
+      {!bulk ? <label className="flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={withInvoice} onChange={(event) => setWithInvoice(event.target.checked)} />
+        I have an issued invoice to record
+      </label> : null}
+      {withInvoice && !bulk ? <div className="grid gap-3 rounded-lg border border-outline-variant p-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Invoice number
+          <input className={inputClass} required maxLength={160} value={invoiceNumber} onChange={(event) => setInvoiceNumber(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Invoice date
+          <input className={inputClass} type="date" required min={orderDate} max={initialDate} value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Invoice HSN
+          <input className={inputClass} required maxLength={32} value={hsn} onChange={(event) => setHsn(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Invoice GST rate (%)
+          <input className={inputClass} type="number" min="0" max="100" step="0.0001" required value={gst} onChange={(event) => setGst(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold sm:col-span-2">Place of supply
+          <select className={inputClass} required value={stateCode} onChange={(event) => setStateCode(event.target.value)}>
+            <option value="">Choose the state on the invoice</option>
+            {INDIA_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+        </label>
+      </div> : null}
+      {error ? <p role="alert" className="rounded-lg bg-error-container px-3 py-2 text-sm text-on-error-container">{error}</p> : null}
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+        <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
+        <button type="submit" className={primaryButtonClass} disabled={!products.length}>{bulk ? "Save orders" : "Save sale / order"}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+function PayoutCheckModal({ orderCount, expected, initialDate, onClose, onSave }: {
+  orderCount: number;
+  expected: number;
+  initialDate: string;
+  onClose: () => void;
+  onSave: (date: string, actual: number) => boolean;
+}) {
+  const [date, setDate] = useState(initialDate);
+  const [actual, setActual] = useState("");
+  const [error, setError] = useState("");
+  return <Modal open onClose={onClose} title="Record Meesho payout" description="Enter the amount that reached your bank for these due orders.">
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      const amount = Number(actual);
+      if (!isValidIsoDate(date) || !Number.isFinite(amount) || amount <= 0) {
+        setError("Enter the actual payout amount and a valid payment date.");
+        return;
+      }
+      if (!onSave(date, round2(amount))) setError("This payout could not be recorded. Refresh and check the orders first.");
+    }}>
+      <div className="rounded-lg bg-surface-container-low p-3 text-sm">
+        <p className="font-semibold">{orderCount} due orders</p>
+        <p className="mt-1 text-on-surface-variant">Expected order value before Meesho adjustments {formatINR(expected)}</p>
+      </div>
+      <label className="grid gap-1 text-sm font-semibold">Amount received (₹)
+        <input className={inputClass} type="number" min="0.01" step="0.01" required autoFocus value={actual} onChange={(event) => setActual(event.target.value)} placeholder="Enter the bank payout amount" />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Date received
+        <input className={inputClass} type="date" required max={initialDate} value={date} onChange={(event) => setDate(event.target.value)} />
+      </label>
+      <p className="text-xs leading-5 text-on-surface-variant">The difference from the expected order value stays visible for reconciliation. Cresco marks these orders paid and adds the amount you received to cash.</p>
+      {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+        <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
+        <button type="submit" className={primaryButtonClass}>Save payout</button>
+      </div>
+    </form>
+  </Modal>;
 }
 
 function OrderRefundModal({ order, initialDate, onClose, onSave }: {
@@ -951,11 +1121,9 @@ function LifecycleStatusModal({
   onSave: (date: string, amount?: number) => boolean;
 }) {
   const needsAmount = status === "paid" || status === "return_customer" || status === "return_rto";
-  const defaultAmount = status === "paid" && order
-    ? Math.max(0, order.grossUnitPrice * order.quantity - order.discount + order.platformAdjustment)
-    : status === "return_customer" ? defaultReturnFee : 0;
+  const defaultAmount = status === "paid" ? "" : status === "return_customer" ? String(defaultReturnFee) : "0";
   const [date, setDate] = useState(initialDate);
-  const [amount, setAmount] = useState(String(defaultAmount));
+  const [amount, setAmount] = useState(defaultAmount);
   const [error, setError] = useState("");
   const labels: Record<LifecycleOrderStatus, string> = {
     ordered: "Ordered",
@@ -974,7 +1142,7 @@ function LifecycleStatusModal({
   useEffect(() => {
     if (!open) return;
     setDate(initialDate);
-    setAmount(String(defaultAmount));
+    setAmount(defaultAmount);
     setError("");
   }, [open, status, initialDate, defaultAmount]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -993,7 +1161,7 @@ function LifecycleStatusModal({
         if (!saved) setError("This status could not be saved. Check that the order is at the correct stage and review the entered details.");
       }}>
         <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">{labels[status]} date
-          <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+          <input className={inputClass} type="date" min={order?.events.reduce((latest, event) => event.eventDate > latest ? event.eventDate : latest, order.orderDate)} max={initialDate || undefined} value={date} onChange={(event) => setDate(event.target.value)} required />
         </label>
         {needsAmount ? <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">{status === "paid" ? "Amount received (₹)" : status === "return_rto" ? "RTO shipping fee (₹)" : "Return shipping fee (₹)"}
           <input className={inputClass} type="number" min="0" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
@@ -1022,6 +1190,7 @@ function OrderActionsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const nextStatus: Partial<Record<LifecycleOrderStatus, LifecycleOrderStatus>> = {
+    ordered: "shipped",
     shipped: "delivered",
     delivered: "paid",
     return_customer: "return_received",
@@ -1031,7 +1200,7 @@ function OrderActionsMenu({
   if (order.status === "ordered") actions.push({ status: "cancelled", label: "Cancel order" });
   if (nextStatus[order.status]) {
     const status = nextStatus[order.status]!;
-    actions.push({ status, label: status.replaceAll("_", " ") });
+    actions.push({ status, label: status === "shipped" ? "Mark shipped" : status === "delivered" ? "Mark delivered" : status === "paid" ? "Record payment" : status.replaceAll("_", " ") });
   }
   if (order.status === "shipped" || order.status === "delivered") {
     actions.push({ status: "return_customer", label: "Customer return" });
@@ -1066,6 +1235,8 @@ function SaleModal({
   documents,
   isDemo,
   businessStateCode,
+  initialOrder,
+  initialDate,
 }: {
   onClose: () => void;
   onSave: (input: NewSaleInput) => string | null;
@@ -1074,21 +1245,24 @@ function SaleModal({
   documents: SaleDocument[];
   isDemo: boolean;
   businessStateCode: string;
+  initialOrder?: LifecycleOrder;
+  initialDate: string;
 }) {
-  const [productId, setProductId] = useState(products[0]?.id || "");
-  const [qty, setQty] = useState("1");
-  const [gross, setGross] = useState(String(products[0]?.sellingPrice || 0));
-  const [discount, setDiscount] = useState("0");
-  const [hsn, setHsn] = useState(products[0]?.hsn || "");
-  const [taxPercent, setTaxPercent] = useState(String((products[0]?.gstRate || 0) * 100));
-  const [platform, setPlatform] = useState<Platform>("Meesho");
-  const [customerState, setCustomerState] = useState("");
-  const [placeCode, setPlaceCode] = useState("");
-  const [documentDate, setDocumentDate] = useState("");
+  const initialProduct = products.find((product) => product.id === initialOrder?.productId) ?? products[0];
+  const [productId, setProductId] = useState(initialProduct?.id || "");
+  const [qty, setQty] = useState(String(initialOrder?.quantity ?? 1));
+  const [gross, setGross] = useState(String(initialOrder?.grossUnitPrice ?? initialProduct?.sellingPrice ?? 0));
+  const [discount, setDiscount] = useState(String(initialOrder?.discount ?? 0));
+  const [hsn, setHsn] = useState(initialProduct?.hsn || "");
+  const [taxPercent, setTaxPercent] = useState(String(Number(((initialProduct?.gstRate || 0) * 100).toFixed(4))));
+  const [platform, setPlatform] = useState<Platform>(initialOrder?.platform ?? "Meesho");
+  const [customerState, setCustomerState] = useState(initialOrder?.customerState ?? "");
+  const [placeCode, setPlaceCode] = useState(initialOrder?.placeOfSupplyCode ?? "");
+  const [documentDate, setDocumentDate] = useState(initialDate);
   const [documentNumber, setDocumentNumber] = useState("");
-  const [paymentStatus, setPaymentStatus] = useState<"pending" | "paid">("pending");
-  const [orderId, setOrderId] = useState("");
-  const [linkedOrderId, setLinkedOrderId] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState<"pending" | "paid">(initialOrder?.paidDate ? "paid" : "pending");
+  const [orderId, setOrderId] = useState(initialOrder?.orderReference ?? "");
+  const [linkedOrderId, setLinkedOrderId] = useState(initialOrder?.id ?? "");
   const [error, setError] = useState("");
 
   const selected = products.find((product) => product.id === productId);
@@ -1143,7 +1317,7 @@ function SaleModal({
         if (result) setError(result);
       }}>
         <div>
-          <label className={labelClass} htmlFor="sale-link-order">Link existing marketplace order (optional)</label>
+          <label className={labelClass} htmlFor="sale-link-order">Link existing order (optional)</label>
           <select id="sale-link-order" className={inputClass} value={linkedOrderId} onChange={(event) => linkOrder(event.target.value)}>
             <option value="">Enter details manually</option>
             {availableOrders.map((order) => <option key={order.id} value={order.id}>
@@ -1181,7 +1355,7 @@ function SaleModal({
         </div>
         <div>
           <label className={labelClass} htmlFor="sale-product">Product</label>
-          <select id="sale-product" className={inputClass} value={productId} onChange={(event) => {
+          <select id="sale-product" className={inputClass} disabled={Boolean(linkedOrderId)} value={productId} onChange={(event) => {
             setProductId(event.target.value);
             const product = products.find((item) => item.id === event.target.value);
             if (product) {
@@ -1208,7 +1382,7 @@ function SaleModal({
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className={labelClass} htmlFor="sale-qty">Quantity</label>
-            <input id="sale-qty" type="number" min="1" step="1" required className={inputClass} value={qty}
+            <input id="sale-qty" type="number" min="1" step="1" required readOnly={Boolean(linkedOrderId)} className={inputClass} value={qty}
               onChange={(event) => setQty(event.target.value)} />
           </div>
           <div>

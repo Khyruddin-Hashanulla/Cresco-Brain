@@ -17,11 +17,9 @@ import {
   Badge,
   Card,
   CardHeader,
-  Label,
   PageHeader,
   StatCard,
   inputClass,
-  labelClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from "@/components/ui";
@@ -31,11 +29,16 @@ import {
   formatINR,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
+import { todayLocalDate } from "@/lib/returns";
+import type { Expense, ExpensePaymentStatus, NewExpenseInput, PurchasePaymentMethod } from "@/lib/types";
 
 export default function ExpensesPage() {
-  const { state, recordExpense } = useDemo();
+  const { state, recordExpense, updateExpense, markExpensePaid } = useDemo();
   const [modalOpen, setModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [payExpenseId, setPayExpenseId] = useState<string | null>(null);
+  const [editExpenseId, setEditExpenseId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [paymentModeFilter, setPaymentModeFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
@@ -52,11 +55,12 @@ export default function ExpensesPage() {
   const filteredExpenses = expenses.filter((expense) =>
     (typeFilter === "all" || expense.type === typeFilter)
     && (paymentModeFilter === "all" || expense.paymentMode === paymentModeFilter)
+    && (statusFilter === "all" || expenseStatus(expense) === statusFilter)
     && (!fromDate || expense.date >= fromDate)
     && (!toDate || expense.date <= toDate),
   );
   const filteredExpenseTotal = filteredExpenses.reduce((total, expense) => total + expense.amount, 0);
-  const hasExpenseFilters = typeFilter !== "all" || paymentModeFilter !== "all" || Boolean(fromDate || toDate);
+  const hasExpenseFilters = typeFilter !== "all" || paymentModeFilter !== "all" || statusFilter !== "all" || Boolean(fromDate || toDate);
   const canManage = can(state.role, "manage:expenses");
 
   return (
@@ -70,7 +74,7 @@ export default function ExpensesPage() {
             <button
               type="button"
               className={primaryButtonClass}
-              onClick={() => setModalOpen(true)}
+              onClick={() => { setEditExpenseId(null); setModalOpen(true); }}
             >
               <Plus className="size-4" aria-hidden />
               Add expense
@@ -103,14 +107,14 @@ export default function ExpensesPage() {
         <StatCard
           label="Operating expenses"
           value={formatINR(cash.expenses)}
-          detail={`${expenses.length} entries`}
+          detail={`${expenses.length} entries · ${expenses.filter((expense) => expenseStatus(expense) === "unpaid").length} unpaid`}
           icon={Receipt}
           tone="neutral"
         />
         <StatCard
           label="Cash received"
           value={formatINR(cash.cashIn - cash.refunds)}
-          detail="Paid invoices and recorded marketplace payouts less refunds"
+          detail="Recorded receipts and payouts less refunds"
           icon={Banknote}
           tone="success"
         />
@@ -127,7 +131,7 @@ export default function ExpensesPage() {
         <Card>
           <CardHeader
             title="Expense register"
-            description="Include in cash flow is explicit; an expense can exist for P&L without reducing the cash ledger."
+            description="Record paid, unpaid or settlement-deducted costs. Cash updates on the payment date."
           />
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-outline-variant px-5 py-3">
             <p className="text-[12px] text-on-surface-variant">
@@ -156,7 +160,13 @@ export default function ExpensesPage() {
                   {paymentModes.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
                 </select>
               </label>
-              {hasExpenseFilters ? <button type="button" className={secondaryButtonClass} onClick={() => { setTypeFilter("all"); setPaymentModeFilter("all"); setFromDate(""); setToDate(""); }}>Clear filters</button> : null}
+              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant">Payment status
+                <select className={inputClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                  <option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option>
+                  <option value="settlement">Settlement / excluded</option>
+                </select>
+              </label>
+              {hasExpenseFilters ? <button type="button" className={secondaryButtonClass} onClick={() => { setTypeFilter("all"); setPaymentModeFilter("all"); setFromDate(""); setToDate(""); setStatusFilter("all"); }}>Clear filters</button> : null}
             </div>
           </div>
           {expenses.length === 0 ? (
@@ -180,8 +190,9 @@ export default function ExpensesPage() {
                   <th className="px-5 py-2.5 font-bold">Date</th>
                   <th className="px-3 py-2.5 font-bold">Type</th>
                   <th className="px-3 py-2.5 font-bold">Description</th>
-                  <th className="px-3 py-2.5 font-bold">Mode</th>
+                  <th className="px-3 py-2.5 font-bold">Payment</th>
                   <th className="px-5 py-2.5 text-right font-bold">Amount</th>
+                  {canManage ? <th className="px-3 py-2.5 font-bold">Action</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant">
@@ -194,10 +205,20 @@ export default function ExpensesPage() {
                       <Badge tone="neutral">{expense.type}</Badge>
                     </td>
                     <td className="px-3 py-3 text-on-surface">{expense.description}</td>
-                    <td className="px-3 py-3 text-on-surface-variant">{expense.paymentMode}</td>
+                    <td className="px-3 py-3 text-on-surface-variant">
+                      <Badge tone={expenseStatus(expense) === "paid" ? "success" : expenseStatus(expense) === "unpaid" ? "warning" : "neutral"}>
+                        {expenseStatus(expense) === "paid" ? "Paid" : expenseStatus(expense) === "unpaid" ? "Unpaid" : "Settlement / excluded"}
+                      </Badge>
+                      {expenseStatus(expense) === "paid" ? <p className="mt-1 text-xs">{expense.paymentMode} · {formatDate(expense.paymentDate ?? expense.date)}</p> : null}
+                    </td>
                     <td className="px-5 py-3 text-right font-bold tabular-nums">
                       {formatINR(expense.amount)}
                     </td>
+                    {canManage ? <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+                      {expenseStatus(expense) === "unpaid" ? <button type="button" className={secondaryButtonClass} onClick={() => setPayExpenseId(expense.id)}>Record payment</button> : null}
+                      {(expense.paymentStatus || expense.includeInCashFlow) ? <button type="button" className={secondaryButtonClass}
+                        onClick={() => { setEditExpenseId(expense.id); setModalOpen(true); }}>Edit</button> : null}
+                    </div></td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -249,16 +270,29 @@ export default function ExpensesPage() {
         </Card>
       </section>
 
-      <ExpenseModal
-        open={modalOpen}
+      {modalOpen ? <ExpenseModal
+        open
+        initialDate={todayLocalDate()}
+        expense={state.expenses.find((item) => item.id === editExpenseId)}
         onClose={() => setModalOpen(false)}
         isDemo={state.workspace.isDemo}
         onSave={(input) => {
-          recordExpense(input);
+          if (!(editExpenseId ? updateExpense(editExpenseId, input) : recordExpense(input))) return false;
           setModalOpen(false);
-          setNotice(state.workspace.isDemo ? "Expense added to the demo cash ledger." : "Expense saved to your Supabase workspace.");
+          setNotice(editExpenseId ? "Expense updated. Cash and reports have been recalculated." : "Expense recorded. Cash and reports have been updated.");
+          return true;
         }}
-      />
+      /> : null}
+      {payExpenseId ? (() => {
+        const expense = state.expenses.find((item) => item.id === payExpenseId);
+        if (!expense) return null;
+        return <ExpensePaymentModal expense={expense} onClose={() => setPayExpenseId(null)} onSave={(date, method) => {
+          if (!markExpensePaid(expense.id, date, method)) return false;
+          setPayExpenseId(null);
+          setNotice("Payment recorded. Cash balance updated.");
+          return true;
+        }} />;
+      })() : null}
     </div>
   );
 }
@@ -290,142 +324,109 @@ function CashRow({
   );
 }
 
-function ExpenseModal({
-  open,
-  onClose,
-  onSave,
-  isDemo,
-}: {
+const EXPENSE_METHODS: PurchasePaymentMethod[] = ["Cash", "UPI", "Bank Transfer", "NEFT / RTGS / IMPS", "Cheque", "Other"];
+
+function expenseStatus(expense: Expense): ExpensePaymentStatus {
+  return expense.paymentStatus ?? (expense.includeInCashFlow ? "paid" : "settlement");
+}
+
+function ExpenseModal({ onClose, onSave, isDemo, initialDate, expense }: {
   open: boolean;
   onClose: () => void;
   isDemo: boolean;
-  onSave: (input: {
-    date: string;
-    type: string;
-    description: string;
-    amount: number;
-    paymentMode: "Cash" | "UPI" | "Bank Transfer";
-  }) => void;
+  initialDate: string;
+  expense?: Expense;
+  onSave: (input: NewExpenseInput) => boolean;
 }) {
-  const [date, setDate] = useState("");
-  const [type, setType] = useState("Packaging");
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Bank Transfer">("Cash");
+  const [date, setDate] = useState(expense?.date ?? initialDate);
+  const [type, setType] = useState(expense?.type ?? "Packaging");
+  const [description, setDescription] = useState(expense?.description ?? "");
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
+  const [paymentStatus, setPaymentStatus] = useState<ExpensePaymentStatus>(expense ? expenseStatus(expense) : "paid");
+  const [paymentDate, setPaymentDate] = useState(expense?.paymentDate ?? "");
+  const [paymentMode, setPaymentMode] = useState<PurchasePaymentMethod>(expense?.paymentMode ?? "Cash");
+  const [error, setError] = useState("");
 
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={isDemo ? "Add a demo expense" : "Record an expense"}
-      description={isDemo ? "Expenses are cash-flow items by default. Demo only." : "Record an expense in your workspace and include it in cash flow."}
-    >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const amountValue = Number(amount);
-            if (amountValue <= 0) {
-              return;
-            }
-            onSave({
-              date,
-              type,
-              description: description.trim() || type,
-              amount: amountValue,
-              paymentMode,
-            });
-          }}
-        >
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={labelClass} htmlFor="expense-date">
-              Date
-            </label>
-            <input
-              id="expense-date"
-              type="date"
-              className={inputClass}
-              value={date}
-              required
-              onChange={(event) => setDate(event.target.value)}
-            />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="expense-type">
-              Type
-            </label>
-            <select
-              id="expense-type"
-              className={inputClass}
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-            >
-              {["Packaging", "Travel", "CA Fees", "Transport", "Porter", "Other"].map(
-                (item) => (
-                  <option key={item}>{item}</option>
-                ),
-              )}
-            </select>
-          </div>
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="expense-description">
-            Description
-          </label>
-          <input
-            id="expense-description"
-            className={inputClass}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="e.g. Packaging tape and boxes"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label className={labelClass} htmlFor="expense-amount">
-              Amount (₹)
-            </Label>
-            <input
-              id="expense-amount"
-              type="number"
-              min="0.01"
-              step="0.01"
-              className={inputClass}
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-            <p className="mt-1 text-[10px] text-on-surface-variant">
-              Must be greater than 0
-            </p>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="expense-mode">
-              Payment mode
-            </label>
-            <select
-              id="expense-mode"
-              className={inputClass}
-              value={paymentMode}
-              onChange={(event) =>
-                setPaymentMode(event.target.value as "Cash" | "UPI" | "Bank Transfer")
-              }
-            >
-              <option>Cash</option>
-              <option>UPI</option>
-              <option>Bank Transfer</option>
-            </select>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
-          <button type="button" className={secondaryButtonClass} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className={primaryButtonClass}>
-            Add expense
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
+  return <Modal open onClose={onClose} title={expense ? "Edit expense" : isDemo ? "Add a demo expense" : "Record an expense"}
+    description="Enter the cost once. Choose how it was paid to keep cash accurate.">
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      const saved = onSave({
+        date, type, description, amount: Number(amount), paymentMode: paymentStatus === "paid" ? paymentMode : "Other",
+        paymentStatus, paymentDate: paymentStatus === "paid" ? paymentDate || date : undefined,
+      });
+      if (!saved) setError("Check the date and amount, then try again.");
+    }}>
+      {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Expense date
+          <input className={inputClass} type="date" required max={initialDate} value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Category
+          <select className={inputClass} value={type} onChange={(event) => setType(event.target.value)}>
+            {[...new Set(["Packaging", "Transport", "Travel", "CA Fees", "Porter", "Rent", "Utilities", "Return shipping fee", "Other", type])].map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Amount (₹)
+          <input className={inputClass} type="number" min="0.01" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Enter amount" />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Payment
+          <select className={inputClass} value={paymentStatus} onChange={(event) => setPaymentStatus(event.target.value as ExpensePaymentStatus)}>
+            <option value="paid">Paid separately</option><option value="unpaid">Pay later</option>
+            <option value="settlement">Deducted from marketplace payout</option>
+          </select>
+        </label>
+      </div>
+      <label className="grid gap-1 text-sm font-semibold">Description (optional)
+        <input className={inputClass} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Packing boxes" />
+      </label>
+      {paymentStatus === "paid" ? <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Payment date
+          <input className={inputClass} type="date" required max={initialDate} value={paymentDate || date} onChange={(event) => setPaymentDate(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Payment method
+          <select className={inputClass} value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as PurchasePaymentMethod)}>
+            {EXPENSE_METHODS.map((method) => <option key={method}>{method}</option>)}
+          </select>
+        </label>
+      </div> : <p className="text-xs text-on-surface-variant">{paymentStatus === "unpaid"
+        ? "The expense is recorded now. Cash changes when you record its payment."
+        : "The cost is recorded. Cash is not deducted again because it is included in the payout."}</p>}
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+        <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
+        <button type="submit" className={primaryButtonClass}>{expense ? "Save changes" : "Save expense"}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+function ExpensePaymentModal({ expense, onClose, onSave }: {
+  expense: Expense;
+  onClose: () => void;
+  onSave: (date: string, method: PurchasePaymentMethod) => boolean;
+}) {
+  const today = todayLocalDate();
+  const [date, setDate] = useState(today);
+  const [method, setMethod] = useState<PurchasePaymentMethod>("Cash");
+  const [error, setError] = useState("");
+  return <Modal open onClose={onClose} title="Record expense payment" description={`${expense.type} · ${formatINR(expense.amount)}`}>
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      if (!onSave(date, method)) setError("Payment could not be recorded. Check the date and expense status.");
+    }}>
+      {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
+      <label className="grid gap-1 text-sm font-semibold">Payment date
+        <input className={inputClass} type="date" required max={today} value={date} onChange={(event) => setDate(event.target.value)} />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Payment method
+        <select className={inputClass} value={method} onChange={(event) => setMethod(event.target.value as PurchasePaymentMethod)}>
+          {EXPENSE_METHODS.map((item) => <option key={item}>{item}</option>)}
+        </select>
+      </label>
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+        <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
+        <button type="submit" className={primaryButtonClass}>Save payment</button>
+      </div>
+    </form>
+  </Modal>;
 }

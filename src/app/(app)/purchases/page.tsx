@@ -46,6 +46,8 @@ import {
   calculatePurchaseLine,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
+import { todayLocalDate } from "@/lib/returns";
+import { isProvisionalPurchaseReference } from "@/lib/purchase-reference";
 import type {
   NewPurchaseInput,
   NewPurchaseLineInput,
@@ -117,7 +119,7 @@ export default function PurchasesPage() {
     0,
   );
   const canManage = can(state.role, "manage:purchases");
-  const billsMissingReference = allPurchases.filter(p => !p.invoiceNo.trim() || p.invoiceNo.trim().toLowerCase() === "nil").length;
+  const billsMissingReference = allPurchases.filter(p => isProvisionalPurchaseReference(p.invoiceNo)).length;
   const referenceCorrectionAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
   const filteredPurchaseTotal = purchases.reduce((total, purchase) => total + purchaseTotal(purchase), 0);
   const filteredUnits = purchases.reduce((total, purchase) => total + purchase.lines.reduce((lineTotal, line) => lineTotal + line.qty, 0), 0);
@@ -182,11 +184,6 @@ export default function PurchasesPage() {
                 <Plus className="size-4" aria-hidden />
                 Add a Product First
               </Link>
-            ) : activeSuppliers.length === 0 ? (
-              <button type="button" className={primaryButtonClass} onClick={() => openSupplierForm()}>
-                <Plus className="size-4" aria-hidden />
-                Add a supplier first
-              </button>
             ) : (
               <button type="button" className={primaryButtonClass} onClick={() => setModalOpen(true)}>
                 <Plus className="size-4" aria-hidden />
@@ -210,8 +207,8 @@ export default function PurchasesPage() {
           {notice}
         </div>
       ) : null}
-      {!referenceCorrectionAvailable && state.purchases.some((purchase) => !purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? (
-        <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Legacy bill reference corrections are temporarily disabled until database migration 0008 is applied. Existing bills remain unchanged.</div>
+      {!referenceCorrectionAvailable && state.purchases.some((purchase) => isProvisionalPurchaseReference(purchase.invoiceNo)) ? (
+        <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Bill reference corrections are temporarily disabled until the required database migrations are applied. Existing bills remain unchanged.</div>
       ) : null}
 
       {activeProducts.length === 0 ? (
@@ -394,10 +391,11 @@ export default function PurchasesPage() {
                       </p>
                     </td>
                     <td className="px-3 py-3 text-right">
+                      {canManage && due > 0 ? <button type="button" className={secondaryButtonClass} onClick={() => setPaymentPurchaseId(purchase.id)}>Record payment</button> : null}
                       <details className="relative inline-block text-left">
                         <summary className="cursor-pointer list-none whitespace-nowrap rounded-lg border border-outline-variant px-3 py-2 text-xs font-semibold hover:bg-surface-container-low">Actions</summary>
                         <div className="absolute right-0 z-20 flex min-w-48 flex-col gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-2 shadow-lg">
-                          {canManage && referenceCorrectionAvailable && (!purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil") ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
+                          {canManage && referenceCorrectionAvailable && (isProvisionalPurchaseReference(purchase.invoiceNo)) ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
                           <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setDetailsPurchaseId(purchase.id)}>
                             Payment history
                           </button>
@@ -584,9 +582,10 @@ export default function PurchasesPage() {
         )}
       </section>
 
-      <PurchaseModal
-        key={`${activeSuppliers.length}-${activeProducts.length}-${modalOpen}`}
-        open={modalOpen}
+      {modalOpen ? <PurchaseModal
+        open
+        initialDate={todayLocalDate()}
+        onCreateSupplier={(name) => createSupplier({ name, area: "", contact: "", supplyType: "Product" })}
         onClose={() => setModalOpen(false)}
         suppliers={activeSuppliers.map((supplier) => ({ id: supplier.id, name: supplier.name }))}
         products={activeProducts.map((product) => ({
@@ -610,7 +609,7 @@ export default function PurchasesPage() {
           );
           return true;
         }}
-      />
+      /> : null}
       {detailsPurchaseId ? (() => {
         const purchase = state.purchases.find((item) => item.id === detailsPurchaseId);
         if (!purchase) return null;
@@ -701,12 +700,12 @@ function lineKey() {
 }
 
 function makeLine(products: ProductOption[], key = lineKey()): LineDraft {
-  const product = products[0];
+  const product = products.length === 1 ? products[0] : undefined;
   return {
     key,
     productId: product?.id ?? "",
     qty: "1",
-    unitCost: String(product?.purchasePrice ?? 0),
+    unitCost: product ? String(product.purchasePrice) : "",
     gstRate: String(round2((product?.gstRate ?? 0) * 100)),
     gstTreatment: "added",
   };
@@ -719,17 +718,26 @@ function PurchaseModal({
   suppliers,
   products,
   isDemo,
+  initialDate,
+  onCreateSupplier,
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (input: NewPurchaseInput) => boolean;
+  initialDate: string;
+  onCreateSupplier: (name: string) => string | null;
   suppliers: { id: string; name: string }[];
   products: ProductOption[];
   isDemo: boolean;
 }) {
-  const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? "");
+  const [supplierId, setSupplierId] = useState(suppliers.length === 1 ? suppliers[0].id : "");
+  const [addingSupplier, setAddingSupplier] = useState(false);
+  const [supplierName, setSupplierName] = useState("");
+  const [supplierError, setSupplierError] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
-  const [date, setDate] = useState("");
+  const [noBillNumber, setNoBillNumber] = useState(false);
+  const [date, setDate] = useState(initialDate);
+  const [payInFull, setPayInFull] = useState(false);
   const [initialPayment, setInitialPayment] = useState<{
     amount: number;
     paymentDate: string;
@@ -756,6 +764,7 @@ function PurchaseModal({
   const taxableTotal = round2(lineNumbers.reduce((total, line) => total + line.taxable, 0));
   const gstTotal = round2(lineNumbers.reduce((total, line) => total + line.gstAmount, 0));
   const invoiceTotal = round2(taxableTotal + gstTotal);
+  const paidNow = initialPayment ? (payInFull ? invoiceTotal : initialPayment.amount) : 0;
 
   return (
     <Modal
@@ -782,7 +791,7 @@ function PurchaseModal({
             setFormError("Enter the invoice date.");
             return;
           }
-          if (!invoiceNo.trim() || invoiceNo.trim().toLowerCase() === "nil") {
+          if (!noBillNumber && (!invoiceNo.trim() || invoiceNo.trim().toLowerCase() === "nil")) {
             setFormError("Enter the supplier invoice number or an approved internal bill reference.");
             return;
           }
@@ -805,9 +814,9 @@ function PurchaseModal({
               return;
             }
             const calculated = lineNumbers[index];
-            parsed.push({ productId: line.productId, qty, unitCost: calculated.unitCost, gstRate: line.gstTreatment === "none" ? 0 : gstRate / 100, gstTreatment: line.gstTreatment, taxable: calculated.taxable, gstAmount: calculated.gstAmount, total: calculated.total });
+            parsed.push({ productId: line.productId, qty, unitCost: calculated.unitCost, gstRate: line.gstTreatment === "none" ? 0 : gstRate / 100, gstTreatment: gstRate === 0 ? "none" : line.gstTreatment, taxable: calculated.taxable, gstAmount: calculated.gstAmount, total: calculated.total });
           }
-          const ip = initialPayment;
+          const ip = initialPayment ? { ...initialPayment, amount: paidNow } : undefined;
           if (ip) {
             if (!Number.isFinite(ip.amount) || ip.amount <= 0) {
               setFormError("Enter a valid payment amount.");
@@ -828,7 +837,7 @@ function PurchaseModal({
           }
           const saved = onSave({
             supplierId,
-            invoiceNo: invoiceNo.trim(),
+            invoiceNo: noBillNumber ? `INTERNAL-${crypto.randomUUID().toUpperCase()}` : invoiceNo.trim(),
             date,
             lines: parsed,
             initialPayment: ip
@@ -862,7 +871,7 @@ function PurchaseModal({
               required
               onChange={(event) => setSupplierId(event.target.value)}
             >
-              {suppliers.length === 0 ? <option value="">No active supplier</option> : null}
+              <option value="">Choose a supplier</option>
               {suppliers.map((supplier) => (
                 <option key={supplier.id} value={supplier.id}>
                   {supplier.name}
@@ -871,15 +880,17 @@ function PurchaseModal({
             </select>
           </div>
           <div>
-            <label className={labelClass} htmlFor="purchase-bill">Bill no.</label>
+            <label className={labelClass} htmlFor="purchase-bill">Bill number</label>
             <input
               id="purchase-bill"
               className={inputClass}
               value={invoiceNo}
               onChange={(event) => setInvoiceNo(event.target.value)}
               placeholder="Supplier invoice number"
-              required
+              required={!noBillNumber}
+              disabled={noBillNumber}
             />
+            <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={noBillNumber} onChange={(event) => setNoBillNumber(event.target.checked)} /> No bill number available</label>
           </div>
           <div>
             <label className={labelClass} htmlFor="purchase-date">Invoice date</label>
@@ -894,33 +905,24 @@ function PurchaseModal({
           </div>
         </div>
 
-        {initialPayment ? (
-          <div className="my-4 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className={labelClass} htmlFor="purchase-amount">Initial payment (₹)</label>
-              <input id="purchase-amount" type="number" min="0.01" max={invoiceTotal} step="0.01" className={inputClass} value={initialPayment.amount || ""} onChange={(event) => setInitialPayment({ ...initialPayment, amount: Number(event.target.value) })} required />
+        <div className="rounded-lg border border-outline-variant p-3">
+          {!addingSupplier ? <button type="button" className={secondaryButtonClass} onClick={() => setAddingSupplier(true)}>Add a new supplier</button> : <div className="space-y-2">
+            <label className="grid gap-1 text-sm font-semibold">Supplier name
+              <input className={inputClass} value={supplierName} onChange={(event) => setSupplierName(event.target.value)} placeholder="Enter supplier name" onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+            </label>
+            {supplierError ? <p role="alert" className="text-xs text-error">{supplierError}</p> : null}
+            <div className="flex gap-2">
+              <button type="button" className={primaryButtonClass} onClick={() => {
+                const id = onCreateSupplier(supplierName.trim());
+                if (!id) { setSupplierError("Enter a unique supplier name."); return; }
+                setSupplierId(id); setAddingSupplier(false); setSupplierName(""); setSupplierError("");
+              }}>Save supplier</button>
+              <button type="button" className={secondaryButtonClass} onClick={() => { setAddingSupplier(false); setSupplierError(""); }}>Cancel</button>
             </div>
-            <div>
-              <label className={labelClass} htmlFor="purchase-method">Payment method</label>
-              <select id="purchase-method" className={inputClass} value={initialPayment.method} onChange={(event) => setInitialPayment({ ...initialPayment, method: event.target.value as PurchasePaymentMethod })}>
-                <option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>NEFT / RTGS / IMPS</option><option>Cheque</option><option>Other</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelClass} htmlFor="purchase-date2">Payment date</label>
-              <input id="purchase-date2" type="date" className={inputClass} value={initialPayment.paymentDate} onChange={(event) => setInitialPayment({ ...initialPayment, paymentDate: event.target.value })} required />
-            </div>
-            <div>
-              <label className={labelClass} htmlFor="purchase-reference">Transaction / cheque reference{initialPayment.method === "Cash" ? " (optional)" : ""}</label>
-              <input id="purchase-reference" className={inputClass} value={initialPayment.reference ?? ""} onChange={(event) => setInitialPayment({ ...initialPayment, reference: event.target.value || undefined })} required={initialPayment.method !== "Cash"} />
-            </div>
-            <div className="sm:col-span-2">
-              <label className={labelClass} htmlFor="purchase-notes">Notes (optional)</label>
-              <textarea id="purchase-notes" className={inputClass} rows={2} value={initialPayment.notes ?? ""} onChange={(event) => setInitialPayment({ ...initialPayment, notes: event.target.value || undefined })} />
-            </div>
-          </div>
-        ) : null}
+          </div>}
+        </div>
 
+        <p className="text-xs text-on-surface-variant">Add products that have physically arrived. Saving adds these units to stock.</p>
         <div className="rounded-lg border border-outline-variant">
           <div className="flex items-center justify-between gap-2 border-b border-outline-variant bg-surface-container-low px-3 py-2">
             <p className="text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
@@ -956,6 +958,7 @@ function PurchaseModal({
                         });
                       }}
                     >
+                      <option value="">Choose a product</option>
                       {products.map((product) => (
                         <option key={product.id} value={product.id}>
                           {product.sku} · {product.name}
@@ -977,7 +980,7 @@ function PurchaseModal({
                     />
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor={`line-cost-${line.key}`}>Unit price (₹)</label>
+                    <label className={labelClass} htmlFor={`line-cost-${line.key}`}>{line.gstTreatment === "included" ? "Unit price incl. GST (₹)" : "Unit price before GST (₹)"}</label>
                     <input
                       id={`line-cost-${line.key}`}
                       type="number"
@@ -1045,13 +1048,41 @@ function PurchaseModal({
           </div>
         </div>
 
-        <div className="rounded-lg border border-outline-variant p-3">
-          {!initialPayment ? (
-            <button type="button" className={secondaryButtonClass} onClick={() => setInitialPayment({ amount: 0, paymentDate: new Date().toISOString().slice(0, 10), method: "Cash" })}>
-              <Plus className="size-3.5" aria-hidden /> Add initial payment
-            </button>
-          ) : <button type="button" className={secondaryButtonClass} onClick={() => setInitialPayment(undefined)}>Remove initial payment</button>}
-          <p className="mt-2 text-[11px] text-on-surface-variant">Payment status is calculated from payment records. You can record later payments from the bill history.</p>
+        <div className="space-y-3 rounded-lg border border-outline-variant p-3">
+          <label className="grid gap-1 text-sm font-semibold">Supplier payment
+            <select className={inputClass} value={!initialPayment ? "later" : payInFull ? "full" : "partial"} onChange={(event) => {
+              const choice = event.target.value;
+              setPayInFull(choice === "full");
+              setInitialPayment(choice === "later" ? undefined : {
+                amount: 0, paymentDate: date || initialDate, method: initialPayment?.method ?? "Cash",
+                reference: initialPayment?.reference,
+              });
+            }}>
+              <option value="later">Pay later</option>
+              <option value="full">Paid in full</option>
+              <option value="partial">Part paid</option>
+            </select>
+          </label>
+          {initialPayment ? <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm font-semibold">Amount paid (₹)
+              <input className={inputClass} type="number" min="0.01" max={invoiceTotal} step="0.01" required
+                readOnly={payInFull} value={payInFull ? invoiceTotal : initialPayment.amount || ""}
+                onChange={(event) => setInitialPayment({ ...initialPayment, amount: Number(event.target.value) })} />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Payment date
+              <input className={inputClass} type="date" required value={initialPayment.paymentDate}
+                onChange={(event) => setInitialPayment({ ...initialPayment, paymentDate: event.target.value })} />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Payment method
+              <select className={inputClass} value={initialPayment.method} onChange={(event) => setInitialPayment({ ...initialPayment, method: event.target.value as PurchasePaymentMethod })}>
+                <option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>NEFT / RTGS / IMPS</option><option>Cheque</option><option>Other</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Transaction reference{initialPayment.method === "Cash" ? " (optional)" : ""}
+              <input className={inputClass} required={initialPayment.method !== "Cash"} value={initialPayment.reference ?? ""}
+                onChange={(event) => setInitialPayment({ ...initialPayment, reference: event.target.value })} />
+            </label>
+          </div> : <p className="text-xs text-on-surface-variant">The bill will appear as unpaid. Record a payment when you pay the supplier.</p>}
         </div>
 
         <div className="grid gap-2 rounded-lg bg-surface-container-low p-3 text-[12px] leading-5 text-on-surface-variant sm:grid-cols-2">
@@ -1062,10 +1093,10 @@ function PurchaseModal({
           </div>
           <div>
             <p>Paid now <strong className="text-on-surface">{formatINR(
-              initialPayment ? initialPayment.amount : 0,
+              paidNow,
             )}</strong></p>
             <p>Outstanding <strong className="text-on-surface">{formatINR(
-              round2(invoiceTotal - (initialPayment ? initialPayment.amount : 0)),
+              round2(invoiceTotal - paidNow),
             )}</strong></p>
             <p className="text-[11px]">
               {isDemo ? "Demo only." : "This entry will be saved to your Supabase workspace."}
@@ -1098,7 +1129,7 @@ function PaymentMetric({ label, value }: { label: string; value: string }) {
 function PurchaseReferenceModal({ open, purchaseLabel, onClose, onSave }: { open: boolean; purchaseLabel: string; onClose: () => void; onSave: (invoiceNo: string) => boolean }) {
   const [invoiceNo, setInvoiceNo] = useState("");
   const [error, setError] = useState("");
-  return <Modal open={open} title="Add supplier bill reference" description={`${purchaseLabel} · This corrects the legacy “Nil” reference only.`} onClose={onClose}>
+  return <Modal open={open} title="Add supplier bill reference" description={`${purchaseLabel} · Replace the temporary reference with the supplier invoice number.`} onClose={onClose}>
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       const value = invoiceNo.trim();
@@ -1128,8 +1159,8 @@ function RecordPaymentModal({
   onClose: () => void;
   onSave: (input: NewPurchasePaymentInput) => boolean;
 }) {
-  const [amount, setAmount] = useState("");
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [amount, setAmount] = useState(String(outstanding));
+  const [paymentDate, setPaymentDate] = useState(todayLocalDate());
   const [method, setMethod] = useState<PurchasePaymentMethod>("Cash");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
