@@ -6,10 +6,7 @@ import {
   ArrowRight,
   BadgeIndianRupee,
   Check,
-  FileText,
-  PackageOpen,
   ShieldCheck,
-  Wallet,
 } from "lucide-react";
 import { useDemo } from "@/components/demo-provider";
 import {
@@ -17,26 +14,25 @@ import {
   Badge,
   Card,
   CardHeader,
-  PageHeader,
-  StatCard,
   secondaryButtonClass,
 } from "@/components/ui";
 import {
   buildGstSummary,
   computeDashboard,
-  computeCashPosition,
   documentTotals,
   formatDate,
   formatINR,
   formatMonth,
-  financialQuarterBounds,
   latestActivityMonth,
+  monthBounds,
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
+import { DashboardOverview, DashboardActions } from "@/components/dashboard-overview";
 import { buildOrderSalesReport } from "@/lib/order-sales-report";
 
 export default function DashboardPage() {
   const { state, dismissPricingDefaultsPrompt } = useDemo();
+  const [selectedMonth, setSelectedMonth] = useState("");
   const [today, setToday] = useState("1970-01-01");
   const showPricingDefaultsPrompt = state.role === "owner" && state.workspace.settings?.pricing_defaults_prompt_pending === true;
 
@@ -51,12 +47,11 @@ export default function DashboardPage() {
     return <AccessDenied role={ROLE_LABELS[state.role]} />;
   }
 
-  const quarter = financialQuarterBounds(latestActivityMonth(state));
-  const from = quarter?.from ?? state.workspace.periodStart;
-  const to = quarter?.to ?? state.workspace.periodStart;
-  const openingCash = state.workspace.settings?.pricing_defaults?.openingCash ?? state.workspace.capital;
+  const month = selectedMonth || latestActivityMonth(state);
+  const range = monthBounds(month);
+  const from = range?.from ?? state.workspace.periodStart;
+  const to = range?.to ?? state.workspace.periodStart;
   const metrics = computeDashboard(state, from, to);
-  const cash = computeCashPosition(state);
   const gst = buildGstSummary(state, from, to);
   const setupSteps = [
     { title: "Add your products", detail: "Enter each product you sell.", href: "/products", done: state.products.some((product) => product.status === "active") },
@@ -68,12 +63,12 @@ export default function DashboardPage() {
   const recent = [
     ...metrics.documents.map((document) => ({
       key: `document-${document.id}`, reference: document.documentNumber, date: document.documentDate,
-      platform: document.platform, kind: document.type === "credit_note" ? "Credit note" : "Tax invoice",
+      platform: document.platform, product: document.lines.map(line => line.description).join(", "), kind: document.type === "credit_note" ? "Credit note" : "Tax invoice",
       status: document.type === "credit_note" ? "Credit" : document.settlementStatus,
       total: documentTotals(document).total * (document.type === "credit_note" ? -1 : 1),
     })),
     ...metrics.paidOrdersActivity.map((order) => ({
-      key: `${order.type}-${order.id}`, reference: order.reference, date: order.date, platform: order.platform,
+      key: `${order.type}-${order.id}`, reference: order.reference, date: order.date, platform: order.platform, product: state.products.find(p => p.id === state.orders.find(o => o.id === order.id)?.productId)?.name ?? "—",
       kind: order.type === "paid_order" ? "Paid order · no issued invoice" : "Order return · no credit note",
       status: order.type === "paid_order" ? "Paid" : "Returned", total: order.total,
     })),
@@ -95,24 +90,17 @@ export default function DashboardPage() {
           </section>
         </div>
       ) : null}
-      <PageHeader
-        eyebrow={`${quarter?.label ?? "Current quarter"} · ${state.workspace.isDemo ? "demo draft" : "draft"}`}
-        title="Business at a glance"
-        description={`${state.workspace.name} · ${formatDate(from)} to ${formatDate(to)}. GST documents are dated, not grouped by order date, so November credit notes stay in November.`}
-        actions={
-          <>
-            <Link href="/ca-pack" className={secondaryButtonClass}>
-              <FileText className="size-4" aria-hidden />
-              Open CA pack
-            </Link>
-            <Link href="/sales" className={secondaryButtonClass}>
-              <ArrowRight className="size-4" aria-hidden />
-              Review sales
-            </Link>
-          </>
-        }
-      />
-
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#192b39]">Business overview</h1>
+          <p className="mt-1 text-sm text-[#526578]">{state.workspace.name} · Business performance for {formatMonth(month)}</p>
+          <label className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-[#526578]">Report month
+            <input type="month" value={month} onChange={e => { if (monthBounds(e.target.value)) setSelectedMonth(e.target.value); }}
+              className="rounded-lg border border-[#dce3e9] bg-white px-2 py-1.5 text-[#192b39]" />
+          </label>
+        </div>
+        <DashboardActions state={state} />
+      </div>
       {isReadOnly(state.role) ? (
         <div className="flex items-start gap-2 rounded-xl border border-[#cfe3ff] bg-[#edf6ff] px-4 py-3 text-[12px] leading-5 text-[#003352]">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -145,88 +133,128 @@ export default function DashboardPage() {
         </Card>
       ) : null}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Net sales"
-          value={formatINR(metrics.dashboardNetSales)}
-          detail={`Net documents ${formatINR(metrics.netSales)} · paid orders ${formatINR(metrics.paidOrdersSales)} · returns ${formatINR(metrics.paidOrdersReturns)}`}
-          icon={BadgeIndianRupee}
-          tone="primary"
-        />
-        <StatCard
-          label="Net output GST (draft)"
-          value={formatINR(metrics.netTax)}
-          detail={`Invoice GST less credit-note GST · taxable ${formatINR(metrics.netTaxable)}`}
-          icon={FileText}
-          tone="neutral"
-        />
-        <StatCard
-          label="Estimated cash position"
-          value={formatINR(cash.closingCash)}
-          detail={`Opening cash ${formatINR(openingCash)} · recorded payouts included${cash.missingMarketplaceReceipts || cash.incompletePayoutChecks ? " · payout data needs review" : ""}`}
-          icon={Wallet}
-          tone={cash.closingCash >= 0 ? "success" : "error"}
-        />
-        <StatCard
-          label="Stock attention"
-          value={`${metrics.lowStock.length} SKUs`}
-          detail={`Stock value ${formatINR(metrics.stockValue)} at average taxable acquisition cost`}
-          icon={PackageOpen}
-          tone={metrics.lowStock.length > 0 ? "warning" : "success"}
-        />
-      </section>
+      <DashboardOverview state={state} month={month} metrics={metrics} marketplace={marketplace} />
 
-      <p className="text-[12px] leading-5 text-on-surface-variant">
-        Net sales includes {metrics.paidOrdersOrderCount} paid orders without a matching issued invoice. The order value includes GST and uses the payment date. Recorded returns and RTO use the return date unless an issued credit note exists. GST and CA reports continue to use issued documents.
-      </p>
 
-      <Card>
-        <CardHeader
-          title="Order activity"
-          description={`Order-date activity for ${quarter?.label ?? "this period"}. Paid orders without a matching invoice also appear in Net sales by payment date.`}
-          action={
-            <div className="flex flex-wrap items-center gap-4">
-              {state.workspace.sellingPlatform === "Meesho" && !state.workspace.isDemo ? (
-                <Link href="/imports" className="text-[12px] font-bold text-primary hover:underline">Upload Meesho report</Link>
-              ) : null}
-              <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">Review orders</Link>
+      <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader
+            title="Recent sales activity"
+            description="Selected month’s issued documents and paid orders without an issued invoice."
+            action={
+              <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">
+                View all
+              </Link>
+            }
+          />
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-[13px]">
+              <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
+                <tr>
+                  <th className="px-5 py-2.5 font-bold">Reference</th>
+                  <th className="px-3 py-2.5 font-bold">Product</th>
+                  <th className="px-3 py-2.5 font-bold">Date</th>
+                  <th className="px-3 py-2.5 font-bold">Platform</th>
+                  <th className="px-3 py-2.5 font-bold">Status</th>
+                  <th className="px-5 py-2.5 text-right font-bold">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant">
+                {recent.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-8 text-center">
+                      <p className="text-[13px] font-semibold text-on-surface">No sales activity in this month.</p>
+                      <Link href="/sales" className="mt-3 inline-flex text-[12px] font-bold text-primary hover:underline">
+                        Record a sale / invoice
+                      </Link>
+                    </td>
+                  </tr>
+                ) : recent.map((entry) => {
+                  return (
+                    <tr key={entry.key} className="hover:bg-surface-container-low/60">
+                      <td className="px-5 py-3">
+                        <span className="font-mono text-[11px] text-on-surface">
+                          {entry.reference}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-on-surface-variant">
+                          {entry.kind}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-on-surface-variant">{entry.product}</td>
+                      <td className="px-3 py-3 text-on-surface-variant">
+                        {formatDate(entry.date)}
+                      </td>
+                      <td className="px-3 py-3 text-on-surface-variant">{entry.platform}</td>
+                      <td className="px-3 py-3">
+                        <Badge
+                          tone={
+                            entry.total < 0
+                              ? "warning"
+                              : entry.status === "settled" || entry.status === "Paid"
+                                ? "success"
+                                : "neutral"
+                          }
+                        >
+                          {entry.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3 text-right font-bold tabular-nums">
+                        {formatINR(entry.total)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Stock alerts"
+            description="Derived from purchases, invoices and only received returns."
+            action={
+              <Link href="/products" className="text-[12px] font-bold text-primary hover:underline">
+                Open stock
+              </Link>
+            }
+          />
+          <div className="space-y-3 px-5 py-4">
+            {metrics.lowStock.length === 0 ? (
+              <p className="text-[13px] text-on-surface-variant">
+                All products are above their minimum stock level.
+              </p>
+            ) : (
+              metrics.lowStock.map(({ product, current, status }) => (
+                <div
+                  key={product.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold text-on-surface">
+                      {product.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-on-surface-variant">
+                      {product.sku} · min {product.minStock}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-display text-[16px] font-bold tabular-nums text-warning">
+                      {current}
+                    </p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
+                      {status}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+            <div className="rounded-lg bg-success-container px-3 py-2 text-[12px] text-on-success-container">
+              Pending return stock is not added until inspection is confirmed.
             </div>
-          }
-        />
-        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Orders placed"
-            value={`${marketplace.placed}`}
-            detail={`${formatINR(marketplace.placedValue)} order value · includes cancelled`}
-            icon={PackageOpen}
-            tone="primary"
-          />
-          <StatCard
-            label="Delivered"
-            value={`${marketplace.delivered}`}
-            detail={`${marketplace.assumedDelivered} assumed from dispatch date`}
-            icon={ArrowRight}
-            tone="success"
-          />
-          <StatCard
-            label="Cancelled · returns · RTO"
-            value={`${marketplace.cancelled} · ${marketplace.customerReturns} · ${marketplace.rto}`}
-            detail="Order records by order date"
-            icon={PackageOpen}
-            tone="warning"
-          />
-          <StatCard
-            label="Estimated order profit"
-            value={formatINR(marketplace.estimatedProfit)}
-            detail="Management estimate from order, fee and product cost data"
-            icon={BadgeIndianRupee}
-            tone={marketplace.estimatedProfit >= 0 ? "success" : "error"}
-          />
-        </div>
-        {marketplace.missingCostCount > 0 ? <p className="mx-4 mb-4 rounded-lg bg-amber-100 p-3 text-sm text-amber-950">
-          Order profit is incomplete for {marketplace.missingCostCount} orders without a recorded positive product cost. Review purchases before relying on this estimate.
-        </p> : null}
-      </Card>
+          </div>
+        </Card>
+      </section>
 
       <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -299,124 +327,6 @@ export default function DashboardPage() {
                 ? "HSN 761510 on issued grinder invoices is preserved as issued, while the product master uses 850940. The mismatch is retained for CA review."
                 : "Review product HSN classifications and place of supply with your CA before filing. This dashboard is a working view, not a tax return."}
             </p>
-          </div>
-        </Card>
-      </section>
-
-      <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader
-            title="Recent sales activity"
-            description="This quarter’s issued documents and paid orders without an issued invoice."
-            action={
-              <Link href="/sales" className="text-[12px] font-bold text-primary hover:underline">
-                View all
-              </Link>
-            }
-          />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[13px]">
-              <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
-                <tr>
-                  <th className="px-5 py-2.5 font-bold">Reference</th>
-                  <th className="px-3 py-2.5 font-bold">Date</th>
-                  <th className="px-3 py-2.5 font-bold">Platform</th>
-                  <th className="px-3 py-2.5 font-bold">Status</th>
-                  <th className="px-5 py-2.5 text-right font-bold">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {recent.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-5 py-8 text-center">
-                      <p className="text-[13px] font-semibold text-on-surface">No sales activity in this quarter.</p>
-                      <Link href="/sales" className="mt-3 inline-flex text-[12px] font-bold text-primary hover:underline">
-                        Record a sale / invoice
-                      </Link>
-                    </td>
-                  </tr>
-                ) : recent.map((entry) => {
-                  return (
-                    <tr key={entry.key} className="hover:bg-surface-container-low/60">
-                      <td className="px-5 py-3">
-                        <span className="font-mono text-[11px] text-on-surface">
-                          {entry.reference}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] text-on-surface-variant">
-                          {entry.kind}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-on-surface-variant">
-                        {formatDate(entry.date)}
-                      </td>
-                      <td className="px-3 py-3 text-on-surface-variant">{entry.platform}</td>
-                      <td className="px-3 py-3">
-                        <Badge
-                          tone={
-                            entry.total < 0
-                              ? "warning"
-                              : entry.status === "settled" || entry.status === "Paid"
-                                ? "success"
-                                : "neutral"
-                          }
-                        >
-                          {entry.status}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-3 text-right font-bold tabular-nums">
-                        {formatINR(entry.total)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader
-            title="Stock alerts"
-            description="Derived from purchases, invoices and only received returns."
-            action={
-              <Link href="/products" className="text-[12px] font-bold text-primary hover:underline">
-                Open stock
-              </Link>
-            }
-          />
-          <div className="space-y-3 px-5 py-4">
-            {metrics.lowStock.length === 0 ? (
-              <p className="text-[13px] text-on-surface-variant">
-                All products are above their minimum stock level.
-              </p>
-            ) : (
-              metrics.lowStock.map(({ product, current, status }) => (
-                <div
-                  key={product.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-bold text-on-surface">
-                      {product.name}
-                    </p>
-                    <p className="font-mono text-[11px] text-on-surface-variant">
-                      {product.sku} · min {product.minStock}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-display text-[16px] font-bold tabular-nums text-warning">
-                      {current}
-                    </p>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
-                      {status}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-            <div className="rounded-lg bg-success-container px-3 py-2 text-[12px] text-on-success-container">
-              Pending return stock is not added until inspection is confirmed.
-            </div>
           </div>
         </Card>
       </section>

@@ -11,13 +11,18 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  WalletCards,
   Package,
   RefreshCw,
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Truck,
   Upload,
+  UserRoundCheck,
   Wallet,
   X,
 } from "lucide-react";
@@ -69,14 +74,21 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/sales",
-    label: "Sales",
+    label: "Sales & Orders",
     icon: ShoppingBag,
     permission: "view:sales",
     subtitle: "Invoices, credit notes and GST documents",
   },
   {
+    href: "/marketplace-summary",
+    label: "Marketplace Summary",
+    icon: Store,
+    permission: "view:sales",
+    subtitle: "Imported Meesho performance and settlement estimates",
+  },
+  {
     href: "/calculator",
-    label: "Calculator",
+    label: "Pricing Calculator",
     icon: Calculator,
     permission: "view:calculator",
     subtitle: "GST-inclusive break-even and margin",
@@ -90,7 +102,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/imports",
-    label: "Imports",
+    label: "Marketplace Imports",
     icon: Upload,
     permission: "view:imports",
     subtitle: "Staging, SKU mapping and reconciliation",
@@ -101,6 +113,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: FileText,
     permission: "view:ca",
     subtitle: "Draft Q3 review pack for your CA",
+  },
+  {
+    href: "/team-access",
+    label: "Team Access",
+    icon: UserRoundCheck,
+    permission: "view:settings",
+    subtitle: "Members, invitations and workspace roles",
   },
   {
     href: "/settings",
@@ -124,6 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { state, hydrated, connectionStatus, connectionError, setRole, resetDemo, signOut } = useDemo();
   const [moreOpen, setMoreOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     const configured = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -132,11 +152,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const allowed = useMemo(
-    () => NAV_ITEMS.filter((item) => can(state.role, item.permission) && (item.href !== "/imports" || IMPORTS_ENABLED)),
+    () => NAV_ITEMS.filter((item) => can(state.role, item.permission) && (item.href !== "/imports" || IMPORTS_ENABLED) && (item.href !== "/marketplace-summary" || state.role === "owner")),
     [state.role],
   );
-  const active =
-    NAV_ITEMS.find((item) => pathname === item.href) || NAV_ITEMS[0];
+  const isNavActive = (href: string) => pathname === href || (href === "/ca-pack" && pathname.startsWith("/ca-pack/")) || (href === "/settings" && pathname.startsWith("/settings/"));
+  const active = NAV_ITEMS.find((item) => isNavActive(item.href)) || NAV_ITEMS[0];
   const cashPosition = useMemo(() => computeCashPosition(state), [state]);
   const mobileItems = allowed.filter((item) => MOBILE_ITEMS.includes(item.href));
 
@@ -185,82 +205,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background lg:flex lg:h-[100dvh] lg:overflow-hidden lg:min-h-0">
-      <aside className="hidden w-64 shrink-0 border-r border-outline-variant bg-surface-container-lowest lg:flex lg:h-[100dvh] lg:flex-col lg:justify-between lg:overflow-y-auto">
+    <div className="cresco-app-shell min-h-screen lg:flex">
+      <aside className={cn("cresco-app-sidebar hidden shrink-0 flex-col justify-between overflow-y-auto text-white lg:sticky lg:top-0 lg:flex lg:h-svh lg:self-start", sidebarCollapsed ? "w-16" : "w-60")}>
         <div>
-          <div className="flex items-center gap-3 px-6 pb-4 pt-6">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary font-display text-[16px] font-bold text-on-primary">
-              C
-            </div>
-            <div className="min-w-0">
-              <p className="truncate font-display text-[16px] font-semibold leading-6 text-on-surface">
-                Cresco
-              </p>
-              <p className="truncate text-[12px] leading-[18px] text-on-surface-variant">
-                Seller Ledger
-              </p>
-            </div>
+          <div className="flex items-center gap-3 border-b border-white/15 px-4 py-4">
+            <span className="cresco-app-mark flex size-9 shrink-0 items-center justify-center rounded-lg text-white"><WalletCards className="size-5" aria-hidden /></span>
+            {!sidebarCollapsed ? <span className="font-display text-base font-bold">Cresco Brain</span> : null}
           </div>
-          <div className="px-4">
-            <div className="rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-on-surface-variant">
-                  {state.workspace.name}
-                </span>
-                {state.workspace.isDemo ? <Badge tone="warning">DEMO</Badge> : null}
-              </div>
-              <p className="mt-0.5 truncate text-[11px] text-on-surface-variant">
-                {state.workspace.gstin}
-              </p>
-            </div>
-          </div>
-          <nav className="mt-5 flex flex-col gap-1 px-4" aria-label="Main navigation">
-            {allowed.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-bold transition-colors",
-                    isActive
-                      ? "bg-primary text-on-primary"
-                      : "text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden />
-                  <span>{item.label}</span>
-                </Link>
-              );
+          <nav className="space-y-4 px-3 py-4" aria-label="Main navigation">
+            {[
+              { title: "", paths: ["/dashboard"] },
+              { title: "Business", paths: ["/sales", "/purchases", "/products", "/expenses"] },
+              { title: "Tools", paths: ["/imports", "/marketplace-summary", "/calculator", "/ca-pack"] },
+              { title: "Workspace", paths: ["/notifications", "/team-access", "/settings"] },
+            ].map(group => {
+              const items = group.paths.flatMap(path => allowed.filter(item => item.href === path));
+              if (!items.length) return null;
+              return <div key={group.title || "home"}>
+                {group.title && !sidebarCollapsed ? <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-[#a9c4d4]">{group.title}</p> : null}
+                <div className="space-y-1">{items.map(item => {
+                  const Icon = item.icon;
+                  return <Link key={item.href} href={item.href} title={sidebarCollapsed ? item.label : undefined}
+                    aria-label={sidebarCollapsed ? item.label : undefined} aria-current={isNavActive(item.href) ? "page" : undefined}
+                    className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors",
+                      isNavActive(item.href) ? "bg-[#087c76] text-white" : "text-[#e1eaf0] hover:bg-white/10")}>
+                    <Icon className="size-4 shrink-0" aria-hidden />{!sidebarCollapsed ? item.label : null}
+                  </Link>;
+                })}</div>
+              </div>;
             })}
           </nav>
         </div>
-        <div className="m-4 rounded-xl border border-outline-variant bg-surface-container-low p-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
-            Closing cash
-          </p>
-          <p className="mt-1 font-display text-[20px] font-bold tabular-nums text-on-surface">
-            {formatINR(cashPosition.closingCash)}
-          </p>
-          <p className="mt-1 text-[11px] leading-4 text-on-surface-variant">
-            Opening cash {formatINR(cashPosition.openingCash)} · {state.workspace.isDemo ? "demo ledger" : "Supabase ledger"}
-          </p>
-          {state.workspace.isDemo ? <button
-            type="button"
-            onClick={resetDemo}
-            className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline"
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-            Reset demo data
-          </button> : null}
-        </div>
+        {!sidebarCollapsed ? <div className="m-3 rounded-xl bg-white/10 p-3">
+          <p className="truncate text-sm font-bold">{state.workspace.name}</p>
+          <p className="mt-0.5 truncate text-xs text-[#c3d6e1]">{ROLE_LABELS[state.role]} · {state.workspace.gstin || "Workspace"}</p>
+          {state.workspace.isDemo ? <button type="button" onClick={resetDemo} className="mt-2 text-xs text-white underline">Reset demo data</button> : null}
+          <p className="mt-2 text-xs text-[#c3d6e1]">Closing cash {formatINR(cashPosition.closingCash)}</p>
+        </div> : null}
       </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col lg:h-[100dvh] lg:min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
         <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface-container-lowest/95 px-4 py-3 backdrop-blur lg:px-8">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
+              <button type="button" onClick={() => setSidebarCollapsed(value => !value)} className="hidden size-9 items-center justify-center rounded-lg border border-outline-variant bg-white text-[#345064] lg:flex" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+                {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+              </button>
               <div className="flex size-8 items-center justify-center rounded-lg bg-primary font-display text-[15px] font-bold text-on-primary lg:hidden">
                 C
               </div>
@@ -273,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     Demo
                   </Badge> : null}
                 </div>
-                <p className="truncate text-[12px] leading-[18px] text-on-surface-variant">
+                <p className={cn("truncate text-[12px] leading-[18px] text-on-surface-variant", pathname === "/dashboard" && "hidden")}>
                   {active.subtitle}
                 </p>
               </div>
@@ -325,7 +314,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ) : null}
                 </> : <div className="inline-flex h-10 items-center gap-2 px-2 text-[12px] font-bold text-on-surface-variant"><ShieldCheck className="size-4 text-primary" aria-hidden />{ROLE_LABELS[state.role]}</div>}
               </div>
-              {can(state.role, "manage:sales") ? (
+              {pathname !== "/dashboard" && can(state.role, "manage:sales") ? (
                 <Link href="/sales#record-sale" onClick={(event) => {
                   if (pathname === "/sales") {
                     event.preventDefault();
@@ -359,7 +348,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className={cn("mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 pb-24 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-8 lg:py-8 lg:pb-8", pathname === "/sales" && "scrollbar-none")}>
+        <main className={cn("mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 pb-24 lg:px-8 lg:py-8 lg:pb-8")}>
           {connectionError && connectionStatus === "live" ? (
             <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[12px] leading-5 text-red-800" role="alert">
               Supabase could not save the latest change: {connectionError}. Refresh after resolving this error to load the last saved data.
@@ -371,7 +360,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-outline-variant bg-surface-container-lowest px-1 py-1.5 lg:hidden">
           {mobileItems.map((item) => {
             const Icon = item.icon;
-            const isActive = pathname === item.href;
+            const isActive = isNavActive(item.href);
             return (
               <Link
                 key={item.href}

@@ -33,6 +33,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import type {
   DemoState,
+  CaPeriodWorkflow,
+  CaWorkflowTaskKey,
   LifecycleOrder,
   LifecycleOrderStatus,
   PayoutCheck,
@@ -113,6 +115,7 @@ type DemoStore = {
   stageImportRows: (rows: ImportRow[]) => void;
   setCapital: (amount: number, note?: string) => void;
   updateWorkspaceConfiguration: (filingFrequency: "monthly" | "quarterly", periodStart: string) => boolean;
+  saveCaPeriodWorkflow: (periodKey: string, workflow: CaPeriodWorkflow) => boolean;
   updatePricingDefaults: (defaults: PricingDefaults) => boolean;
   updateDeliveryDefaults: (delivery: number, payment: number, returnFee: number) => boolean;
   dismissPricingDefaultsPrompt: () => void;
@@ -1370,6 +1373,43 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [updateStore]);
 
+
+  const saveCaPeriodWorkflow = useCallback((periodKey: string, workflow: CaPeriodWorkflow) => {
+    const current = stateRef.current;
+    if (current.role !== "owner" || !/^\d{4}-\d{2}-\d{2}__\d{4}-\d{2}-\d{2}$/.test(periodKey)) return false;
+    const statuses = {
+      source_records: ["needs_records", "ready_for_review", "ca_reviewed"],
+      gstr1: ["needs_records", "draft_ready", "ca_reviewed", "filed"],
+      gstr2b: ["needs_records", "reconciled", "ca_reviewed"],
+      gstr3b: ["needs_records", "draft_ready", "ca_reviewed", "filed"],
+    } as const;
+    for (const key of Object.keys(statuses) as CaWorkflowTaskKey[]) {
+      const task = workflow[key];
+      if (!statuses[key].includes(task.status as never) || task.reference.length > 160 || task.evidenceUrl.length > 500) return false;
+      if (task.evidenceUrl && !/^https?:\/\//i.test(task.evidenceUrl)) return false;
+      if (task.completedDate && !isValidIsoDate(task.completedDate)) return false;
+      if ((key === "gstr1" || key === "gstr3b") && task.status === "filed" && (!task.reference.trim() || !task.completedDate)) return false;
+    }
+    updateStore((latest) => {
+      if (latest.role !== "owner") return latest;
+      return {
+        ...latest,
+        workspace: {
+          ...latest.workspace,
+          settings: {
+            ...latest.workspace.settings,
+            ca_period_workflows: {
+              ...latest.workspace.settings?.ca_period_workflows,
+              [periodKey]: workflow,
+            },
+          },
+        },
+        audit: audit(latest, "CA period workflow updated", `${periodKey.replace("__", " to ")} status and evidence references saved.`),
+      };
+    });
+    return true;
+  }, [updateStore]);
+
   const updateDeliveryDefaults = useCallback((delivery: number, payment: number, returnFee: number) => {
     if (stateRef.current.role !== "owner" || !Number.isInteger(delivery) || !Number.isInteger(payment) ||
       delivery < 0 || payment < 0 || delivery > 365 || payment > 365 || !Number.isFinite(returnFee) || returnFee < 0) return false;
@@ -1601,6 +1641,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       stageImportRows,
       setCapital,
       updateWorkspaceConfiguration,
+      saveCaPeriodWorkflow,
       updatePricingDefaults,
       updateDeliveryDefaults,
       dismissPricingDefaultsPrompt,
@@ -1649,6 +1690,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       stageImportRows,
       setCapital,
       updateWorkspaceConfiguration,
+      saveCaPeriodWorkflow,
       updatePricingDefaults,
       updateDeliveryDefaults,
       dismissPricingDefaultsPrompt,

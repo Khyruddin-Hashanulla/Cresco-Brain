@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Circle } from "lucide-react";
 import { Card, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -201,40 +201,63 @@ export default function OnboardingPage() {
     }
   };
 
+  const setupProgress = [
+    { label: "Business profile", detail: "Business & GST", complete: Boolean(businessName.trim() && businessName !== "your business" && form.state) },
+    { label: "Contact details", detail: "Mobile & start date", complete: Boolean(form.mobile.replace(/\D/g, "").length >= 10 && form.mobile.replace(/\D/g, "").length <= 15 && form.businessStartedOn) },
+    { label: "Sales profile", detail: "Platforms & activity", complete: Boolean(form.platform && form.category && form.monthlyOrderVolume) },
+  ];
+
   if (checking) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8f6] text-sm text-[#61746b]">Preparing your business profile…</main>;
 
   return (
-    <main className="min-h-screen bg-[#f7f8f6] px-4 py-8 text-[#17251f] sm:py-14">
-      <div className="mx-auto max-w-3xl">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-[#557064] hover:text-[#173e30]"><ArrowLeft className="size-4" /> Cresco home</Link>
-        <Card className="mt-6 overflow-hidden border-[#e4ebe6] bg-white shadow-[0_24px_80px_-40px_rgba(23,62,48,.3)]">
-          <div className="bg-[#173e30] px-6 py-7 text-white sm:px-9">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#a9d4bd]">Business setup · Step 2 of 2</p>
-            <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight">Complete your business profile</h1>
-            <p className="mt-2 text-sm leading-6 text-white/70">A few details help us tailor your workspace for {businessName}.</p>
-            <div className="mt-6 flex gap-2"><span className="h-1.5 flex-1 rounded-full bg-[#8dc7a7]"/><span className="h-1.5 flex-1 rounded-full bg-[#8dc7a7]"/></div>
+    <main className="min-h-screen bg-[#f3f6f9] text-[#19232e]">
+      <header className="border-b border-[#dce5ef] bg-white">
+        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
+          <Link href="/" aria-label="Cresco Brain home" className="inline-flex items-center gap-3 text-lg font-bold tracking-tight text-[#19232e]">
+            <span className="grid size-10 place-items-center rounded-xl bg-[#087c76] text-white"><BriefcaseBusiness className="size-5" /></span>
+            Cresco Brain
+          </Link>
+          <span className="text-sm font-semibold text-[#52647a]">Guided business setup</span>
+        </div>
+      </header>
+      <div className="flex min-h-[calc(100vh-76px)] items-center justify-center px-4 py-10 sm:px-6 sm:py-14">
+        <div className="w-full max-w-4xl">
+          <div className="mb-5 grid gap-3 sm:grid-cols-3" aria-label="Business setup progress">
+            {setupProgress.map((step) => (
+              <div key={step.label} aria-label={`${step.label}: ${step.complete ? "complete" : "incomplete"}`} className={cn("flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors", step.complete ? "border-2 border-[#087c76] bg-[#ccfbf1] text-[#075e59]" : "border-[#dce5ef] bg-white text-[#52647a]")}>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide">{step.label}</p>
+                  <p className="mt-1 text-sm font-semibold">{step.detail}</p>
+                </div>
+                {step.complete ? <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#087c76] text-white"><Check className="size-4" aria-hidden /></span> : <Circle className="size-6 shrink-0 text-[#c2ccd8]" aria-hidden />}
+              </div>
+            ))}
           </div>
-          <form onSubmit={handleSubmit} className="grid gap-5 px-6 py-7 sm:grid-cols-2 sm:px-9">
-            {error ? <div className="sm:col-span-2 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700" role="alert">{error}</div> : null}
-            <div className="sm:col-span-2">
-              <h2 className="text-xs font-bold uppercase tracking-wide text-[#557064]">Contact and start date</h2>
-            </div>
-            <div><Label htmlFor="mobile">Mobile number</Label><Input id="mobile" type="tel" autoComplete="tel" inputMode="tel" value={form.mobile} onChange={(event) => setForm({ ...form, mobile: event.target.value })} placeholder="+91 98765 43210" required /></div>
-            <div><Label htmlFor="business-start">Business starting date</Label><Input id="business-start" type="date" max={today || undefined} value={form.businessStartedOn} onChange={(event) => setForm({ ...form, businessStartedOn: event.target.value })} required /></div>
-            <div className="sm:col-span-2">
-              <h2 className="border-t border-[#e4ebe6] pt-4 text-xs font-bold uppercase tracking-wide text-[#557064]">Business profile</h2>
-            </div>
-            <div><Label htmlFor="platform">Selling platform</Label><select id="platform" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })} required><option value="">Select a platform</option>{platforms.map((item) => <option key={item}>{item}</option>)}</select></div>
-            <div><Label htmlFor="category">Business category</Label><select id="category" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} required><option value="">Select a category</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></div>
-            <div><Label htmlFor="volume">Monthly order volume</Label><select id="volume" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.monthlyOrderVolume} onChange={(event) => setForm({ ...form, monthlyOrderVolume: event.target.value })} required><option value="">Select a range</option>{orderVolumes.map((item) => <option key={item}>{item}</option>)}</select></div>
-            <div><Label htmlFor="state">Business location (State)</Label><select id="state" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} required><option value="">Select a state</option>{states.map((item) => <option key={item}>{item}</option>)}</select></div>
-            <div className="sm:col-span-2"><Label htmlFor="website">Business website <span className="font-normal text-[#829187]">(optional)</span></Label><Input id="website" type="url" autoComplete="url" value={form.website} onChange={(event) => setForm({ ...form, website: event.target.value })} placeholder="https://yourbusiness.com" /></div>
-            <div className="mt-2 flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
-              <Link href="/auth/login" className="text-center text-sm font-bold text-[#557064] hover:underline sm:text-left">Need to sign in again?</Link>
-              <button type="submit" disabled={loading} className={cn("inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#173e30] px-6 text-sm font-bold text-white transition hover:bg-[#235a43] disabled:cursor-not-allowed disabled:opacity-60")}>{loading ? "Saving profile…" : "Complete setup"}<ArrowRight className="size-4" /></button>
-            </div>
-          </form>
-        </Card>
+          <Card className="overflow-hidden rounded-2xl border border-[#dce5ef] bg-white shadow-[0_12px_36px_-24px_rgba(20,52,73,.35)]">
+            <form onSubmit={handleSubmit} className="grid gap-5 p-5 sm:grid-cols-2 sm:p-8">
+              <div className="sm:col-span-2">
+                <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Tell us about your business</h1>
+                <p className="mt-1.5 text-sm leading-6 text-[#52647a]">Complete these details to set up your workspace for {businessName}.</p>
+              </div>
+              {error ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700 sm:col-span-2" role="alert">{error}</div> : null}
+              <div>
+                <Label htmlFor="business-name">Business name</Label>
+                <Input id="business-name" value={businessName === "your business" ? "" : businessName} readOnly placeholder="Business name from your account" className="mt-1 h-11 w-full rounded-lg border border-[#dce5ef] bg-[#f8fafc] px-3 text-sm text-[#19232e] shadow-none" />
+              </div>
+              <div><Label htmlFor="state">Home state</Label><select id="state" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} required><option value="">Select a state</option>{states.map((item) => <option key={item}>{item}</option>)}</select></div>
+              <div><Label htmlFor="mobile">Mobile number</Label><Input id="mobile" type="tel" autoComplete="tel" inputMode="tel" value={form.mobile} onChange={(event) => setForm({ ...form, mobile: event.target.value })} placeholder="+91 98765 43210" required /></div>
+              <div><Label htmlFor="business-start">Business starting date</Label><Input id="business-start" type="date" max={today || undefined} value={form.businessStartedOn} onChange={(event) => setForm({ ...form, businessStartedOn: event.target.value })} required /></div>
+              <div><Label htmlFor="platform">Selling platform</Label><select id="platform" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })} required><option value="">Select a platform</option>{platforms.map((item) => <option key={item}>{item}</option>)}</select></div>
+              <div><Label htmlFor="category">Business category</Label><select id="category" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} required><option value="">Select a category</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></div>
+              <div><Label htmlFor="volume">Monthly order volume</Label><select id="volume" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.monthlyOrderVolume} onChange={(event) => setForm({ ...form, monthlyOrderVolume: event.target.value })} required><option value="">Select a range</option>{orderVolumes.map((item) => <option key={item}>{item}</option>)}</select></div>
+              <div><Label htmlFor="website">Business website <span className="font-normal text-[#829187]">(optional)</span></Label><Input id="website" type="url" autoComplete="url" value={form.website} onChange={(event) => setForm({ ...form, website: event.target.value })} placeholder="https://yourbusiness.com" /></div>
+              <div className="mt-1 flex flex-col-reverse gap-3 border-t border-[#e2e8f0] pt-5 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                <Link href="/auth/login" className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#52647a] hover:text-[#087c76] sm:justify-start"><ArrowLeft className="size-4" /> Need to sign in again?</Link>
+                <button type="submit" disabled={loading} className={cn("inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#087c76] px-6 text-sm font-bold text-white transition hover:bg-[#066963] disabled:cursor-not-allowed disabled:opacity-60")}>{loading ? "Saving profile…" : "Complete setup"}{!loading && <><Check className="size-4" /><ArrowRight className="size-4" /></>}</button>
+              </div>
+            </form>
+          </Card>
+        </div>
       </div>
     </main>
   );

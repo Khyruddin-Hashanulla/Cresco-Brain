@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
-  Banknote,
-  CircleDollarSign,
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Scale,
+  Search,
   Landmark,
   Plus,
-  Receipt,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
@@ -35,9 +38,21 @@ import type { Expense, ExpensePaymentStatus, NewExpenseInput, PurchasePaymentMet
 export default function ExpensesPage() {
   const { state, recordExpense, updateExpense, markExpensePaid } = useDemo();
   const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => {
+    const openFromDashboard = () => {
+      if (window.location.hash !== "#add-expense" || !can(state.role, "manage:expenses")) return;
+      setModalOpen(true);
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    };
+    openFromDashboard();
+    window.addEventListener("hashchange", openFromDashboard);
+    return () => window.removeEventListener("hashchange", openFromDashboard);
+  }, [state.role]);
   const [notice, setNotice] = useState("");
   const [payExpenseId, setPayExpenseId] = useState<string | null>(null);
   const [editExpenseId, setEditExpenseId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [paymentModeFilter, setPaymentModeFilter] = useState("all");
@@ -53,222 +68,111 @@ export default function ExpensesPage() {
   const expenseTypes = [...new Set(["Packaging", "Travel", "CA Fees", "Transport", "Porter", "Other", ...expenses.map((expense) => expense.type)])].sort((a, b) => a.localeCompare(b));
   const paymentModes = [...new Set(["Cash", "UPI", "Bank Transfer", ...expenses.map((expense) => expense.paymentMode)])].sort((a, b) => a.localeCompare(b));
   const filteredExpenses = expenses.filter((expense) =>
-    (typeFilter === "all" || expense.type === typeFilter)
+    (!search.trim() || (expense.description + " " + expense.type + " " + expense.paymentMode).toLowerCase().includes(search.trim().toLowerCase()))
+    && (typeFilter === "all" || expense.type === typeFilter)
     && (paymentModeFilter === "all" || expense.paymentMode === paymentModeFilter)
     && (statusFilter === "all" || expenseStatus(expense) === statusFilter)
     && (!fromDate || expense.date >= fromDate)
     && (!toDate || expense.date <= toDate),
   );
   const filteredExpenseTotal = filteredExpenses.reduce((total, expense) => total + expense.amount, 0);
-  const hasExpenseFilters = typeFilter !== "all" || paymentModeFilter !== "all" || statusFilter !== "all" || Boolean(fromDate || toDate);
+  const hasExpenseFilters = typeFilter !== "all" || paymentModeFilter !== "all" || statusFilter !== "all" || Boolean(fromDate || toDate || search);
   const canManage = can(state.role, "manage:expenses");
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filteredExpenses.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageExpenses = filteredExpenses.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <div className="space-y-5">
+    <div className="expenses-workspace space-y-5">
       <PageHeader
-        eyebrow="Cash & operating costs"
-        title="Expenses and cash position"
-        description="Record business expenses and review the cash estimate. Reconcile recorded marketplace remittances with settlement reports and bank statements."
-        actions={
-          canManage ? (
-            <button
-              type="button"
-              className={primaryButtonClass}
-              onClick={() => { setEditExpenseId(null); setModalOpen(true); }}
-            >
-              <Plus className="size-4" aria-hidden />
-              Add expense
-            </button>
-          ) : null
-        }
+        title="Cash flow & business expenses"
+        description="Track daily expenses, opening cash and recorded marketplace settlements."
+        actions={<div className="flex flex-wrap gap-2">
+          <a href="#cash-reconciliation" className={secondaryButtonClass}><Scale className="size-4" aria-hidden /> Review cash</a>
+          {canManage ? <button type="button" className={primaryButtonClass} onClick={() => { setEditExpenseId(null); setModalOpen(true); }}><Plus className="size-4" aria-hidden /> Add expense</button> : null}
+        </div>}
       />
 
-      {isReadOnly(state.role) ? (
-        <div className="flex items-start gap-2 rounded-xl border border-[#cfe3ff] bg-[#edf6ff] px-4 py-3 text-[12px] leading-5 text-[#003352]">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Read-only role. Expense review is available; posting is disabled.
-        </div>
-      ) : null}
+      {isReadOnly(state.role) ? <div className="expenses-notice"><ShieldCheck className="size-4 shrink-0" aria-hidden /> Read-only role. Expense review is available; posting is disabled.</div> : null}
+      {notice ? <div role="status" className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-sm text-on-success-container">{notice}</div> : null}
+      {cash.closingCash < 0 ? <div className="expenses-warning" role="status">
+        <AlertTriangle className="size-5 shrink-0" aria-hidden />
+        <div className="flex-1"><strong>Estimated closing cash is negative ({formatINR(cash.closingCash)})</strong><p>Recorded outgoings exceed opening cash and receipts. Review missing receipts and opening cash.</p></div>
+        {can(state.role, "manage:settings") ? <Link href="/settings" className={secondaryButtonClass}>Review opening cash</Link> : null}
+      </div> : null}
 
-      {notice ? (
-        <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] leading-5 text-on-success-container">
-          {notice}
-        </div>
-      ) : null}
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Opening cash"
-          value={formatINR(cash.openingCash)}
-          detail={`Owner capital ${formatINR(state.workspace.capital)} · opening cash setting takes precedence when set`}
-          icon={Landmark}
-          tone="primary"
-        />
-        <StatCard
-          label="Operating expenses"
-          value={formatINR(cash.expenses)}
-          detail={`${expenses.length} entries · ${expenses.filter((expense) => expenseStatus(expense) === "unpaid").length} unpaid`}
-          icon={Receipt}
-          tone="neutral"
-        />
-        <StatCard
-          label="Cash received"
-          value={formatINR(cash.cashIn - cash.refunds)}
-          detail="Recorded receipts and payouts less refunds"
-          icon={Banknote}
-          tone="success"
-        />
-        <StatCard
-          label="Estimated closing cash"
-          value={formatINR(cash.closingCash)}
-          detail="Recorded cash movements · bank reconciliation pending"
-          icon={Wallet}
-          tone={cash.closingCash >= 0 ? "success" : "error"}
-        />
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Cash summary">
+        <StatCard label="Opening cash" value={formatINR(cash.openingCash)} detail={`Workspace owner capital ${formatINR(state.workspace.capital)} · opening cash setting may differ`} icon={Landmark} tone="primary" />
+        <StatCard label="Cash received" value={formatINR(cash.cashIn)} detail="Recorded invoice receipts and marketplace payouts" icon={ArrowDownLeft} tone="success" />
+        <StatCard label="Total outgoings" value={formatINR(cash.cashPurchases + cash.cashExpenses + cash.refunds)} detail="Paid purchases, cash expenses and refunds" icon={ArrowUpRight} tone="neutral" />
+        <StatCard label="Estimated closing cash" value={formatINR(cash.closingCash)} detail="Recorded cash movements · reconciliation pending" icon={Wallet} tone={cash.closingCash >= 0 ? "success" : "error"} />
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+      <section className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card>
-          <CardHeader
-            title="Expense register"
-            description="Record paid, unpaid or settlement-deducted costs. Cash updates on the payment date."
-          />
-          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-outline-variant px-5 py-3">
-            <p className="text-[12px] text-on-surface-variant">
-              Showing {filteredExpenses.length} of {expenses.length} entries · Filtered total {formatINR(filteredExpenseTotal)}
-            </p>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-type-filter">
-                Type
-                <select id="expense-type-filter" className={inputClass} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-                  <option value="all">All types</option>
-                  {expenseTypes.map((type) => <option key={type} value={type}>{type}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-from-date">
-                From date
-                <input id="expense-from-date" type="date" className={inputClass} value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} />
-              </label>
-              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-to-date">
-                To date
-                <input id="expense-to-date" type="date" className={inputClass} value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} />
-              </label>
-              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant" htmlFor="expense-payment-filter">
-                Payment mode
-                <select id="expense-payment-filter" className={inputClass} value={paymentModeFilter} onChange={(event) => setPaymentModeFilter(event.target.value)}>
-                  <option value="all">All modes</option>
-                  {paymentModes.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-[11px] font-semibold text-on-surface-variant">Payment status
-                <select className={inputClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                  <option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option>
-                  <option value="settlement">Settlement / excluded</option>
-                </select>
-              </label>
-              {hasExpenseFilters ? <button type="button" className={secondaryButtonClass} onClick={() => { setTypeFilter("all"); setPaymentModeFilter("all"); setFromDate(""); setToDate(""); setStatusFilter("all"); }}>Clear filters</button> : null}
+          <CardHeader title="Income & outgoing breakdown" description="Recorded cash movements through the latest activity date." />
+          <div className="grid gap-3 p-4 sm:grid-cols-2">
+            <div className="expenses-breakdown"><h3 className="text-sm font-bold text-success">Cash inflows</h3>
+              <CashRow label="Opening cash" value={formatINR(cash.openingCash)} />
+              <CashRow label="Paid invoices" value={formatINR(cash.invoiceCash)} />
+              <CashRow label="Marketplace payouts" value={formatINR(cash.marketplaceCash)} />
             </div>
-          </div>
-          {expenses.length === 0 ? (
-            <div className="border-t border-outline-variant px-5 py-8 text-center">
-              <span className="mx-auto flex size-10 items-center justify-center rounded-full bg-surface-container-low text-primary">
-                <Receipt className="size-5" aria-hidden />
-              </span>
-              <h3 className="mt-3 text-sm font-semibold text-on-surface">No expenses recorded yet</h3>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-on-surface-variant">
-                Add an expense to see it here. You can record operating costs even when they are not paid from cash.
-              </p>
-            </div>
-          ) : filteredExpenses.length === 0 ? (
-            <div className="border-t border-outline-variant px-5 py-8 text-center text-[13px] text-on-surface-variant">
-              No expenses match these filters.
-            </div>
-          ) : <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[13px]">
-              <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
-                <tr>
-                  <th className="px-5 py-2.5 font-bold">Date</th>
-                  <th className="px-3 py-2.5 font-bold">Type</th>
-                  <th className="px-3 py-2.5 font-bold">Description</th>
-                  <th className="px-3 py-2.5 font-bold">Payment</th>
-                  <th className="px-5 py-2.5 text-right font-bold">Amount</th>
-                  {canManage ? <th className="px-3 py-2.5 font-bold">Action</th> : null}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {filteredExpenses.map((expense) => (
-                  <tr key={expense.id} className="hover:bg-surface-container-low/60">
-                    <td className="px-5 py-3 text-on-surface-variant">
-                      {formatDate(expense.date)}
-                    </td>
-                    <td className="px-3 py-3">
-                      <Badge tone="neutral">{expense.type}</Badge>
-                    </td>
-                    <td className="px-3 py-3 text-on-surface">{expense.description}</td>
-                    <td className="px-3 py-3 text-on-surface-variant">
-                      <Badge tone={expenseStatus(expense) === "paid" ? "success" : expenseStatus(expense) === "unpaid" ? "warning" : "neutral"}>
-                        {expenseStatus(expense) === "paid" ? "Paid" : expenseStatus(expense) === "unpaid" ? "Unpaid" : "Settlement / excluded"}
-                      </Badge>
-                      {expenseStatus(expense) === "paid" ? <p className="mt-1 text-xs">{expense.paymentMode} · {formatDate(expense.paymentDate ?? expense.date)}</p> : null}
-                    </td>
-                    <td className="px-5 py-3 text-right font-bold tabular-nums">
-                      {formatINR(expense.amount)}
-                    </td>
-                    {canManage ? <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
-                      {expenseStatus(expense) === "unpaid" ? <button type="button" className={secondaryButtonClass} onClick={() => setPayExpenseId(expense.id)}>Record payment</button> : null}
-                      {(expense.paymentStatus || expense.includeInCashFlow) ? <button type="button" className={secondaryButtonClass}
-                        onClick={() => { setEditExpenseId(expense.id); setModalOpen(true); }}>Edit</button> : null}
-                    </div></td> : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>}
-        </Card>
-
-        <Card>
-          <CardHeader
-            title="Cash reconciliation"
-            description="A working estimate, not a bank reconciliation."
-            action={<Badge tone="warning">Partial</Badge>}
-          />
-          <div className="space-y-1 px-5 py-4 text-[13px]">
-            <CashRow label="Opening cash" value={formatINR(cash.openingCash)} />
-            <CashRow label="Add: paid invoices" value={formatINR(cash.invoiceCash)} />
-            <CashRow label="Add: recorded marketplace payouts" value={formatINR(cash.marketplaceCash)} />
-            <CashRow
-              label="Less: credit-note refunds"
-              value={`- ${formatINR(cash.refunds)}`}
-              muted
-            />
-            <CashRow
-              label="Less: paid purchases"
-              value={`- ${formatINR(cash.cashPurchases)}`}
-              muted
-            />
-            <CashRow
-              label="Less: cash expenses"
-              value={`- ${formatINR(cash.cashExpenses)}`}
-              muted
-            />
-            <div className="border-t border-outline-variant pt-2">
-              <CashRow
-                label="Estimated closing cash"
-                value={formatINR(cash.closingCash)}
-                strong
-              />
-            </div>
-          </div>
-          <div className="border-t border-outline-variant px-5 py-3">
-            <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3 py-2 text-[11px] leading-4 text-on-warning-container">
-              <CircleDollarSign className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Recorded payouts are included once. Unrecorded settlements and bank charges remain outside this estimate.
-              {cash.incompletePayoutChecks > 0 ? ` ${cash.incompletePayoutChecks} payout checks need review.` : ""}
-              {cash.missingMarketplaceReceipts > 0 ? ` ${cash.missingMarketplaceReceipts} paid orders lack a recorded receipt amount.` : ""}
+            <div className="expenses-breakdown"><h3 className="text-sm font-bold">Cash outgoings</h3>
+              <CashRow label="Supplier payments" value={formatINR(cash.cashPurchases)} />
+              <CashRow label="Cash expenses" value={formatINR(cash.cashExpenses)} />
+              <CashRow label="Refunds" value={formatINR(cash.refunds)} />
+              <CashRow label="Operating expenses (all statuses)" value={formatINR(cash.expenses)} muted />
             </div>
           </div>
         </Card>
+        <Card>
+          <div id="cash-reconciliation" className="scroll-mt-20">
+            <CardHeader title="Cash & settlement reconciliation" description="Review the cash book estimate against your bank and settlement records." action={<Badge tone="warning">Review needed</Badge>} />
+          </div>
+          <div className="space-y-2 p-4 text-sm">
+            <div className="expenses-breakdown"><CashRow label="Estimated closing cash" value={formatINR(cash.closingCash)} strong /></div>
+            <div className="expenses-breakdown"><CashRow label="Recorded marketplace payouts" value={formatINR(cash.marketplaceCash)} /></div>
+            <p className="text-xs leading-5 text-on-surface-variant">Recorded payouts are included once. Unrecorded settlements and bank charges remain outside this estimate.</p>
+            {cash.incompletePayoutChecks > 0 ? <p className="text-xs text-error">{cash.incompletePayoutChecks} payout checks need review.</p> : null}
+            {cash.missingMarketplaceReceipts > 0 ? <p className="text-xs text-error">{cash.missingMarketplaceReceipts} paid orders lack a recorded receipt amount.</p> : null}
+            <Link href="/sales" className="expenses-link">Review sales and payouts →</Link>
+          </div>
+        </Card>
       </section>
+
+      <Card>
+        <CardHeader title="Expense register" description={`Operating expenses · ${expenses.length} entries · ${expenses.filter((expense) => expenseStatus(expense) === "unpaid").length} unpaid`} />
+        <div className="expenses-filters">
+          <label className="expenses-search"><Search className="size-4" aria-hidden /><input aria-label="Search expenses" placeholder="Search description or category..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></label>
+          <label>Category <select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(1); }}><option value="all">All categories</option>{expenseTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
+          <label>Method <select value={paymentModeFilter} onChange={(event) => { setPaymentModeFilter(event.target.value); setPage(1); }}><option value="all">All methods</option>{paymentModes.map((mode) => <option key={mode}>{mode}</option>)}</select></label>
+          <label>Status <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option><option value="settlement">Settlement / excluded</option></select></label>
+          <label>From <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} /></label>
+          <label>To <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => { setToDate(event.target.value); setPage(1); }} /></label>
+          {hasExpenseFilters ? <button type="button" className={secondaryButtonClass} onClick={() => { setSearch(""); setTypeFilter("all"); setPaymentModeFilter("all"); setFromDate(""); setToDate(""); setStatusFilter("all"); setPage(1); }}>Clear filters</button> : null}
+        </div>
+        {pageExpenses.length === 0 ? <p className="p-6 text-sm text-on-surface-variant">{expenses.length ? "No expenses match these filters." : "No expenses recorded yet. Add an expense to get started."}</p> : <div className="overflow-x-auto">
+          <table className="expenses-table">
+            <thead><tr><th>Expense date</th><th>Expense & category</th><th>Payment method</th><th>Status</th><th className="text-right">Amount</th>{canManage ? <th>Actions</th> : null}</tr></thead>
+            <tbody>{pageExpenses.map((expense) => <tr key={expense.id}>
+              <td>{formatDate(expense.date)}</td>
+              <td><strong>{expense.description || expense.type}</strong><span className="expenses-detail">{expense.type}</span></td>
+              <td>{expenseStatus(expense) === "paid" ? expense.paymentMode : "—"}{expenseStatus(expense) === "paid" ? <span className="expenses-detail">{formatDate(expense.paymentDate ?? expense.date)}</span> : null}</td>
+              <td><Badge tone={expenseStatus(expense) === "paid" ? "success" : expenseStatus(expense) === "unpaid" ? "warning" : "neutral"}>{expenseStatus(expense) === "paid" ? "Paid" : expenseStatus(expense) === "unpaid" ? "Unpaid" : "Settlement / excluded"}</Badge></td>
+              <td className="text-right font-bold tabular-nums">{formatINR(expense.amount)}</td>
+              {canManage ? <td><div className="flex flex-wrap gap-2">
+                {expenseStatus(expense) === "unpaid" ? <button type="button" className={secondaryButtonClass} onClick={() => setPayExpenseId(expense.id)}>Record payment</button> : null}
+                {(expense.paymentStatus || expense.includeInCashFlow) ? <button type="button" className={secondaryButtonClass} onClick={() => { setEditExpenseId(expense.id); setModalOpen(true); }}>Edit</button> : null}
+              </div></td> : null}
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        <div className="expenses-pagination"><span>Showing {pageExpenses.length} of {filteredExpenses.length} expenses · Total {formatINR(filteredExpenseTotal)}</span><div className="flex gap-2">
+          <button type="button" className={secondaryButtonClass} disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
+          <button type="button" className={secondaryButtonClass} disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
+        </div></div>
+      </Card>
 
       {modalOpen ? <ExpenseModal
         open

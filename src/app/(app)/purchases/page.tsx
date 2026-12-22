@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Boxes,
   Package,
   Pencil,
   Plus,
   ReceiptText,
+  Search,
+  UserPlus,
+  CheckCircle2,
+  Clock3,
   RotateCcw,
   ShieldCheck,
   Trash2,
-  Truck,
   Wallet,
 } from "lucide-react";
 import { useDemo } from "@/components/demo-provider";
@@ -22,7 +24,6 @@ import {
   Card,
   CardHeader,
   EmptyState,
-  PageHeader,
   StatCard,
   inputClass,
   labelClass,
@@ -86,7 +87,20 @@ export default function PurchasesPage() {
     reversePurchasePayment,
   } = useDemo();
   const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => {
+    const openFromDashboard = () => {
+      if (window.location.hash !== "#add-purchase" || !can(state.role, "manage:purchases")) return;
+      setModalOpen(true);
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    };
+    openFromDashboard();
+    window.addEventListener("hashchange", openFromDashboard);
+    return () => window.removeEventListener("hashchange", openFromDashboard);
+  }, [state.role]);
   const [supplierFormOpen, setSupplierFormOpen] = useState(false);
+  const [purchaseTab, setPurchaseTab] = useState<"bills" | "suppliers">("bills");
+  const [billSearch, setBillSearch] = useState("");
+  const [billPage, setBillPage] = useState(0);
   const [supplierForm, setSupplierForm] = useState<SupplierForm>(EMPTY_SUPPLIER_FORM);
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const [supplierError, setSupplierError] = useState("");
@@ -107,8 +121,15 @@ export default function PurchasesPage() {
   const purchases = [...allPurchases]
     .filter((purchase) => (statusFilter === "all" || purchaseBillStatus(state, purchase) === statusFilter)
       && (fromMonth === "all" || purchase.date.slice(0, 7) >= fromMonth)
-      && (toMonth === "all" || purchase.date.slice(0, 7) <= toMonth))
+      && (toMonth === "all" || purchase.date.slice(0, 7) <= toMonth)
+      && (!billSearch.trim() || [purchase.invoiceNo, getSupplier(state, purchase.supplierId)?.name ?? "",
+        ...purchase.lines.flatMap(line => [line.description, getProduct(state, line.productId)?.sku ?? ""])]
+        .join(" ").toLocaleLowerCase().includes(billSearch.trim().toLocaleLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date));
+  const pageSize = 10;
+  const lastPage = Math.max(0, Math.ceil(purchases.length / pageSize) - 1);
+  const currentPage = Math.min(billPage, lastPage);
+  const pagePurchases = purchases.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   const activeProducts = state.products.filter((product) => product.status === "active");
   const activeSuppliers = state.suppliers.filter((supplier) => supplier.status === "active");
   const totalPurchases = allPurchases.reduce((total, purchase) => total + purchaseTotal(purchase), 0);
@@ -172,28 +193,18 @@ export default function PurchasesPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        eyebrow="Stock-in register"
-        title="Purchases & suppliers"
-        description="Record supplier bills and physical stock-in. A purchase is a stock event and a cash/payable event; the two are visible separately."
-        actions={
-          canManage ? (
-            activeProducts.length === 0 ? (
-              <Link href="/products?add=1" className={primaryButtonClass}>
-                <Plus className="size-4" aria-hidden />
-                Add a Product First
-              </Link>
-            ) : (
-              <button type="button" className={primaryButtonClass} onClick={() => setModalOpen(true)}>
-                <Plus className="size-4" aria-hidden />
-                Add purchase
-              </button>
-            )
-          ) : null
-        }
-      />
-
+    <div className="purchase-workspace space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#192b39]">Supplier bills & incoming stock</h1>
+          <p className="mt-1 text-sm text-[#526578]">Record purchase bills, review purchase GST and manage supplier payments.</p>
+        </div>
+        {canManage ? <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondaryButtonClass} onClick={() => { setPurchaseTab("suppliers"); openSupplierForm(); }}><UserPlus className="size-4" /> Add supplier</button>
+          {activeProducts.length ? <button type="button" className={primaryButtonClass} onClick={() => setModalOpen(true)}><Plus className="size-4" /> Add purchase</button>
+            : <Link href="/products?add=1" className={primaryButtonClass}><Plus className="size-4" /> Add product first</Link>}
+        </div> : null}
+      </div>
       {isReadOnly(state.role) ? (
         <div className="flex items-start gap-2 rounded-xl border border-[#cfe3ff] bg-[#edf6ff] px-4 py-3 text-[12px] leading-5 text-[#003352]">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -242,56 +253,37 @@ export default function PurchasesPage() {
         </div>
       ) : null}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Purchases recorded"
-          value={formatINR(totalPurchases)}
-          detail={`${allPurchases.length} supplier bills · GST ${formatINR(totalGst)}`}
-          icon={Truck}
-          tone="primary"
-        />
-        <StatCard
-          label="Unpaid bills"
-          value={`${allPurchases.filter((purchase) => purchaseBillStatus(state, purchase) === "pending").length}`}
-          detail="Across all supplier bills"
-          icon={Boxes}
-          tone="warning"
-        />
-        <StatCard
-          label="Paid to suppliers"
-          value={formatINR(paid)}
-          detail="Actual payments recorded"
-          icon={ReceiptText}
-          tone="success"
-        />
-        <StatCard
-          label="Outstanding payables"
-          value={formatINR(outstanding)}
-          detail="Invoice value not yet paid"
-          icon={Wallet}
-          tone={outstanding > 0 ? "warning" : "neutral"}
-        />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total purchases" value={formatINR(totalPurchases)} detail={`${allPurchases.length} supplier bills · all dates`} icon={ReceiptText} tone="primary" />
+        <StatCard label="Paid to suppliers" value={formatINR(paid)} detail={`${allPurchases.filter(p => purchaseBillStatus(state, p) === "paid").length} bills paid in full`} icon={CheckCircle2} tone="success" />
+        <StatCard label="Unpaid / partial bills" value={`${allPurchases.filter(p => purchaseOutstanding(state, p) > 0).length} bills`} detail="Bills with an outstanding balance" icon={Clock3} tone="warning" />
+        <StatCard label="Outstanding payables" value={formatINR(outstanding)} detail={`Recorded purchase GST ${formatINR(totalGst)}`} icon={Wallet} tone={outstanding > 0 ? "warning" : "neutral"} />
       </section>
 
+      <nav className="purchase-tabs" aria-label="Purchase sections">
+        <button type="button" aria-pressed={purchaseTab === "bills"} onClick={() => setPurchaseTab("bills")}>Supplier bill register</button>
+        <button type="button" aria-pressed={purchaseTab === "suppliers"} onClick={() => setPurchaseTab("suppliers")}>Supplier directory ({state.suppliers.length})</button>
+      </nav>
+      <div hidden={purchaseTab !== "bills"} className="purchase-register">
       <Card>
-        <CardHeader
-          title="Supplier Bills"
-          description={state.workspace.isDemo
-            ? "October opening stock and purchase bills are still a known gap; the demo starts with one stock-in batch."
-            : "Supplier bills recorded in this workspace, with payment history and outstanding balances calculated from the ledger."}
-          action={state.workspace.isDemo ? <Badge tone="warning">Opening stock Pending</Badge> : null}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-5 py-3">
-          <div className="space-y-1">
-            <p className="text-[12px] text-on-surface-variant">Showing {purchases.length} of {allPurchases.length} bill{allPurchases.length === 1 ? "" : "s"}</p>
-            {hasMonthRange ? <p className="text-[11px] font-semibold text-primary">{monthRangeLabel} · {purchases.length} bills · {filteredUnits} units · {formatINR(filteredPurchaseTotal)}</p> : null}
-          </div>
+        <div className="px-4 pt-4 text-xs text-[#526578]">
+          {state.workspace.isDemo ? <span>Demo ledger · October opening stock and purchase bills remain pending.</span>
+            : <span>Supplier bills and payment balances recorded in this workspace.</span>}
+        </div>
+        <div className="purchase-filters">
+          <label className="grid gap-1 text-xs font-semibold text-[#526578]">Search bills
+            <span className="relative"><Search className="absolute left-3 top-3 size-4 text-[#526578]" />
+              <input className={inputClass + " w-full pl-9"} value={billSearch} placeholder="Bill number, supplier or product"
+                onChange={e => { setBillSearch(e.target.value); setBillPage(0); }} />
+            </span>
+          </label>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-from-month">
               From month
               <select id="purchase-from-month" className={inputClass} value={fromMonth} onChange={(event) => {
                 const nextMonth = event.target.value;
                 setFromMonth(nextMonth);
+                setBillPage(0);
                 if (nextMonth !== "all" && toMonth !== "all" && nextMonth > toMonth) setToMonth(nextMonth);
               }}>
                 <option value="all">Any</option>
@@ -303,6 +295,7 @@ export default function PurchasesPage() {
               <select id="purchase-to-month" className={inputClass} value={toMonth} onChange={(event) => {
                 const nextMonth = event.target.value;
                 setToMonth(nextMonth);
+                setBillPage(0);
                 if (nextMonth !== "all" && fromMonth !== "all" && nextMonth < fromMonth) setFromMonth(nextMonth);
               }}>
                 <option value="all">Any</option>
@@ -311,111 +304,56 @@ export default function PurchasesPage() {
             </label>
             <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="purchase-status-filter">
               Payment status
-              <select id="purchase-status-filter" className={inputClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}>
+              <select id="purchase-status-filter" className={inputClass} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setBillPage(0); }}>
                 <option value="all">All statuses</option><option value="pending">Unpaid / pending</option><option value="partial">Part paid</option><option value="paid">Paid in full</option>
               </select>
             </label>
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-[13px]">
-            <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
-              <tr>
-                <th className="whitespace-nowrap px-5 py-2.5 font-bold">Date</th>
-                <th className="min-w-[160px] px-3 py-2.5 font-bold">Supplier</th>
-                <th className="px-3 py-2.5 font-bold">Bill</th>
-                <th className="px-3 py-2.5 font-bold">Items</th>
-                <th className="px-3 py-2.5 text-right font-bold">Units</th>
-                <th className="px-3 py-2.5 text-right font-bold">Value</th>
-                <th className="px-5 py-2.5 font-bold">Payment</th>
-                <th className="min-w-[120px] px-3 py-2.5 text-right font-bold">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant">
-              {purchases.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">
-                    {hasMonthRange || statusFilter !== "all" ? "No purchase bills match these filters." : "No purchases recorded in this workspace yet."}
-                  </td>
-                </tr>
-              ) : null}
-              {purchases.map((purchase) => {
+          <table className="purchase-table">
+            <thead><tr>{["Bill no.", "Supplier", "Products & qty", "Taxable", "Purchase GST", "Bill total", "Status", "Actions"].map(h => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>
+              {!pagePurchases.length ? <tr><td colSpan={8} className="text-center text-[#526578]">{allPurchases.length ? "No bills match these filters." : "No supplier bills recorded yet."}</td></tr> : null}
+              {pagePurchases.map(purchase => {
                 const supplier = getSupplier(state, purchase.supplierId);
-                const units = purchase.lines.reduce((total, line) => total + line.qty, 0);
                 const due = purchaseOutstanding(state, purchase);
-                return (
-                  <tr key={purchase.id} className="hover:bg-surface-container-low/60">
-                    <td className="whitespace-nowrap px-5 py-3 text-on-surface-variant">
-                      {formatDate(purchase.date)}
-                    </td>
-                    <td className="min-w-[160px] px-3 py-3">
-                      <p className="max-w-[180px] truncate font-bold text-on-surface">
-                        {supplier?.name || "No supplier"}
-                      </p>
-                      <p className="max-w-[180px] truncate text-[11px] text-on-surface-variant">
-                        {supplier?.area || "—"}
-                      </p>
-                    </td>
-                    <td className="px-3 py-3 font-mono text-[11px] text-on-surface-variant">
-                      {purchase.invoiceNo}
-                    </td>
-                    <td className="px-3 py-3">
-                      <div className="space-y-0.5">
-                        {purchase.lines.map((line) => {
-                          const product = getProduct(state, line.productId);
-                          return (
-                            <p key={line.id} className="text-[12px] text-on-surface">
-                              <span className="font-mono text-[10px] text-on-surface-variant">
-                                {product?.sku}
-                              </span>{" "}
-                              {line.description}{" "}
-                              <span className="text-on-surface-variant">× {line.qty}</span>
-                            </p>
-                          );
-                        })}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{units}</td>
-                    <td className="px-3 py-3 text-right font-bold tabular-nums">
-                      {formatINR(purchaseTotal(purchase))}
-                      <p className="mt-1 text-[10px] font-normal text-on-surface-variant">
-                        Taxable {formatINR(purchaseTaxable(purchase))} · GST {formatINR(purchaseGst(purchase))}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3">
-                      <Badge tone={due === 0 ? "success" : "warning"}>
-                        {purchaseBillStatusLabel(state, purchase)}
-                      </Badge>
-                      <p className="mt-1 text-[11px] text-on-surface-variant">
-                        Paid {formatINR(purchasePaid(state, purchase))} · Due {formatINR(due)}
-                      </p>
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      {canManage && due > 0 ? <button type="button" className={secondaryButtonClass} onClick={() => setPaymentPurchaseId(purchase.id)}>Record payment</button> : null}
-                      <details className="relative inline-block text-left">
-                        <summary className="cursor-pointer list-none whitespace-nowrap rounded-lg border border-outline-variant px-3 py-2 text-xs font-semibold hover:bg-surface-container-low">Actions</summary>
-                        <div className="absolute right-0 z-20 flex min-w-48 flex-col gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-2 shadow-lg">
-                          {canManage && referenceCorrectionAvailable && (isProvisionalPurchaseReference(purchase.invoiceNo)) ? <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setReferencePurchaseId(purchase.id)}>Fix bill reference</button> : null}
-                          <button type="button" className={`${secondaryButtonClass} whitespace-nowrap`} onClick={() => setDetailsPurchaseId(purchase.id)}>
-                            Payment history
-                          </button>
-                          {canManage && due > 0 ? (
-                            <button type="button" className={`${primaryButtonClass} whitespace-nowrap`} onClick={() => setPaymentPurchaseId(purchase.id)}>
-                              Record payment
-                            </button>
-                          ) : null}
-                        </div>
-                      </details>
-                    </td>
-                  </tr>
-                );
+                const paidAmount = purchasePaid(state, purchase);
+                const status = purchaseBillStatus(state, purchase);
+                const units = purchase.lines.reduce((sum, line) => sum + line.qty, 0);
+                const payments = state.purchasePayments.filter(p => p.purchaseId === purchase.id && p.status === "posted")
+                  .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
+                return <tr key={purchase.id}>
+                  <td><span className="font-mono font-semibold">{purchase.invoiceNo}</span><span className="purchase-cell-detail">{formatDate(purchase.date)}</span></td>
+                  <td><span className="font-semibold">{supplier?.name ?? "No supplier"}</span>
+                    <span className="purchase-cell-detail">{status === "paid" ? payments[0] ? `Paid via ${payments[0].method} · ${formatDate(payments[0].paymentDate)}` : `Paid ${formatINR(paidAmount)}` :
+                      status === "partial" ? `${formatINR(paidAmount)} paid · ${formatINR(due)} due` : `${formatINR(due)} outstanding`}</span>
+                    {supplier?.area ? <span className="purchase-cell-detail">{supplier.area}</span> : null}</td>
+                  <td>{purchase.lines.map(line => <div key={line.id}>{line.description} <span className="purchase-cell-detail">{getProduct(state, line.productId)?.sku} · Qty {line.qty}</span></div>)}
+                    <span className="purchase-cell-detail">{units} units total</span></td>
+                  <td className="whitespace-nowrap">{formatINR(purchaseTaxable(purchase))}</td>
+                  <td className="whitespace-nowrap">{formatINR(purchaseGst(purchase))}</td>
+                  <td className="whitespace-nowrap font-bold">{formatINR(purchaseTotal(purchase))}</td>
+                  <td><span className={`purchase-status purchase-status-${status}`}>{status === "paid" ? "Paid" : status === "partial" ? "Partial" : "Unpaid"}</span></td>
+                  <td><button type="button" className={secondaryButtonClass} onClick={() => setDetailsPurchaseId(purchase.id)}>Details</button></td>
+                </tr>;
               })}
             </tbody>
           </table>
         </div>
       </Card>
+      <div className="purchase-pagination">
+        <span>Showing {purchases.length ? currentPage * pageSize + 1 : 0}–{Math.min((currentPage + 1) * pageSize, purchases.length)} of {purchases.length} bills
+          {hasMonthRange ? ` · ${monthRangeLabel} · ${filteredUnits} units · ${formatINR(filteredPurchaseTotal)}` : ""}</span>
+        <div className="flex gap-2">
+          <button type="button" className={secondaryButtonClass} disabled={currentPage === 0} onClick={() => setBillPage(currentPage - 1)}>Previous</button>
+          <button type="button" className={secondaryButtonClass} disabled={currentPage >= lastPage} onClick={() => setBillPage(currentPage + 1)}>Next</button>
+        </div>
+      </div>
+      </div>
 
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <section className="grid grid-cols-1 gap-4">
+        <div hidden={purchaseTab !== "suppliers"}>
         <Card>
           <CardHeader
             title="Supplier directory"
@@ -549,6 +487,7 @@ export default function PurchasesPage() {
             ))}
           </div>
         </Card>
+        </div>
 
         {state.workspace.isDemo ? (
           <Card className="border-warning-container bg-warning-container/40">
@@ -619,12 +558,22 @@ export default function PurchasesPage() {
           .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
         const due = purchaseOutstanding(state, purchase);
         return (
-          <Modal open title={`Payment history · ${purchase.invoiceNo}`} description={`${supplier?.name ?? "Supplier"} · Bill dated ${formatDate(purchase.date)}`} onClose={() => setDetailsPurchaseId(null)} wide>
+          <Modal open title={`Bill details · ${purchase.invoiceNo}`} description={`${supplier?.name ?? "Supplier"} · Bill dated ${formatDate(purchase.date)}`} onClose={() => setDetailsPurchaseId(null)} wide>
             <div className="grid gap-3 sm:grid-cols-4">
               <PaymentMetric label="Bill total" value={formatINR(purchaseTotal(purchase))} />
               <PaymentMetric label="Total paid" value={formatINR(purchasePaid(state, purchase))} />
               <PaymentMetric label="Outstanding" value={formatINR(due)} />
               <div><p className="text-[11px] text-on-surface-variant">Status</p><Badge tone={due === 0 ? "success" : "warning"}>{purchaseBillStatusLabel(state, purchase)}</Badge></div>
+            </div>
+            <div className="mt-5 space-y-2">
+              <h3 className="font-semibold">Products and tax</h3>
+              {purchase.lines.map(line => <div key={line.id} className="rounded-lg border border-outline-variant p-3 text-sm">
+                <p className="font-semibold">{line.description} · Qty {line.qty}</p>
+                <p className="text-xs text-on-surface-variant">Unit cost {formatINR(line.unitCost)} · Line total {formatINR(line.total)}</p>
+              </div>)}
+              <p className="text-sm">Taxable {formatINR(purchaseTaxable(purchase))} · Purchase GST {formatINR(purchaseGst(purchase))}</p>
+              <p className="text-xs text-on-surface-variant">Bill payment method on record · {purchase.paymentMode}</p>
+              <h3 className="pt-2 font-semibold">Payment history</h3>
             </div>
             <div className="mt-5 overflow-x-auto rounded-lg border border-outline-variant">
               <table className="w-full min-w-[680px] text-left text-[12px]">
@@ -636,7 +585,9 @@ export default function PurchasesPage() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              {canManage && referenceCorrectionAvailable && isProvisionalPurchaseReference(purchase.invoiceNo) ? <button type="button" className={secondaryButtonClass}
+                onClick={() => { setDetailsPurchaseId(null); setReferencePurchaseId(purchase.id); }}>Fix bill reference</button> : null}
               {canManage && due > 0 ? <button type="button" className={primaryButtonClass} onClick={() => { setDetailsPurchaseId(null); setPaymentPurchaseId(purchase.id); }}>Record payment</button> : null}
               <button type="button" className={secondaryButtonClass} onClick={() => setDetailsPurchaseId(null)}>Close</button>
             </div>

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Card, CardHeader, Input, Label } from "@/components/ui";
+import { CheckCircle2, WalletCards } from "lucide-react";
+import { Card, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { signedInDestination } from "@/lib/auth-destination";
@@ -12,10 +13,13 @@ import { isDemoMode } from "@/lib/supabase/config";
 export default function UpdatePasswordPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const passwordHasMinimumLength = password.length >= 8;
+  const passwordHasNumberOrSymbol = /[0-9\W_]/.test(password);
 
   useEffect(() => {
     let active = true;
@@ -83,7 +87,10 @@ export default function UpdatePasswordPage() {
         const { data, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
         if (!data.session) throw new Error("This reset link is invalid or has expired. Request a new one.");
-        if (active) setReady(true);
+        if (active) {
+          setAccountEmail(data.session.user.email ?? "");
+          setReady(true);
+        }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not verify this password reset link.");
       }
@@ -99,6 +106,10 @@ export default function UpdatePasswordPage() {
 
     if (password.length < 8) {
       setError("Use a password with at least 8 characters.");
+      return;
+    }
+    if (!passwordHasNumberOrSymbol) {
+      setError("Include at least one number or symbol in your password.");
       return;
     }
     if (password !== confirmPassword) {
@@ -125,33 +136,44 @@ export default function UpdatePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <Card className="w-full max-w-md p-8">
-        <CardHeader title="Choose a new password" description="Set a new password for your Cresco account." />
+    <main className="flex min-h-screen items-center justify-center bg-[#f4f7fa] px-4 py-10 text-[#192b39]">
+      <div className="w-full max-w-sm">
+        <Link href="/" className="mb-4 inline-flex items-center gap-2.5 text-sm font-bold text-[#192b39]">
+          <span className="flex size-7 items-center justify-center rounded-md bg-[#087c76] text-white"><WalletCards className="size-4" aria-hidden /></span>
+          Cresco Brain
+        </Link>
+        <Card className="border-[#dce3e9] bg-white p-5 shadow-[0_8px_28px_-22px_rgba(20,52,73,.35)] sm:p-6">
+        <h1 className="font-display text-lg font-bold tracking-tight">Set a new password</h1>
+        <p className="mt-1 text-xs leading-5 text-[#526578]">Choose a strong password{accountEmail ? <> for <strong className="font-semibold text-[#192b39]">{accountEmail}</strong></> : " for your Cresco account"}.</p>
         {error ? (
-          <div className={cn("mt-4 rounded-md bg-red-500/10 p-3 text-[12px] text-red-500")} role="alert">
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800" role="alert">
             <p>{error}</p>
-            <Link href="/auth/login" className="mt-3 inline-flex font-bold text-primary hover:underline">
+            <Link href="/auth/forgot-password" className="mt-2 inline-flex font-bold text-[#087c76] hover:underline">
               Request a new reset link
             </Link>
           </div>
         ) : null}
         {ready ? (
-          <form onSubmit={handleSubmit} className="mt-6 grid gap-4">
+          <form onSubmit={handleSubmit} className="mt-4 grid gap-3">
             <div>
               <Label htmlFor="new-password">New password</Label>
-              <Input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required />
+              <Input id="new-password" type="password" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} required className="mt-1 h-10 w-full rounded-lg border border-[#dce3e9] bg-white px-3 text-sm text-[#192b39] shadow-none outline-none transition-colors placeholder:text-[#687b8a] focus:border-[#087c76]" />
             </div>
             <div>
               <Label htmlFor="confirm-password">Confirm new password</Label>
-              <Input id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+              <Input id="confirm-password" type="password" autoComplete="new-password" minLength={8} placeholder="Re-enter password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required className="mt-1 h-10 w-full rounded-lg border border-[#dce3e9] bg-white px-3 text-sm text-[#192b39] shadow-none outline-none transition-colors placeholder:text-[#687b8a] focus:border-[#087c76]" />
             </div>
-            <button type="submit" disabled={loading} className={cn("inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[14px] font-bold text-on-primary hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50")}>
+            <div className="grid gap-1 rounded-lg border border-[#e5ebef] bg-[#f7f9fb] p-3 text-[11px] text-[#526578]">
+              <p className={`flex items-center gap-2 ${passwordHasMinimumLength ? "text-[#198754]" : ""}`}><CheckCircle2 className={`size-3.5 ${passwordHasMinimumLength ? "text-[#198754]" : "text-[#9aa8b3]"}`} aria-hidden />At least 8 characters</p>
+              <p className={`flex items-center gap-2 ${passwordHasNumberOrSymbol ? "text-[#198754]" : ""}`}><CheckCircle2 className={`size-3.5 ${passwordHasNumberOrSymbol ? "text-[#198754]" : "text-[#9aa8b3]"}`} aria-hidden />Includes at least 1 number or symbol</p>
+            </div>
+            <button type="submit" disabled={loading} className={cn("mt-0.5 inline-flex h-10 items-center justify-center rounded-lg bg-[#087c76] px-4 text-xs font-bold text-white transition hover:bg-[#066c67] disabled:cursor-not-allowed disabled:opacity-50")}>
               {loading ? "Saving…" : "Update password"}
             </button>
           </form>
-        ) : null}
-      </Card>
-    </div>
+        ) : !error ? <p className="mt-4 rounded-lg bg-[#f7f9fb] p-3 text-xs text-[#526578]" role="status">Verifying your secure reset link…</p> : null}
+        </Card>
+      </div>
+    </main>
   );
 }

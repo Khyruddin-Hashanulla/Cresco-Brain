@@ -1,112 +1,180 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
+import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import Link from "next/link";
-import type { Session } from "@supabase/supabase-js";
-import { ArrowDown, ArrowRight, BarChart3, Boxes, Check, ChevronRight, CircleDollarSign, FileCheck2, Layers3, PackageCheck, ReceiptText, ShieldCheck, Sparkles, Target, TrendingUp } from "lucide-react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { isDemoMode } from "@/lib/supabase/config";
-import { signedInDestination } from "@/lib/auth-destination";
+import {
+  ArrowDown, ArrowRight, ArrowUpRight, BadgeIndianRupee, Boxes, Check,
+  ChevronDown, CircleHelp, ClipboardList, FileCheck2, FileSpreadsheet,
+  Package, ReceiptText, RotateCcw, ShieldCheck, ShoppingBag, Store,
+  Truck, Wallet, Waypoints,
+} from "lucide-react";
+import LandingNav, { LandingPrimaryAction, LandingSessionProvider } from "@/components/landing/landing-nav";
+import LandingEffects from "@/components/landing/landing-effects";
 
-const benefits = [
-  { icon: BarChart3, title: "See the whole picture", text: "Bring sales and expenses into one view, so it is easier to understand how your business is moving." },
-  { icon: Boxes, title: "Stay close to your stock", text: "Keep products, purchases and stock activity connected. Spot what needs attention before it catches you by surprise." },
-  { icon: ReceiptText, title: "Keep records together", text: "Keep sales documents and supporting details organised for your own review and CA conversations." },
-  { icon: CircleDollarSign, title: "Decide with context", text: "Review activity alongside costs and expenses to make more informed everyday business decisions." },
-  { icon: ShieldCheck, title: "Give your team the right access", text: "Use business roles for Owners, Staff and CA reviewers, with access suited to their responsibilities." },
-  { icon: TrendingUp, title: "Build consistent habits", text: "A clear workspace makes it easier to keep records current as orders, purchases and expenses happen." },
+export const metadata: Metadata = {
+  title: "Cresco Brain — Keep your business in view",
+  description:
+    "A practical workspace for Indian sellers to keep sales, purchases, stock, expenses and CA records together.",
+  openGraph: {
+    title: "Cresco Brain — Keep your business in view",
+    description:
+      "Bring everyday seller records into one practical workspace, built for clearer decisions.",
+    type: "website",
+  },
+};
+
+const paths = [
+  {
+    id: "seller",
+    icon: Store,
+    eyebrow: "For sellers",
+    title: "The day, in order.",
+    body: "Record a sale, track a purchase, and keep an eye on stock from the same workspace.",
+    link: "Explore the seller workflow",
+    href: "#how-it-works",
+    ui: "seller",
+  },
+  {
+    id: "ca",
+    icon: FileCheck2,
+    eyebrow: "For CA collaboration",
+    title: "A clearer handoff.",
+    body: "Keep source records organised and prepare a CA Pack to review and export when the period is ready.",
+    link: "See the CA workflow",
+    href: "#for-your-ca",
+    ui: "ca",
+  },
 ];
-const steps = [
-  { number: "01", title: "Create your account", text: "Start with your name, business details and a secure password." },
-  { number: "02", title: "Complete your profile", text: "Add your location, selling channels and details that shape your workspace." },
-  { number: "03", title: "Bring your work together", text: "Open your dashboard and begin organising products, purchases, sales and expenses." },
+
+const stories = [
+  {
+    label: "Sales",
+    title: "A sale has a full story.",
+    body: "Follow an order through delivery, returns and payout review. Keep each step connected to the records around it.",
+    icon: ShoppingBag,
+    className: "sale",
+  },
+  {
+    label: "Purchases",
+    title: "Know what came in.",
+    body: "Record suppliers, purchase bills and payments alongside the products they replenish.",
+    icon: Truck,
+    className: "purchase",
+  },
+  {
+    label: "Stock",
+    title: "See what needs attention.",
+    body: "Keep quantities and product details close to buying and selling activity, so the next action is easier to spot.",
+    icon: Boxes,
+    className: "stock",
+  },
+  {
+    label: "Expenses",
+    title: "Make costs part of the picture.",
+    body: "Log day-to-day expenses and review them beside the work that keeps your business moving.",
+    icon: Wallet,
+    className: "expense",
+  },
 ];
-const goals = [
-  { icon: Layers3, title: "Connected selling channels", text: "Make it simpler to bring marketplace activity into one dependable business view." },
-  { icon: Target, title: "Useful business insights", text: "Turn everyday records into clearer signals about sales, stock and operating costs." },
-  { icon: PackageCheck, title: "Smoother CA collaboration", text: "Keep building better ways to prepare and share the records your CA needs to review." },
+
+const faqs = [
+  {
+    question: "What can I manage in Cresco Brain?",
+    answer:
+      "You can keep sales, purchases, products and stock, expenses, marketplace imports, pricing calculations and CA Pack records in one workspace. What you can access depends on your role and workspace setup.",
+  },
+  {
+    question: "Does Cresco automatically reconcile marketplace payouts?",
+    answer:
+      "No. Cresco helps you review order and payout information, including weekly Meesho payout checks. It does not claim automatic reconciliation; you remain responsible for checking the source details.",
+  },
+  {
+    question: "Can my CA review records without full business access?",
+    answer:
+      "Yes. A workspace owner can invite a CA Reviewer role with access intended for accounting information and CA Pack review. The owner manages team invitations and access.",
+  },
+  {
+    question: "Does a CA Pack file or submit my GST return?",
+    answer:
+      "No. CA Pack helps organise and export records for review. Your CA should verify the source documents and make any filing decisions; Cresco does not submit a return for you.",
+  },
 ];
+
+function Brand({ light = false }: { light?: boolean }) {
+  return (
+    <Link className={`landing-brand${light ? " is-light" : ""}`} href="/" aria-label="Cresco Brain home">
+      <span className="landing-brand-mark" aria-hidden="true"><Waypoints size={18} strokeWidth={2.4} /></span>
+      <span>Cresco<span className="landing-brand-brain"> Brain</span></span>
+    </Link>
+  );
+}
+
+function RecordsMockup() {
+  return (
+    <div className="landing-records" aria-label="Illustration of connected seller records">
+      <div className="landing-records-top"><span className="landing-window-dots"><i /><i /><i /></span><span>BUSINESS / OVERVIEW</span><span className="landing-records-date">This month <ChevronDown size={13} /></span></div>
+      <div className="landing-records-head"><div><span className="landing-mini-label">WORKSPACE PULSE</span><h2>Today, at a glance</h2></div><span className="landing-records-check"><Check size={14} /> Records updated</span></div>
+      <div className="landing-stat-row">
+        <div className="landing-stat"><span>Sales recorded</span><strong>Orders <b>08</b></strong><small><span className="landing-dot green" /> Updated today</small></div>
+        <div className="landing-stat"><span>Products</span><strong>Stock <b>24</b></strong><small><span className="landing-dot amber" /> 3 to review</small></div>
+        <div className="landing-stat"><span>Purchases</span><strong>Bills <b>04</b></strong><small><span className="landing-dot blue" /> 1 payment due</small></div>
+      </div>
+      <div className="landing-records-bottom">
+        <div className="landing-mock-table"><div className="landing-mock-table-title"><span>RECENT ACTIVITY</span><span>View records <ArrowUpRight size={12} /></span></div><div className="landing-mock-row"><span className="landing-mock-icon teal"><ReceiptText size={14} /></span><span><b>Order recorded</b><small>Marketplace · Today</small></span><em>Sales</em></div><div className="landing-mock-row"><span className="landing-mock-icon violet"><Truck size={14} /></span><span><b>Purchase added</b><small>Supplier bill · Yesterday</small></span><em>Stock</em></div></div>
+        <div className="landing-side-note"><span className="landing-note-icon"><FileSpreadsheet size={18} /></span><small>CA PACK</small><b>Records ready to review</b><span>Export a period when your records are ready.</span><span className="landing-note-link">Open CA Pack <ArrowRight size={12} /></span></div>
+      </div>
+      <div className="landing-float-card"><span className="landing-float-icon"><BadgeIndianRupee size={17} /></span><span><small>PAYOUT CHECK</small><b>Review the week</b></span><ArrowRight size={15} /></div>
+    </div>
+  );
+}
 
 export default function HomePage() {
-  const [signedIn, setSignedIn] = useState(false);
-  const [dashboardHref, setDashboardHref] = useState("/dashboard");
-  const [checkingSession, setCheckingSession] = useState(() => !isDemoMode());
-  const yearRef = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (yearRef.current) {
-      yearRef.current.textContent = `© ${new Date().getFullYear()} Cresco Business Ledger`;
-    }
-  }, []);
-  useEffect(() => {
-    if (isDemoMode()) return;
-    const supabase = createSupabaseBrowserClient();
-    let active = true;
-    const applySession = async (session: Session | null) => {
-      let destination = "/dashboard";
-      if (session) {
-        try {
-          destination = await signedInDestination(supabase, session.user);
-        } catch {
-          destination = "/dashboard";
-        }
-      }
-      if (active) { setSignedIn(Boolean(session)); setDashboardHref(destination); setCheckingSession(false); }
-    };
-    void supabase.auth.getSession().then(({ data }) => { void applySession(data.session); });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => { void applySession(session); });
-    return () => { active = false; data.subscription.unsubscribe(); };
-  }, []);
-  const accountHref = signedIn ? dashboardHref : "/auth/signup";
-  const accountLabel = signedIn ? "Open workspace" : "Get started";
-
   return (
-    <main className="min-h-screen overflow-x-clip bg-background text-on-surface">
-      <header className="sticky top-0 z-50 border-b border-outline-variant/40 bg-background/90 px-6 py-5 backdrop-blur lg:px-10">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between">
-        <Link href="/" className="font-display text-xl font-extrabold tracking-tight text-primary">CRESCO<span className="text-secondary">.</span></Link>
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main navigation"><a href="#benefits" className="text-sm font-semibold text-on-surface-variant hover:text-primary">Benefits</a><a href="#how-it-works" className="text-sm font-semibold text-on-surface-variant hover:text-primary">How it works</a><a href="#our-direction" className="text-sm font-semibold text-on-surface-variant hover:text-primary">Our direction</a></nav>
-        <div className="flex items-center gap-2 sm:gap-3">{!checkingSession && (signedIn ? <Link href={dashboardHref} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-on-primary transition hover:bg-primary-container sm:px-5">Dashboard <ArrowRight className="size-4" /></Link> : <><Link href="/auth/login" className="hidden rounded-full px-4 py-2.5 text-sm font-bold text-on-surface-variant transition hover:bg-surface-container-low sm:inline-flex">Sign in</Link><Link href="/auth/signup" className="inline-flex h-10 items-center rounded-full bg-primary px-4 text-sm font-bold text-on-primary shadow-sm transition hover:bg-primary-container sm:px-5">Create account</Link></>)}</div>
-        </div>
-      </header>
+    <LandingSessionProvider>
+    <main className="landing">
+      <LandingEffects />
+      <LandingNav />
 
-      <section className="hero-enter relative isolate mx-auto grid max-w-[1600px] gap-12 px-6 pb-20 pt-10 lg:grid-cols-[1fr_.92fr] lg:items-center lg:px-10 lg:pb-28 lg:pt-14">
-        <div className="pointer-events-none absolute -left-40 top-0 -z-10 size-[27rem] rounded-full bg-secondary-container/70 blur-[105px]" /><div className="pointer-events-none absolute right-0 top-4 -z-10 size-[30rem] rounded-full bg-primary-container/10 blur-[110px]" />
-        <div className="relative z-10"><div className="mb-6 inline-flex items-center gap-2 rounded-full border border-outline-variant/70 bg-surface-container-lowest/80 px-4 py-2 text-xs font-bold uppercase tracking-[.13em] text-primary shadow-sm backdrop-blur"><Sparkles className="size-4" /> A clearer way to run your business</div>
-          <h1 className="max-w-2xl font-display text-[2.75rem] font-extrabold leading-[1.04] tracking-[-.045em] sm:text-6xl lg:text-[3.65rem] xl:text-[4.25rem]">Run with clarity. <span className="bg-gradient-to-r from-primary via-[#356c9d] to-[#7468a7] bg-clip-text text-transparent">Grow with confidence.</span></h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-on-surface-variant sm:text-lg sm:leading-8">Cresco brings sales, stock, expenses and business records into one practical workspace, built for the decisions you make every day.</p>
-          {!checkingSession ? <div className="mt-8 flex flex-wrap items-center gap-3"><Link href={accountHref} className="group inline-flex h-13 items-center gap-3 rounded-full bg-primary px-6 font-bold text-on-primary shadow-lg shadow-primary/20 transition hover:-translate-y-0.5 hover:bg-primary-container">{accountLabel}<ArrowRight className="size-4 transition-transform group-hover:translate-x-1" /></Link>{!signedIn ? <Link href="/auth/login" className="inline-flex h-13 items-center rounded-full border border-outline-variant bg-surface-container-lowest/80 px-6 font-bold text-on-surface-variant transition hover:bg-surface-container-low">Sign in</Link> : null}</div> : <div className="mt-8 h-13 w-52 animate-pulse rounded-full bg-surface-container-high" />}
-          <p className="mt-5 flex items-center gap-2 text-xs font-medium text-on-surface-variant"><ShieldCheck className="size-4 text-success" /> Your business records stay in your workspace.</p>
-        </div>
-        <div className="relative mx-auto w-full max-w-xl lg:justify-self-end">
-          <div className="hero-glow absolute -inset-4 rounded-[2.5rem] bg-gradient-to-br from-primary/25 via-secondary-container/70 to-primary-container/20 blur-2xl sm:-inset-6" />
-          <div className="hero-float relative rounded-[1.75rem] border border-white/80 bg-surface-container-lowest/95 p-4 shadow-[0_32px_90px_-35px_rgba(0,67,105,.35)] backdrop-blur-xl sm:rounded-[2rem] sm:p-6">
-            <div className="flex items-center justify-between gap-3 border-b border-outline-variant/50 pb-4 sm:pb-5">
-              <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-[#7468a7] text-white shadow-md shadow-primary/20 sm:size-12"><Sparkles className="size-5 sm:size-6" /></span><div className="min-w-0"><p className="truncate text-[10px] font-bold uppercase tracking-[.16em] text-primary sm:text-[11px]">Cresco workspace</p><p className="mt-0.5 truncate font-display text-base font-extrabold sm:text-lg">Your business pulse</p></div></div>
-              <span className="shrink-0 rounded-full bg-success-container px-2.5 py-1.5 text-[10px] font-bold text-on-success-container sm:px-3 sm:text-[11px]">One clear view</span>
-            </div>
-            <div className="mt-4 grid grid-cols-[1.15fr_.85fr] gap-3 sm:mt-5 sm:gap-4">
-              <div className="relative flex min-h-[205px] flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-[#155779] to-[#455e91] p-4 text-white sm:min-h-[250px] sm:p-5"><div className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full border-[24px] border-white/5" /><div className="relative flex items-center justify-between gap-2"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-white/70 sm:text-[11px]">Sales activity</p><BarChart3 className="size-4 text-white/70" /></div><p className="relative mt-3 font-display text-lg font-extrabold leading-tight sm:text-xl">See what’s moving</p><p className="relative mt-1 text-[11px] leading-4 text-white/70 sm:text-xs">Keep daily activity in view.</p><div className="mt-auto pt-5"><div className="flex h-[72px] items-end gap-1.5 sm:h-[88px] sm:gap-2" aria-hidden>{[35,52,42,68,48,78,57,92,71,100,75,88].map((height,index)=><span key={index} className="hero-bar flex-1 rounded-t-md bg-gradient-to-t from-white/25 to-white/75" style={{height:`${height}%`,animationDelay:`${index*45}ms`}} />)}</div><div className="mt-2 flex justify-between border-t border-white/15 pt-2 text-[9px] font-medium text-white/55 sm:text-[10px]"><span>Activity</span><span>Orders</span><span>Expenses</span></div></div></div>
-              <div className="grid min-w-0 gap-3 sm:gap-4"><div className="flex min-h-[96px] flex-col justify-between rounded-2xl bg-gradient-to-br from-[#e4f1fa] to-surface-container-low p-3.5 sm:min-h-[117px] sm:p-4"><div className="flex items-center justify-between gap-2"><span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary sm:size-9"><Boxes className="size-4 sm:size-5" /></span><span className="size-2 rounded-full bg-success" /></div><div><p className="font-display text-sm font-extrabold sm:text-base">Stock</p><p className="mt-0.5 text-[10px] leading-4 text-on-surface-variant sm:text-[11px]">Products &amp; purchases</p></div></div><div className="flex min-h-[96px] flex-col justify-between rounded-2xl bg-gradient-to-br from-secondary-container/80 to-[#f3f1fb] p-3.5 sm:min-h-[117px] sm:p-4"><div className="flex items-center justify-between gap-2"><span className="flex size-8 items-center justify-center rounded-xl bg-secondary/10 text-secondary sm:size-9"><FileCheck2 className="size-4 sm:size-5" /></span><span className="size-2 rounded-full bg-secondary" /></div><div><p className="font-display text-sm font-extrabold sm:text-base">Records</p><p className="mt-0.5 text-[10px] leading-4 text-on-surface-variant sm:text-[11px]">Ready for review</p></div></div></div>
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-outline-variant/40 bg-background px-3 py-3 sm:mt-4 sm:px-4"><div className="flex min-w-0 items-center gap-2.5"><span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-success-container text-success"><ShieldCheck className="size-4" /></span><div className="min-w-0"><p className="truncate text-xs font-bold sm:text-sm">Built for your business workflow</p><p className="mt-0.5 truncate text-[10px] text-on-surface-variant sm:text-[11px]">Sales · Stock · GST records</p></div></div><Check className="size-4 shrink-0 text-success" /></div>
+      <div className="landing-hero-rail" data-hero-rail>
+        <section className="landing-hero-frame" data-hero-frame aria-labelledby="hero-title">
+          <div className="landing-hero-noise" aria-hidden="true" />
+          <div className="landing-hero-grid" aria-hidden="true" />
+          <div className="landing-hero-copy">
+            <p className="landing-kicker"><span className="landing-kicker-pip" /> BUILT FOR THE WORK THAT ADDS UP</p>
+            <h1 id="hero-title">Keep your<br />business <span>in <Package className="landing-title-icon" aria-label="motion" /> motion.</span></h1>
+            <p className="landing-hero-description">Sales, stock, purchases and expenses — connected in a practical workspace for the decisions you make every day.</p>
+            <div className="landing-hero-actions"><LandingPrimaryAction /><a className="landing-text-link light" href="#how-it-works">See how it works <ArrowDown size={16} /></a></div>
+            <div className="landing-hero-footnote"><span><ShieldCheck size={15} /> Your workspace, your records</span><span className="landing-footnote-divider" /><span>For Indian sellers and small businesses</span></div>
           </div>
+          <div className="landing-hero-visual"><RecordsMockup /></div>
+          <a className="landing-scroll-cue" href="#choose-path"><span>SCROLL TO EXPLORE</span><span className="landing-scroll-line" /></a>
+        </section>
+      </div>
+
+      <section className="landing-paths landing-section" id="choose-path" aria-labelledby="paths-heading">
+        <div className="landing-section-inner">
+          <div className="landing-section-heading dark-heading"><p className="landing-eyebrow">ONE WORKSPACE. DIFFERENT POINTS OF VIEW.</p><h2 id="paths-heading">Wherever you are in the work,<br /><span>start from what matters.</span></h2><p>Keep the everyday records close, whether you’re running the business or helping review it.</p></div>
+          <div className="landing-path-grid">{paths.map(({ id, icon: Icon, eyebrow, title, body, link, href, ui }) => <article className="landing-path-card" key={id}><div className="landing-path-card-copy"><span className="landing-path-eyebrow"><Icon size={15} /> {eyebrow}</span><h3>{title}</h3><p>{body}</p><a href={href}>{link} <ArrowRight size={15} /></a></div>{ui === "seller" ? <div className="landing-path-ui seller-ui"><div className="landing-ui-heading"><span><b>DAILY REGISTER</b><small>Sales &amp; expenses</small></span><span className="landing-ui-pill">TODAY</span></div><div className="landing-ui-amount"><small>ORDERS RECORDED</small><strong>08 <span>orders</span></strong></div><div className="landing-ui-bars" aria-label="Illustrative activity chart">{[38, 54, 42, 69, 58, 82, 62, 91, 73, 100, 68, 84].map((height, index) => <span key={index} style={{ "--bar-height": `${height}%`, "--bar-index": index } as CSSProperties} />)}</div><div className="landing-ui-legend"><span><i /> Sales activity</span><span>Recent activity <ArrowUpRight size={12} /></span></div></div> : <div className="landing-path-ui ca-ui"><div className="landing-ui-heading"><span><b>CA PACK</b><small>Period review</small></span><span className="landing-ui-pill">DRAFT</span></div><div className="landing-ca-file"><span className="landing-ca-file-icon"><FileSpreadsheet size={19} /></span><span><b>Period records</b><small>Review source details before export</small></span><ChevronDown size={15} /></div><div className="landing-ca-check"><span><Check size={13} /></span><b>Sales register</b><small>Included</small></div><div className="landing-ca-check"><span><Check size={13} /></span><b>Purchase records</b><small>Included</small></div><div className="landing-ca-export"><FileCheck2 size={15} /> Prepare export <ArrowRight size={13} /></div></div>}</article>)}</div>
         </div>
       </section>
 
-      <section id="benefits" className="border-y border-outline-variant/40 bg-surface-container-lowest/80 px-6 py-16 sm:py-20 lg:px-10"><div className="mx-auto max-w-[1600px]"><div className="mx-auto max-w-2xl text-center"><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Made for the work behind every order</p><h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">A little more clarity in every part of your business</h2><p className="mt-4 text-base leading-7 text-on-surface-variant">When important details are easier to find, you can spend more attention on serving customers and growing your business.</p></div>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{benefits.map(({icon:Icon,title,text},index)=><article key={title} className="group rounded-2xl border border-outline-variant/50 bg-background p-5 transition duration-300 hover:-translate-y-1 hover:border-primary/25 hover:shadow-xl hover:shadow-primary/5 sm:p-6"><span className={`flex size-11 items-center justify-center rounded-xl ${index%2?"bg-secondary-container/60 text-secondary":"bg-primary/8 text-primary"}`}><Icon className="size-5" /></span><h3 className="mt-5 font-display text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-on-surface-variant">{text}</p><ChevronRight className="mt-4 size-4 text-primary opacity-0 transition group-hover:translate-x-1 group-hover:opacity-100" /></article>)}</div>
-      </div></section>
+      <section className="landing-stories landing-section" id="features" aria-labelledby="stories-heading">
+        <div className="landing-stories-layout"><div className="landing-stories-intro"><p className="landing-eyebrow">THE DETAILS THAT MAKE A DAY</p><h2 id="stories-heading">Records that<br />stay <span>in order.</span></h2><p>Business activity is connected. Each record helps explain what happened before and what might need your attention next.</p><div className="landing-story-selector" role="tablist" aria-label="Business records"><button type="button" role="tab" aria-selected="true" data-story-tab="0">01 <span>Sales</span></button><button type="button" role="tab" aria-selected="false" data-story-tab="1">02 <span>Purchases</span></button><button type="button" role="tab" aria-selected="false" data-story-tab="2">03 <span>Stock</span></button><button type="button" role="tab" aria-selected="false" data-story-tab="3">04 <span>Expenses</span></button></div></div>
+          <div className="landing-story-stage"><div className="landing-story-record"><div className="landing-story-toolbar"><span><i /> CRESCO / BUSINESS RECORDS</span><span>PERIOD VIEW · <b>DEC 2026</b></span></div>{stories.map(({ label, title, body, icon: Icon, className }, index) => <article className={`landing-story-panel ${className}${index === 0 ? " is-active" : ""}`} key={label} data-story-panel={index} aria-hidden={index !== 0}><div className="landing-story-panel-header"><span className="landing-story-icon"><Icon size={20} /></span><span className="landing-story-label">{label.toUpperCase()} / REGISTER</span><span className="landing-story-number">0{index + 1}</span></div><div className="landing-story-panel-copy"><h3>{title}</h3><p>{body}</p></div><div className="landing-story-lines"><div className="landing-story-line-head"><span>RECORD</span><span>STATUS</span><span>UPDATED</span></div><div><span>{index === 0 ? "Order activity" : index === 1 ? "Supplier bill" : index === 2 ? "Product movement" : "Operating cost"}</span><span className="landing-status">Recorded</span><span>Today</span></div><div><span>{index === 0 ? "Return details" : index === 1 ? "Payment entry" : index === 2 ? "Stock balance" : "Expense entry"}</span><span className="landing-status muted">In review</span><span>This week</span></div></div><div className="landing-story-record-foot"><span><span className="landing-dot green" /> Details kept with the record</span><span>Open register <ArrowUpRight size={13} /></span></div></article>)}</div><div className="landing-payout-card"><span className="landing-payout-orbit" /><span className="landing-payout-icon"><BadgeIndianRupee size={19} /></span><small>WEEKLY PAYOUT CHECK</small><b>Review what’s due.</b><p>Compare the payout details you have with your order records and mark what needs follow-up.</p><div className="landing-payout-progress"><span /><span /><span /></div><div className="landing-payout-foot"><span><i /> Meesho weekly review</span><ArrowRight size={15} /></div></div></div>
+        </div>
+      </section>
 
-      <section id="how-it-works" className="relative overflow-hidden px-6 py-16 sm:py-20 lg:px-10"><div className="absolute -right-32 top-12 size-96 rounded-full bg-secondary-container/40 blur-[100px]" /><div className="relative mx-auto max-w-[1600px]"><div className="grid gap-10 lg:grid-cols-[.8fr_1.2fr] lg:items-end"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Easy to get started</p><h2 className="mt-3 max-w-lg font-display text-3xl font-extrabold tracking-tight sm:text-4xl">From signup to a more organised workday</h2></div><p className="max-w-xl text-base leading-7 text-on-surface-variant lg:justify-self-end">Start with your business profile, then build a useful record of what is happening as you go.</p></div><div className="mt-10 grid gap-4 md:grid-cols-3">{steps.map(({number,title,text},index)=><article key={number} className="relative rounded-2xl border border-outline-variant/50 bg-surface-container-lowest p-6 shadow-sm"><div className="flex items-center justify-between"><span className="font-mono text-sm font-bold tracking-widest text-primary">{number}</span>{index<steps.length-1?<ArrowRight className="hidden size-4 text-outline md:block" />:<Check className="size-4 text-success" />}</div><h3 className="mt-8 font-display text-xl font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-on-surface-variant">{text}</p></article>)}</div><div className="mt-7 flex justify-center"><a href="#our-direction" className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">See what Cresco is building toward <ArrowDown className="size-4" /></a></div></div></section>
+      <section className="landing-process landing-section" aria-labelledby="process-heading"><div className="landing-process-orbit" aria-hidden="true"><svg viewBox="0 0 520 520"><defs><path id="orbit-path" d="M260,260 m-206,0 a206,206 0 1,1 412,0 a206,206 0 1,1 -412,0" /></defs><circle cx="260" cy="260" r="205" /><text><textPath href="#orbit-path">SALES · STOCK · PURCHASES · EXPENSES · SALES · STOCK · PURCHASES · EXPENSES · </textPath></text></svg><span className="landing-orbit-center"><Waypoints size={33} /><small>CRESCO<br />BRAIN</small></span></div><div className="landing-process-inner"><div className="landing-process-heading"><p className="landing-eyebrow">ONE DAY, FOUR CONNECTED RECORDS</p><h2 id="process-heading">From order<br />to <span>paid.</span></h2><p>A useful record has context. Keep the pieces of an everyday transaction close enough to follow.</p><a className="landing-text-link light" href="#how-it-works">Follow the workflow <ArrowRight size={15} /></a></div><div className="landing-process-grid"><article><span className="landing-process-num">01</span><span className="landing-process-icon"><ShoppingBag size={19} /></span><h3>Order placed</h3><p>Record the sale and keep the order details together.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">02</span><span className="landing-process-icon"><Package size={19} /></span><h3>Stock moves</h3><p>See the product and quantity linked to the activity.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">03</span><span className="landing-process-icon"><RotateCcw size={19} /></span><h3>Return recorded</h3><p>Keep a return or credit note with its related sale.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">04</span><span className="landing-process-icon"><BadgeIndianRupee size={19} /></span><h3>Payout reviewed</h3><p>Check payout details and note what needs follow-up.</p></article></div></div></section>
 
-      <section className="border-y border-outline-variant/40 bg-gradient-to-br from-primary to-[#263f70] px-6 py-16 text-on-primary sm:py-20 lg:px-10"><div className="mx-auto grid max-w-[1600px] gap-8 lg:grid-cols-[.8fr_1.2fr] lg:items-center"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-white/65">A product promise</p><h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Built around the questions business owners ask every day.</h2><p className="mt-4 text-sm leading-6 text-white/70">This is Cresco’s product promise, not a customer review. We’ll share verified customer stories as business owners choose to share them.</p></div><blockquote className="rounded-3xl border border-white/15 bg-white/10 p-6 backdrop-blur sm:p-9"><Sparkles className="size-6 text-[#c9c4ff]" /><p className="mt-5 font-display text-xl font-semibold leading-8 sm:text-2xl">“What came in? What went out? What needs my attention next? Your business workspace should help you find those answers without hunting through scattered records.”</p><footer className="mt-6 text-sm font-bold text-white/70">The clarity Cresco is designed to support</footer></blockquote></div></section>
+      <section className="landing-how landing-section" id="how-it-works" aria-labelledby="how-heading"><div className="landing-section-inner"><div className="landing-how-top"><div><p className="landing-eyebrow">A STEADY START</p><h2 id="how-heading">Make space for<br /><span>the work ahead.</span></h2></div><p>Start with the basics. Add more detail as your records and routines take shape.</p></div><div className="landing-how-steps"><article className="landing-how-step" data-reveal><span className="landing-how-num">01</span><span className="landing-how-icon"><ClipboardList size={21} /></span><div><h3>Set up your workspace</h3><p>Add your business profile, location and the selling details that help shape your setup.</p></div><span className="landing-step-arrow"><ArrowRight size={18} /></span></article><article className="landing-how-step" data-reveal><span className="landing-how-num">02</span><span className="landing-how-icon"><ReceiptText size={21} /></span><div><h3>Record the day as it happens</h3><p>Keep sales, purchases, stock and expenses current in the places you work with them.</p></div><span className="landing-step-arrow"><ArrowRight size={18} /></span></article><article className="landing-how-step" data-reveal><span className="landing-how-num">03</span><span className="landing-how-icon"><FileCheck2 size={21} /></span><div><h3>Review and share records</h3><p>Use your workspace views and prepare a CA Pack export for your CA to review.</p></div><span className="landing-step-arrow"><Check size={18} /></span></article></div></div></section>
 
-      <section className="px-6 py-16 sm:py-20 lg:px-10"><div className="mx-auto max-w-[1600px]"><div className="mx-auto max-w-2xl text-center"><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">One place to work from</p><h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Why bring your workflow to Cresco?</h2><p className="mt-4 text-base leading-7 text-on-surface-variant">Spreadsheets and separate tools can be useful. Cresco is being built to connect the everyday records a growing seller needs to review.</p></div><div className="mt-10 overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-container-lowest shadow-lg shadow-primary/5"><div className="grid bg-surface-container-low px-5 py-4 text-xs font-bold uppercase tracking-wider text-on-surface-variant sm:grid-cols-[1fr_1fr_1fr]"><span>What you need</span><span className="hidden sm:block">Scattered workflow</span><span className="text-primary">Cresco workspace</span></div>{[["Sales and expenses","Separate sheets and files","A shared business ledger"],["Products and purchases","Stock tracked in another place","Product and purchase records together"],["GST support","Details gathered when needed","Sales documents organised for review"],["Team collaboration","Access managed across tools","Business roles for Owner, Staff and CA"]].map(([need,scattered,cresco])=><div key={need} className="grid gap-1 border-t border-outline-variant/40 px-5 py-4 sm:grid-cols-[1fr_1fr_1fr] sm:gap-4"><span className="font-bold">{need}</span><span className="text-sm text-on-surface-variant">{scattered}</span><span className="flex items-center gap-2 text-sm font-semibold text-primary"><Check className="size-4 shrink-0" />{cresco}</span></div>)}</div><p className="mt-3 text-center text-xs text-on-surface-variant">Available features depend on your workspace and setup.</p></div></section>
+      <section className="landing-ca landing-section" id="for-your-ca" aria-labelledby="ca-heading"><div className="landing-ca-inner"><div className="landing-ca-copy"><p className="landing-eyebrow">BUILT FOR COLLABORATION</p><h2 id="ca-heading">Keep your CA<br />in the <span>picture.</span></h2><p>Invite a CA Reviewer to your workspace with role-based access. When it’s time to review, gather period records in CA Pack and export them for a conversation.</p><ul><li><Check size={15} /> Invite a CA Reviewer from Team Access</li><li><Check size={15} /> Review source records for a period</li><li><Check size={15} /> Export a CA Pack for your own handoff</li></ul><Link className="landing-outline-link" href="/auth/signup">Set up your workspace <ArrowRight size={15} /></Link></div><div className="landing-ca-visual"><div className="landing-ca-back-card"><span>TEAM ACCESS</span><div className="landing-ca-avatar">CA</div><b>CA Reviewer</b><small>Accounting &amp; CA Pack access</small><span className="landing-ca-role-pill"><i /> Active role</span></div><div className="landing-ca-front-card"><div className="landing-ca-front-head"><span className="landing-ca-file-icon"><FileSpreadsheet size={18} /></span><span><small>CA PACK / PERIOD</small><b>Review before export</b></span><ArrowUpRight size={16} /></div><div className="landing-ca-doc-row"><FileCheck2 size={15} /><span>Sales register<small>Source records</small></span><span className="landing-ca-doc-state">Included</span></div><div className="landing-ca-doc-row"><ReceiptText size={15} /><span>Purchase records<small>Source records</small></span><span className="landing-ca-doc-state">Included</span></div><div className="landing-ca-doc-row"><Wallet size={15} /><span>Expenses<small>Source records</small></span><span className="landing-ca-doc-state">Included</span></div><div className="landing-ca-front-bottom"><span>Owner prepares and reviews</span><span>CSV export <ArrowRight size={13} /></span></div></div><div className="landing-ca-stamp"><ShieldCheck size={16} /><span>OWNER<br />CONTROLLED</span></div></div></div></section>
 
-      <section id="our-direction" className="border-y border-outline-variant/40 bg-surface-container-lowest/80 px-6 py-16 sm:py-20 lg:px-10"><div className="mx-auto max-w-[1600px]"><div className="grid gap-10 lg:grid-cols-[.8fr_1.2fr] lg:items-end"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-secondary">Our future goal</p><h2 className="mt-3 max-w-lg font-display text-3xl font-extrabold tracking-tight sm:text-4xl">A more connected operating space for growing sellers.</h2></div><p className="max-w-xl text-base leading-7 text-on-surface-variant lg:justify-self-end">We want Cresco to help independent businesses move from keeping records to understanding them, with practical tools that grow alongside their needs.</p></div><div className="mt-9 grid gap-4 md:grid-cols-3">{goals.map(({icon:Icon,title,text})=><article key={title} className="rounded-2xl border border-outline-variant/50 bg-background p-6"><span className="flex size-11 items-center justify-center rounded-xl bg-secondary-container/60 text-secondary"><Icon className="size-5" /></span><h3 className="mt-5 font-display text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-on-surface-variant">{text}</p><span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-surface-container-low px-3 py-1 text-[11px] font-bold text-on-surface-variant">Planned direction</span></article>)}</div></div></section>
+      <section className="landing-faq landing-section" id="faq" aria-labelledby="faq-heading"><div className="landing-faq-inner"><div className="landing-faq-intro"><p className="landing-eyebrow">GOOD TO KNOW</p><h2 id="faq-heading">Clear answers<br />for the <span>next step.</span></h2><p>See how Cresco fits into your day-to-day records and your CA conversations.</p><div className="landing-faq-aside"><CircleHelp size={18} /><span>Have a question about the product?<br /><a href="mailto:support@crescobrain.com">Talk with our team <ArrowUpRight size={13} /></a></span></div></div><div className="landing-faq-list">{faqs.map(({ question, answer }, index) => <details className="landing-faq-item" key={question} open={index === 0}><summary><span className="landing-faq-index">0{index + 1}</span><span>{question}</span><span className="landing-faq-toggle"><ChevronDown size={17} /></span></summary><p>{answer}</p></details>)}</div></div></section>
 
-      <section className="px-6 py-16 sm:py-20 lg:px-10"><div className="mx-auto flex max-w-[1600px] flex-col items-start justify-between gap-7 rounded-3xl bg-gradient-to-r from-primary to-[#315c83] p-7 text-on-primary shadow-xl shadow-primary/15 sm:p-10 lg:flex-row lg:items-center"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-white/65">A clearer next step starts here</p><h2 className="mt-3 max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Bring your business records into focus.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/75">Create your account and set up a workspace around the way your business operates.</p></div><div className="flex shrink-0 flex-wrap gap-3"><Link href={accountHref} className="group inline-flex h-12 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-primary transition hover:-translate-y-0.5 hover:bg-white/90">{accountLabel}<ArrowRight className="size-4 transition-transform group-hover:translate-x-1" /></Link>{!signedIn?<Link href="/auth/login" className="inline-flex h-12 items-center rounded-full border border-white/30 px-5 text-sm font-bold text-white transition hover:bg-white/10">Sign in</Link>:null}</div></div></section>
-      <footer className="border-t border-outline-variant/40 bg-surface-container-lowest/70"><div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-6 py-7 text-xs text-on-surface-variant sm:flex-row sm:items-center sm:justify-between lg:px-10"><div><p className="font-display text-sm font-extrabold text-primary">CRESCO<span className="text-secondary">.</span></p><p className="mt-1">Business records for clearer decisions.</p></div><div className="flex gap-5"><a href="#benefits" className="hover:text-primary">Benefits</a><a href="#how-it-works" className="hover:text-primary">How it works</a><Link href="/auth/login" className="hover:text-primary">Sign in</Link></div><span ref={yearRef}>© Cresco Business Ledger</span></div></footer>
+        <section className="landing-final" aria-labelledby="final-heading"><div className="landing-final-grid" aria-hidden="true" /><div className="landing-final-content"><span className="landing-final-mark"><Waypoints size={22} /></span><p className="landing-eyebrow">START WITH THE NEXT RECORD</p><h2 id="final-heading">Your business has a lot going on.<br /><span>Keep it in view.</span></h2><p>Set up a workspace around the work you already do, and bring the important records together as you go.</p><div className="landing-final-actions"><LandingPrimaryAction /><a href="#features" className="landing-text-link light">Explore features <ArrowRight size={15} /></a></div></div><span className="landing-final-side-note">CRESCO BRAIN / BUSINESS WORKSPACE</span></section>
+
+      <footer className="landing-footer"><div className="landing-footer-inner"><div><Brand /><p>Everyday business records, in one useful view.</p></div><div className="landing-footer-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a><Link href="/auth/login">Sign in</Link></div><span className="landing-copyright">© 2026 Cresco Brain</span></div><div className="landing-footer-bottom"><span>Made for the work that adds up.</span><span>Sales · Stock · Purchases · Expenses</span></div></footer>
     </main>
+    </LandingSessionProvider>
   );
 }

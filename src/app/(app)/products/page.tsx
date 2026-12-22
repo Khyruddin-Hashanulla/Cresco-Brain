@@ -6,10 +6,11 @@ import {
   AlertTriangle,
   Archive,
   Barcode,
+  Link2,
+  PackageOpen,
   Boxes,
   CircleDollarSign,
   Package,
-  PackageCheck,
   Pencil,
   Plus,
   RotateCcw,
@@ -22,7 +23,6 @@ import {
   Badge,
   Card,
   CardHeader,
-  EmptyState,
   PageHeader,
   StatCard,
   Input,
@@ -54,6 +54,12 @@ export default function ProductsPage() {
   const [notice, setNotice] = useState("");
   const [adjustmentSearch, setAdjustmentSearch] = useState("");
   const [adjustmentDirection, setAdjustmentDirection] = useState<"all" | "added" | "removed">("all");
+  const [productSearch, setProductSearch] = useState("");
+  const [stockFilter, setStockFilter] = useState("all");
+  const [gstFilter, setGstFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [movementProductId, setMovementProductId] = useState<string | null>(null);
+  const [openingStock, setOpeningStock] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<"all" | ProductCategory>("all");
 
   /* eslint-disable react-hooks/set-state-in-effect -- URL intent is read once on mount to prefill the product form opened from the calculator. */
@@ -135,9 +141,21 @@ export default function ProductsPage() {
       adjusted,
     };
   }).sort((a, b) => a.product.sku.localeCompare(b.product.sku, undefined, { numeric: true, sensitivity: "base" }));
-  const filteredRows = categoryFilter === "all"
-    ? rows
-    : rows.filter((row) => row.product.category === categoryFilter);
+  const query = productSearch.trim().toLocaleLowerCase();
+  const filteredRows = rows.filter(({ product, status }) => {
+    const matchesSearch = !query || `${product.name} ${product.sku} ${product.hsn} ${product.category}`.toLocaleLowerCase().includes(query);
+    const matchesStock = stockFilter === "all" || (stockFilter === "archived"
+      ? product.status !== "active"
+      : product.status === "active" && status === stockFilter);
+    return matchesSearch && matchesStock && (gstFilter === "all" || String(product.gstRate) === gstFilter)
+      && (categoryFilter === "all" || product.category === categoryFilter);
+  });
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const movementRow = rows.find(({ product }) => product.id === movementProductId);
+  const gstRates = [...new Set(rows.map(({ product }) => product.gstRate))].sort((a, b) => a - b);
   const availableCategories = [...new Set<ProductCategory>([
     ...PRODUCT_CATEGORIES,
     ...state.products.map((product) => product.category),
@@ -149,7 +167,6 @@ export default function ProductsPage() {
     (total, row) => total + row.current * getAverageRecordedUnitCost(state, row.product.id),
     0,
   );
-  const lowStock = activeRows.filter((row) => row.status !== "In stock");
   const canManage = can(state.role, "manage:products");
   const adjustmentsAvailable = state.workspace.isDemo || state.inventoryAdjustmentsAvailable !== false;
   const normalizedAdjustmentSearch = adjustmentSearch.trim().toLocaleLowerCase();
@@ -172,184 +189,93 @@ export default function ProductsPage() {
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <div className="space-y-5">
+    <div className="products-workspace space-y-5">
       <PageHeader
         eyebrow="Catalog & live stock"
-        title="Products, HSN and stock"
-        description="The product master carries the corrected HSN and GST rate. Marketplace listings keep the raw SKU and description so historical imports stay auditable."
+        title="Inventory & SKU catalog"
+        description="Track stock levels, HSN codes, GST rates and marketplace SKU mappings."
         actions={canManage ? <div className="flex flex-wrap gap-2">
-          <Link href="/purchases" className={secondaryButtonClass}>
-            <Plus className="size-4" aria-hidden />
-            Record purchase / stock-in
-          </Link>
-          <button type="button" className={secondaryButtonClass} disabled={activeRows.length === 0 || !adjustmentsAvailable} onClick={() => { setStockAdjustmentDate(new Date().toISOString().slice(0, 10)); setStockModalOpen(true); }}>
-            Adjust stock
+          <Link href="/imports" className={secondaryButtonClass}><Link2 className="size-4" aria-hidden /> Map SKUs</Link>
+          <button type="button" className={secondaryButtonClass} disabled={activeRows.length === 0 || !adjustmentsAvailable} onClick={() => { setOpeningStock(true); setStockAdjustmentDate(new Date().toISOString().slice(0, 10)); setStockModalOpen(true); }}>
+            <Boxes className="size-4" aria-hidden /> Opening stock
           </button>
           <button type="button" className={primaryButtonClass} onClick={() => { setEditingProduct(null); setPendingSellingPrice(null); setProductModalOpen(true); }}>
-            <Plus className="size-4" aria-hidden />
-            Add product
+            <Plus className="size-4" aria-hidden /> Add product
           </button>
+          <Link href="/purchases" className={secondaryButtonClass}>Record purchase / stock-in</Link>
+          <button type="button" className={secondaryButtonClass} disabled={activeRows.length === 0 || !adjustmentsAvailable} onClick={() => { setOpeningStock(false); setStockAdjustmentDate(new Date().toISOString().slice(0, 10)); setStockModalOpen(true); }}>Adjust stock</button>
         </div> : null}
       />
 
       {!state.workspace.isDemo && (state.role === "owner" || state.role === "staff") ? <MeeshoReturnInspections /> : null}
-
-      {notice ? <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] text-on-success-container">{notice}</div> : null}
+      {notice ? <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] text-on-success-container" role="status">{notice}</div> : null}
       {!adjustmentsAvailable ? <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Stock adjustments are temporarily disabled until database migration 0008 is applied. Purchases and sales remain available.</div> : null}
 
-      {rows.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={Package}
-            title="Add your first product"
-            description="The product master drives purchases, live stock and sales. Add a product to unlock purchase recording."
-            action={
-              can(state.role, "manage:products") ? (
-                <button
-                  type="button"
-                  className={primaryButtonClass}
-                  onClick={() => {
-                    setEditingProduct(null);
-                    setPendingSellingPrice(null);
-                    setProductModalOpen(true);
-                  }}
-                >
-                  <Plus className="size-4" aria-hidden />
-                  Add product
-                </button>
-              ) : null
-            }
-          />
-        </Card>
-      ) : null}
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Active SKUs"
-          value={`${state.products.filter((product) => product.status === "active").length}`}
-          detail={`${state.products.length} products in the master`}
-          icon={Package}
-          tone="primary"
-        />
-        <StatCard
-          label="Units on hand"
-          value={`${totalUnits}`}
-          detail="Purchased less invoiced, plus received returns"
-          icon={Boxes}
-          tone="neutral"
-        />
-        <StatCard
-          label="Stock value"
-          value={formatINR(stockValue)}
-          detail="Weighted average taxable acquisition cost; GST treatment needs CA review"
-          icon={CircleDollarSign}
-          tone="neutral"
-        />
-        <StatCard
-          label="Needs attention"
-          value={`${lowStock.length} SKUs`}
-          detail="Low or out of stock"
-          icon={AlertTriangle}
-          tone={lowStock.length > 0 ? "warning" : "success"}
-        />
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Inventory summary">
+        <StatCard label="Total products" value={`${rows.length} SKUs`} detail={`${activeRows.filter((r) => r.status === "In stock").length} in stock · ${activeRows.filter((r) => r.status === "Low stock").length} low · ${activeRows.filter((r) => r.status === "Out of stock").length} out · ${totalUnits} units on hand`} icon={Package} tone="primary" />
+        <StatCard label="Inventory value" value={formatINR(stockValue)} detail="Recorded acquisition cost · GST treatment needs CA review" icon={CircleDollarSign} tone="neutral" />
+        <StatCard label="Low-stock products" value={`${activeRows.filter((r) => r.status === "Low stock").length} products`} detail="At or below minimum stock level" icon={AlertTriangle} tone="warning" />
+        <StatCard label="Out of stock" value={`${activeRows.filter((r) => r.status === "Out of stock").length} products`} detail="Reorder needed immediately" icon={PackageOpen} tone={activeRows.some((r) => r.status === "Out of stock") ? "error" : "success"} />
       </section>
 
       <Card>
-        <CardHeader
-          title="Product master"
-          description="HSN, GST rate and buy price are defaults. Purchase bills record their own GST treatment; stock valuation uses recorded taxable cost."
-          action={<Badge tone="primary">HSN reviewed</Badge>}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-5 py-3">
-          <p className="text-[12px] text-on-surface-variant">Showing {filteredRows.length} of {rows.length} products</p>
-          <label className="flex items-center gap-2 text-[12px] text-on-surface-variant" htmlFor="product-category-filter">
-            Category
-            <select
-              id="product-category-filter"
-              className="h-10 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface"
-              value={categoryFilter}
-              onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)}
-            >
-              <option value="all">All categories</option>
-              {availableCategories.map((category) => <option key={category} value={category}>{category}</option>)}
-            </select>
-          </label>
+        <CardHeader title="Product catalog" description="HSN, GST rate and buy price are defaults. Purchase bills record their own GST treatment; stock valuation uses recorded taxable cost." action={<Badge tone="primary">Product master</Badge>} />
+        <div className="products-filters">
+          <label className="products-search"><Search size={17} aria-hidden /><input aria-label="Search products" placeholder="Search product name, SKU, or HSN..." value={productSearch} onChange={(event) => { setProductSearch(event.target.value); setPage(1); }} /></label>
+          <label>Stock <select value={stockFilter} onChange={(event) => { setStockFilter(event.target.value); setPage(1); }}><option value="all">All levels</option><option>In stock</option><option>Low stock</option><option>Out of stock</option><option value="archived">Archived</option></select></label>
+          <label>GST <select value={gstFilter} onChange={(event) => { setGstFilter(event.target.value); setPage(1); }}><option value="all">All rates</option>{gstRates.map((rate) => <option key={rate} value={String(rate)}>{formatPercent(rate)}</option>)}</select></label>
+          <label>Category <select value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value as typeof categoryFilter); setPage(1); }}><option value="all">All categories</option>{availableCategories.map((category) => <option key={category}>{category}</option>)}</select></label>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-[13px]">
-            <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
-              <tr>
-                <th className="px-5 py-2.5 font-bold">Product</th>
-                <th className="px-3 py-2.5 font-bold">HSN / GST</th>
-                <th className="px-3 py-2.5 text-right font-bold">Unit pricing</th>
-                <th className="px-3 py-2.5 font-bold">Movements</th>
-                <th className="px-3 py-2.5 text-right font-bold">On hand</th>
-                <th className="px-5 py-2.5 font-bold">Status</th>
-                {canManage ? <th className="px-5 py-2.5 text-right font-bold">Actions</th> : null}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant">
-              {filteredRows.length === 0 ? <tr><td colSpan={canManage ? 7 : 6} className="px-5 py-8 text-center text-[13px] text-on-surface-variant">{rows.length === 0 ? "No products yet. Add your first product to start recording purchases and sales." : `No products in the ${categoryFilter} category.`}</td></tr> : null}
-              {filteredRows.map(({ product, current, status, purchased, sold, netSold, returned, adjusted }) => (
-                <tr key={product.id} className="hover:bg-surface-container-low/60">
-                  <td className="px-5 py-3">
-                    <div className="flex items-start gap-2">
-                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-container-low text-primary">
-                        <PackageCheck className="size-4" aria-hidden />
-                      </span>
-                      <div>
-                        <p className="font-bold text-on-surface">{product.name}</p>
-                        <p className="font-mono text-[10px] text-on-surface-variant">
-                          {product.sku} · {product.category}
-                        </p>
+          <table className="products-table">
+            <thead><tr><th>Product & SKU</th><th>Buy / Sell</th><th>Available stock</th><th>Movements</th><th>Value</th><th>Marketplaces</th><th>Actions</th></tr></thead>
+            <tbody>
+              {pageRows.length === 0 ? <tr><td colSpan={7}>No products match. Change the filters{canManage ? " or add a product" : ""}.</td></tr> : pageRows.map(({ product, current, status, purchased, sold, netSold, returned, adjusted }) => (
+                <tr key={product.id}>
+                  <td><strong>{product.name}</strong><span className="products-detail font-mono">{product.sku} · HSN {product.hsn} · {formatPercent(product.gstRate)} GST</span><span className="products-detail">{product.category}</span></td>
+                  <td>{formatINR(product.purchasePrice)} / {formatINR(product.sellingPrice)}<span className="products-detail">Min stock: {product.minStock}</span></td>
+                  <td><span className={`products-status ${product.status !== "active" ? "archived" : status === "In stock" ? "in" : status === "Low stock" ? "low" : "out"}`}>{current} · {product.status !== "active" ? "Archived" : status}</span></td>
+                  <td><span className="products-detail">Bought +{purchased} · Sold −{sold}</span><span className="products-detail whitespace-nowrap">Returned +{returned} · Net sold {netSold}</span><span className="products-detail">Adjusted {adjusted > 0 ? "+" : ""}{adjusted}</span></td>
+                  <td><strong>{formatINR(current * getAverageRecordedUnitCost(state, product.id))}</strong></td>
+                  <td>
+                    {product.listings.length ? (
+                      <div className="flex min-w-[128px] flex-wrap gap-1.5">{product.listings.map((listing) => <Badge key={listing.platformSku} tone={listing.status === "active" ? "success" : "neutral"}>{listing.platform}</Badge>)}</div>
+                    ) : (
+                      <div className="flex min-w-[150px] flex-col items-start gap-2">
+                        <span className="inline-flex items-center rounded-full bg-[#fff4db] px-2.5 py-1 text-[11px] font-semibold text-[#85500b]">No SKU mapped</span>
+                        {canManage ? <Link href="/imports" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#08766e] hover:underline"><Link2 className="size-3.5" aria-hidden />Map marketplace SKU</Link> : <span className="text-[11px] text-[#526578]">Marketplace listing not linked</span>}
                       </div>
+                    )}
+                  </td>
+                  <td className="w-[250px] min-w-[250px]">
+                    <div className={canManage ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2"}>
+                      <button type="button" className="inline-flex h-9 items-center justify-center rounded-lg border border-[#d7e0e8] bg-white px-3 text-xs font-semibold text-[#26465c] transition hover:border-[#9eb2c2] hover:bg-[#f5f8fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => setMovementProductId(product.id)}>Movements</button>
+                      {canManage ? <>
+                        <button type="button" aria-label={`Edit ${product.name}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#d7e0e8] bg-white px-3 text-xs font-semibold text-[#26465c] transition hover:border-[#9eb2c2] hover:bg-[#f5f8fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => { setEditingProduct(product); setPendingSellingPrice(null); setProductModalOpen(true); }}><Pencil className="size-3.5" aria-hidden />Edit</button>
+                        <button type="button" className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#d7e0e8] bg-[#f8fafc] px-3 text-xs font-semibold text-[#526578] transition hover:border-[#9eb2c2] hover:bg-[#f1f5f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => setProductStatus(product.id, product.status === "active" ? "inactive" : "active")}>{product.status === "active" ? <Archive className="size-3.5" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}{product.status === "active" ? "Archive product" : "Reactivate product"}</button>
+                      </> : null}
                     </div>
                   </td>
-                  <td className="px-3 py-3">
-                    <p className="font-mono text-[11px] text-on-surface">{product.hsn}</p>
-                    <p className="text-[11px] text-on-surface-variant">
-                      {formatPercent(product.gstRate)} GST
-                    </p>
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    <div className="space-y-1"><p><span className="mr-1 text-[10px] text-on-surface-variant">Buy</span>{formatINR(product.purchasePrice)}</p><p><span className="mr-1 text-[10px] text-on-surface-variant">Sell</span>{formatINR(product.sellingPrice)}</p></div>
-                  </td>
-                  <td className="px-3 py-3 text-[11px] tabular-nums text-on-surface-variant">
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1"><span>Bought <strong className="text-on-surface">{purchased}</strong></span><span title="Total units shipped before returns">Gross sold <strong className="text-on-surface">{sold}</strong></span><span>Returned <strong className="text-on-surface">{returned}</strong></span><span>Net sold <strong className="text-on-surface">{netSold}</strong></span><span>Adjusted <strong className="text-on-surface">{adjusted > 0 ? "+" : ""}{adjusted}</strong></span></div>
-                  </td>
-                  <td className="px-3 py-3 text-right font-bold tabular-nums">{current}</td>
-                  <td className="px-5 py-3">
-                    <Badge
-                      tone={
-                        product.status !== "active"
-                          ? "neutral"
-                          : status === "In stock"
-                          ? "success"
-                          : status === "Low stock"
-                            ? "warning"
-                            : "error"
-                      }
-                    >
-                      {product.status !== "active" ? "Archived" : status}
-                    </Badge>
-                  </td>
-                  {canManage ? <td className="px-5 py-3 text-right">
-                    <div className="flex justify-end gap-2">
-                      <button type="button" aria-label={`Edit ${product.name}`} className={secondaryButtonClass} onClick={() => { setEditingProduct(product); setPendingSellingPrice(null); setProductModalOpen(true); }}>
-                        <Pencil className="size-3.5" aria-hidden /> Edit
-                      </button>
-                      <button type="button" aria-label={`${product.status === "active" ? "Archive" : "Reactivate"} ${product.name}`} className={secondaryButtonClass} onClick={() => setProductStatus(product.id, product.status === "active" ? "inactive" : "active")}>
-                        {product.status === "active" ? <Archive className="size-3.5" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
-                        {product.status === "active" ? "Archive" : "Reactivate"}
-                      </button>
-                    </div>
-                  </td> : null}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <div className="products-pagination"><span>Showing {pageRows.length} of {filteredRows.length} products{filteredRows.length !== rows.length ? ` · ${rows.length} total` : ""}</span><div className="flex gap-2"><button className={secondaryButtonClass} disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button className={secondaryButtonClass} disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div></div>
       </Card>
+
+      <Modal open={!!movementRow} title={`Stock movements · ${movementRow?.product.name ?? ""}`} description="Recorded quantities and stock adjustments for this product." onClose={() => setMovementProductId(null)}>
+        {movementRow ? <div className="space-y-3 text-sm">
+          <p>SKU {movementRow.product.sku} · On hand <strong>{movementRow.current}</strong></p>
+          <p>Bought {movementRow.purchased} · Gross sold {movementRow.sold} · Returned {movementRow.returned} · Net sold {movementRow.netSold} · Adjusted {movementRow.adjusted}</p>
+          <h3 className="font-semibold">Stock adjustments</h3>
+          {state.inventoryAdjustments.filter((entry) => entry.productId === movementRow.product.id).sort((a, b) => b.date.localeCompare(a.date)).map((entry) => <p key={entry.id} className="border-b border-outline-variant py-2">{formatDate(entry.date)} · {entry.quantityDelta > 0 ? "+" : ""}{entry.quantityDelta} · {displayAdjustmentReason(entry)} · {formatINR(entry.unitCost)}{entry.notes ? ` · ${entry.notes}` : ""}</p>)}
+          {!state.inventoryAdjustments.some((entry) => entry.productId === movementRow.product.id) ? <p>No stock adjustments recorded.</p> : null}
+          <h3 className="font-semibold">Marketplace listings</h3>
+          {movementRow.product.listings.map((listing) => <p key={listing.platformSku}>{listing.platform} · {listing.platformSku} · {listing.platformDescription} · {listing.status}</p>)}
+          {!movementRow.product.listings.length ? <p>No marketplace listings mapped.</p> : null}
+        </div> : null}
+      </Modal>
 
       <Card>
         <CardHeader title="Stock adjustments" description="Opening quantities and physical corrections, with a dated reason." action={<Badge tone="secondary">{state.inventoryAdjustments.length} entries</Badge>} />
@@ -372,6 +298,7 @@ export default function ProductsPage() {
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
+          <div id="marketplace-mappings" className="scroll-mt-20" />
           <CardHeader
             title="Marketplace listing mappings"
             description="Raw platform values are never overwritten when the master changes."
@@ -457,7 +384,8 @@ export default function ProductsPage() {
         }}
       />
       <StockAdjustmentModal
-        key={`${stockAdjustmentDate}-${activeRows.map((row) => row.product.id).join(",")}`}
+        key={`${stockAdjustmentDate}-${openingStock}-${stockModalOpen}-${activeRows.map((row) => row.product.id).join(",")}`}
+        openingStock={openingStock}
         open={stockModalOpen}
         initialDate={stockAdjustmentDate}
         products={activeRows.map((row) => row.product)}
@@ -475,12 +403,14 @@ export default function ProductsPage() {
 }
 
 function StockAdjustmentModal({
+  openingStock,
   open,
   products,
   initialDate,
   onClose,
   onSave,
 }: {
+  openingStock: boolean;
   open: boolean;
   products: Product[];
   initialDate: string;
@@ -492,11 +422,11 @@ function StockAdjustmentModal({
   const [quantity, setQuantity] = useState("");
   const [direction, setDirection] = useState<"add" | "remove">("add");
   const [unitCost, setUnitCost] = useState("");
-  const [reason, setReason] = useState("Physical count correction");
+  const [reason, setReason] = useState(openingStock ? "Opening stock" : "Physical count correction");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
 
-  return <Modal open={open} title="Adjust stock" description="Record opening stock or a physical correction. Purchases and sales should be recorded in their own registers." onClose={onClose}>
+  return <Modal open={open} title={openingStock ? "Opening stock" : "Adjust stock"} description="Record opening stock or a physical correction. Purchases and sales should be recorded in their own registers." onClose={onClose}>
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       setError("");

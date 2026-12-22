@@ -64,10 +64,30 @@ export interface PricingDefaults {
   minStock: number | null;
 }
 
+export type CaWorkflowTaskStatus = "needs_records" | "ready_for_review" | "ca_reviewed" | "draft_ready" | "reconciled" | "filed";
+export type CaWorkflowTaskKey = "source_records" | "gstr1" | "gstr2b" | "gstr3b";
+
+export interface CaWorkflowTask {
+  status: CaWorkflowTaskStatus;
+  reference: string;
+  completedDate: string;
+  reviewer: string;
+  paymentReference: string;
+  evidenceUrl: string;
+}
+
+export interface CaPeriodWorkflow {
+  source_records: CaWorkflowTask;
+  gstr1: CaWorkflowTask;
+  gstr2b: CaWorkflowTask;
+  gstr3b: CaWorkflowTask;
+}
+
 export interface WorkspaceSettings {
   filing_frequency?: "monthly" | "quarterly";
   pricing_defaults?: PricingDefaults;
   pricing_defaults_prompt_pending?: boolean;
+  ca_period_workflows?: Record<string, CaPeriodWorkflow>;
   [key: string]: unknown;
 }
 

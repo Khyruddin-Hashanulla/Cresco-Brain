@@ -10,6 +10,9 @@ export function OrderRegisterDetail({ state, order }: { state: DemoState; order:
   const money = (value: number | null) => value === null ? "Not recorded" : formatINR(value);
   const facts = [
     ["Order value (GST inclusive)", money(detail.value)],
+    ["Quantity", String(order.quantity)],
+    ["Unit price", money(order.grossUnitPrice)],
+    ["Discount", money(order.discount)],
     ["Actual payout", money(detail.received)],
     ["Order value less recorded payout", detail.received === null ? "Not available" : money(Math.round((detail.value - detail.received) * 100) / 100)],
     ["Payout date", order.paidDate ? formatDate(order.paidDate) : "Not recorded"],

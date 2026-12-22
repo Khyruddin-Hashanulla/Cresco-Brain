@@ -3,10 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  IndianRupee,
-  Info,
-  ShieldCheck,
-  Sparkles,
+  Check,
+  Lightbulb,
+  RotateCcw,
+  TrendingUp,
 } from "lucide-react";
 import { useDemo } from "@/components/demo-provider";
 import {
@@ -39,6 +39,8 @@ export default function CalculatorPage() {
   const [commission, setCommission] = useState("");
   const [returnLoss, setReturnLoss] = useState("");
   const [gstRate, setGstRate] = useState("");
+  const [sellingPrice, setSellingPrice] = useState("");
+  const [fixedFee, setFixedFee] = useState("");
   const [targetProfit, setTargetProfit] = useState("");
   const [targetProfitMode, setTargetProfitMode] = useState<"percent" | "amount">("percent");
 
@@ -50,6 +52,8 @@ export default function CalculatorPage() {
     setProductId(firstProduct?.id ?? "");
     setPurchasePrice(String(firstProduct?.purchasePrice ?? 0));
     setPurchaseGstRate(String((firstProduct?.gstRate ?? 0) * 100));
+    setSellingPrice("");
+    setFixedFee("");
   }
 
   if (!can(state.role, "view:calculator")) {
@@ -76,290 +80,177 @@ export default function CalculatorPage() {
     : purchaseGstTreatment === "included" ? enteredPurchasePrice - purchaseTaxable : 0);
   const supplierBillTotal = round2(purchaseGstTreatment === "added" ? purchaseTaxable + inputGst : enteredPurchasePrice);
   const targetValue = effective(targetProfit, targetProfitMode === "percent" ? defaults?.targetProfitPercent : 0);
+  const fixedFeeValue = effective(fixedFee, 0);
   const cost = purchaseTaxable + packagingValue + transportValue + deliveryValue;
   const expectedReturnRate = returnLossValue / 100;
   const returnChargeValue = defaults?.returnChargePerProduct ?? 0;
   const expectedReturnCost = returnChargeValue * expectedReturnRate;
-  const totalCost = cost + expectedReturnCost;
+  const totalCost = cost + expectedReturnCost + fixedFeeValue;
   const commissionRate = commissionValue / 100;
   const gst = gstValue / 100;
   const targetProfitAmount = targetProfitMode === "amount" ? targetValue : totalCost * (targetValue / 100);
-  const priceDenominator = Math.max(0.01, 1 / (1 + gst) - commissionRate);
+  const rawDenominator = 1 / (1 + gst) - commissionRate;
+  const priceDenominator = rawDenominator > 0 ? rawDenominator : 0.01;
 
   const breakEvenGross = totalCost / priceDenominator;
   const suggestedGross = (totalCost + targetProfitAmount) / priceDenominator;
 
-  const suggestedNet = suggestedGross / (1 + gst);
-  const suggestedCommission = suggestedGross * commissionRate;
-  const profit = suggestedNet - suggestedCommission - totalCost;
-  const margin = suggestedNet > 0 ? profit / suggestedNet : 0;
-  const targetMargin = suggestedNet > 0 ? targetProfitAmount / suggestedNet : 0;
+  const selectedGross = sellingPrice.trim() === "" ? suggestedGross : Number(sellingPrice);
+  const netRevenue = selectedGross / (1 + gst);
+  const commissionAmount = selectedGross * commissionRate;
+  const profit = netRevenue - commissionAmount - totalCost;
+  const margin = netRevenue > 0 ? profit / netRevenue : 0;
+  const grossMargin = selectedGross > 0 ? profit / selectedGross : 0;
+  const gstAmount = selectedGross - netRevenue;
+  const validPrice = Number.isFinite(selectedGross) && selectedGross >= 0 && rawDenominator > 0;
   const potential = profit * stock;
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        eyebrow="Pricing simulator"
-        title="Product pricing calculator"
-        description="Enter your unit costs and expected return rate. Set a profit target to calculate your GST-inclusive MRP."
-        actions={<Badge tone="primary">CA-Reviewed Direction</Badge>}
-      />
+  function resetInputs() {
+    setPurchasePrice(String(product?.purchasePrice ?? 0));
+    setPurchaseGstTreatment("none");
+    setPurchaseGstRate(String((product?.gstRate ?? 0) * 100));
+    setPlatform(defaults?.platform ?? state.workspace.sellingPlatform ?? "Meesho");
+    setPackaging(""); setTransport(""); setDelivery(""); setCommission("");
+    setReturnLoss(""); setGstRate(""); setTargetProfit(""); setTargetProfitMode("percent");
+    setSellingPrice(""); setFixedFee("");
+  }
 
-      {defaults?.returnChargePerProduct == null ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between" role="status">
-          <p>No return fee is saved in Default configuration, so the calculator currently uses ₹0 for expected return cost.</p>
-          <Link href="/settings#default-configuration" className="shrink-0 font-bold underline underline-offset-2">Set return fee in Settings</Link>
-        </div>
-      ) : null}
+  const breakdown = [
+    { label: "Taxable purchase cost", value: purchaseTaxable, color: "#143449" },
+    { label: "Packaging, transport & delivery", value: packagingValue + transportValue + deliveryValue, color: "#47677e" },
+    { label: "Marketplace commission", value: commissionAmount, color: "#68859b" },
+    { label: "Fixed / closing fee", value: fixedFeeValue, color: "#879bad" },
+    { label: "Expected return cost", value: expectedReturnCost, color: "#bb650f" },
+    { label: `GST included (${formatPercent(gst)})`, value: gstAmount, color: "#a64c0b" },
+    { label: "Estimated profit", value: profit, color: "#198049" },
+  ];
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-        <Card>
-          <CardHeader
-            title="Inputs"
-            description="Choose how the supplier charged GST on your purchase. Sales GST is separate and is used to calculate the customer MRP."
-          />
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">Platform &amp; product</h3>
-            </div>
-            <div className="sm:col-span-2">
-              <label className={labelClass} htmlFor="calc-platform">Selling platform</label>
-              <select id="calc-platform" className={inputClass} value={platform} onChange={(event) => { setPlatform(event.target.value as SellingPlatform); setCommission(""); }}>
-                {SELLING_PLATFORMS.map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className={labelClass} htmlFor="calc-product">
-                Product
-              </label>
-              <select
-                id="calc-product"
-                className={inputClass}
-                value={productId}
-                onChange={(event) => {
-                  const next = state.products.find((item) => item.id === event.target.value);
-                  setProductId(event.target.value);
-                  if (next) {
-                    setPurchasePrice(String(next.purchasePrice));
-                    setGstRate(String(next.gstRate * 100));
-                    setPurchaseGstRate(String(next.gstRate * 100));
-                  }
-                }}
-              >
-                {state.products.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.sku} · {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <h3 className="border-t border-outline-variant pt-4 text-xs font-bold uppercase tracking-wide text-on-surface-variant">Costs &amp; fees</h3>
-            </div>
-            <NumberField
-              id="calc-purchase"
-              label={purchaseGstTreatment === "included" ? "Purchase price (incl. GST, ₹)" : purchaseGstTreatment === "added" ? "Purchase price (before GST, ₹)" : "Purchase price (₹)"}
-              value={purchasePrice}
-              onChange={setPurchasePrice}
-            />
-            <div>
-              <label className={labelClass} htmlFor="calc-purchase-gst-treatment">Supplier GST treatment</label>
-              <select id="calc-purchase-gst-treatment" className={inputClass} value={purchaseGstTreatment} onChange={(event) => setPurchaseGstTreatment(event.target.value as "none" | "added" | "included")}>
-                <option value="none">No GST charged</option>
-                <option value="added">GST added to price</option>
-                <option value="included">GST included in price</option>
-              </select>
-            </div>
-            <NumberField
-              id="calc-purchase-gst"
-              label="Supplier GST rate (%)"
-              value={purchaseGstTreatment === "none" ? "0" : purchaseGstRate}
-              onChange={setPurchaseGstRate}
-              placeholder={product ? `Product default: ${formatPercent(product.gstRate)}` : "Enter invoice GST rate"}
-              disabled={purchaseGstTreatment === "none"}
-            />
-            <NumberField
-              id="calc-packaging"
-              label="Packaging (₹)"
-              value={packaging}
-              onChange={setPackaging}
-              placeholder={defaults?.packagingCost == null ? "Enter packaging cost" : `Default: ₹${defaults.packagingCost}`}
-            />
-            <NumberField
-              id="calc-transport"
-              label="Transport (₹)"
-              value={transport}
-              onChange={setTransport}
-              placeholder={defaults?.transportCost == null ? "Enter transport cost" : `Default: ₹${defaults.transportCost}`}
-            />
-            <NumberField
-              id="calc-delivery"
-              label="Delivery boy: home to hub (₹)"
-              value={delivery}
-              onChange={setDelivery}
-              placeholder={defaults?.deliveryHomeToHub == null ? "Enter delivery cost" : `Default: ₹${defaults.deliveryHomeToHub}`}
-            />
-            <NumberField
-              id="calc-commission"
-              label={`${platform} commission (%)`}
-              value={commission}
-              onChange={setCommission}
-              placeholder={`Default: ${selectedCommissionDefault}%`}
-            />
-            <NumberField
-              id="calc-return"
-              label="Expected return rate (%)"
-              value={returnLoss}
-              onChange={setReturnLoss}
-              placeholder={defaults?.returnLossPercent == null ? "Enter expected return rate" : `Default: ${defaults.returnLossPercent}%`}
-            />
-            <NumberField
-              id="calc-gst"
-              label="Sales GST (%)"
-              value={gstRate}
-              onChange={setGstRate}
-              placeholder={`Default: ${gstValue}%`}
-            />
-            <div className="sm:col-span-2">
-              <h3 className="border-t border-outline-variant pt-4 text-xs font-bold uppercase tracking-wide text-on-surface-variant">Profit target</h3>
-            </div>
-            <div>
-              <label className={labelClass} htmlFor="calc-target-mode">Profit target type</label>
-              <select id="calc-target-mode" className={inputClass} value={targetProfitMode} onChange={(event) => { setTargetProfitMode(event.target.value as "percent" | "amount"); setTargetProfit(""); }}>
-                <option value="percent">Percentage on cost</option>
-                <option value="amount">Fixed amount (₹)</option>
-              </select>
-            </div>
-            <NumberField
-              id="calc-target"
-              label={targetProfitMode === "amount" ? "Target profit (₹)" : "Target profit on cost (%)"}
-              value={targetProfit}
-              onChange={setTargetProfit}
-              placeholder={targetProfitMode === "amount" ? "For example, 120" : defaults?.targetProfitPercent == null ? "Enter target profit %" : `Default: ${defaults.targetProfitPercent}%`}
-            />
+  return <div className="calculator-workspace space-y-5">
+    <PageHeader title="Decide your selling price"
+      description="Enter unit costs, marketplace fees and GST to estimate profit and your break-even price."
+      actions={<div className="flex flex-wrap gap-2">
+        <button type="button" className={secondaryButtonClass} onClick={resetInputs}><RotateCcw className="size-4" aria-hidden /> Reset defaults</button>
+        {validPrice && product ? <Link href={`/products?edit=${product.id}&sell=${selectedGross.toFixed(2)}`} className={primaryButtonClass}><Check className="size-4" aria-hidden /> Apply to product</Link>
+          : <button type="button" disabled className={primaryButtonClass}><Check className="size-4" aria-hidden /> Apply to product</button>}
+      </div>} />
+
+    {defaults?.returnChargePerProduct == null ? <div className="calculator-warning" role="status">
+      <p>No return fee is saved in Default configuration. Expected return cost currently uses ₹0.</p>
+      <Link href="/settings#default-configuration">Set return fee in Settings</Link>
+    </div> : null}
+    {!validPrice ? <p role="alert" className="calculator-warning">Check the selling price and commission rate. These inputs do not produce a valid price estimate.</p> : null}
+
+    <div className="calculator-layout">
+      <Card>
+        <CardHeader title="1. Product & cost inputs" description="Results update as you change the inputs." />
+        <div className="calculator-inputs">
+          <div>
+            <label className={labelClass} htmlFor="calc-product">Product selection</label>
+            <select id="calc-product" className={inputClass} value={productId} onChange={event => {
+              const next = state.products.find(item => item.id === event.target.value);
+              setProductId(event.target.value);
+              if (next) { setPurchasePrice(String(next.purchasePrice)); setGstRate(String(next.gstRate * 100)); setPurchaseGstRate(String(next.gstRate * 100)); }
+              setSellingPrice("");
+            }}>
+              {!state.products.length ? <option value="">No products yet</option> : null}
+              {state.products.map(item => <option key={item.id} value={item.id}>{item.name} · {item.sku}</option>)}
+            </select>
           </div>
-          <div className="border-t border-outline-variant bg-surface-container-low px-5 py-3 text-[11px] leading-4 text-on-surface-variant">
-            Profit estimate uses pre-tax product cost {formatINR(purchaseTaxable)} plus operating costs. Supplier bill {formatINR(supplierBillTotal)} includes {formatINR(inputGst)} Input GST; Input GST is shown separately and is not assumed claimable. Stock on hand: {stock}.
+          <div>
+            <label className={labelClass} htmlFor="calc-platform">Selling channel</label>
+            <select id="calc-platform" className={inputClass} value={platform} onChange={event => { setPlatform(event.target.value as SellingPlatform); setCommission(""); }}>
+              {SELLING_PLATFORMS.map(item => <option key={item}>{item}</option>)}
+            </select>
+          </div>
+          <NumberField id="calc-selling" label="Selling price incl. GST (₹)" value={sellingPrice} onChange={setSellingPrice} placeholder={`Suggested: ${formatINR(suggestedGross)}`} hint="Leave blank to use the suggested price." />
+          <NumberField id="calc-purchase" label={purchaseGstTreatment === "included" ? "Purchase price incl. GST (₹)" : "Purchase price (₹)"} value={purchasePrice} onChange={setPurchasePrice} hint="Supplier price per unit." />
+
+          <div className="calculator-group">
+            <h3>Supplier GST</h3>
+            <div className="calculator-inputs">
+              <div><label className={labelClass} htmlFor="calc-purchase-gst-treatment">Purchase treatment</label>
+                <select id="calc-purchase-gst-treatment" className={inputClass} value={purchaseGstTreatment} onChange={event => setPurchaseGstTreatment(event.target.value as "none" | "added" | "included")}>
+                  <option value="none">No GST charged</option><option value="added">GST added to price</option><option value="included">GST included in price</option>
+                </select>
+              </div>
+              <NumberField id="calc-purchase-gst" label="Supplier GST (%)" value={purchaseGstTreatment === "none" ? "0" : purchaseGstRate} onChange={setPurchaseGstRate} disabled={purchaseGstTreatment === "none"} />
+            </div>
+          </div>
+
+          <NumberField id="calc-gst" label="Sales GST (%)" value={gstRate} onChange={setGstRate} placeholder={`Default: ${gstValue}%`} />
+          <NumberField id="calc-packaging" label="Packaging (₹)" value={packaging} onChange={setPackaging} placeholder={`Default: ₹${packagingValue}`} />
+          <NumberField id="calc-transport" label="Transport (₹)" value={transport} onChange={setTransport} placeholder={`Default: ₹${transportValue}`} />
+          <NumberField id="calc-delivery" label="Home to hub delivery (₹)" value={delivery} onChange={setDelivery} placeholder={`Default: ₹${deliveryValue}`} />
+
+          <div className="calculator-group">
+            <h3>Marketplace deductions</h3>
+            <div className="calculator-inputs">
+              <NumberField id="calc-commission" label="Commission (%)" value={commission} onChange={setCommission} placeholder={`${platform} default: ${selectedCommissionDefault}%`} />
+              <NumberField id="calc-fixed" label="Fixed / closing fee (₹)" value={fixedFee} onChange={setFixedFee} placeholder="Default: ₹0" />
+            </div>
+          </div>
+          <NumberField id="calc-return" label="Expected return rate (%)" value={returnLoss} onChange={setReturnLoss} placeholder={`Default: ${returnLossValue}%`} hint={`Return charge: ${formatINR(returnChargeValue)} per return.`} />
+          <div><label className={labelClass} htmlFor="calc-target-mode">Profit target type</label>
+            <select id="calc-target-mode" className={inputClass} value={targetProfitMode} onChange={event => { setTargetProfitMode(event.target.value as "percent" | "amount"); setTargetProfit(""); }}>
+              <option value="percent">Percentage on cost</option><option value="amount">Fixed amount (₹)</option>
+            </select>
+          </div>
+          <NumberField id="calc-target" label={targetProfitMode === "amount" ? "Target profit (₹)" : "Target profit on cost (%)"} value={targetProfit} onChange={setTargetProfit} placeholder={`Default: ${targetValue}`} />
+        </div>
+        <div className="calculator-tip"><Lightbulb className="size-5 shrink-0" aria-hidden /><p>Use your expected fees and return rate to compare prices. The suggested price uses your profit target on cost.</p></div>
+      </Card>
+
+      <div className="space-y-4">
+        <div className="calculator-metrics">
+          <Metric label="Expected profit" value={validPrice ? formatINR(profit) : "Unavailable"} tone={profit >= 0 ? "success" : "error"} detail="Per unit" />
+          <Metric label="Profit margin" value={validPrice ? formatPercent(margin) : "—"} detail="Of revenue excluding GST" />
+          <Metric label="Break-even price" value={validPrice ? formatINR(breakEvenGross) : "—"} detail="GST-inclusive" />
+        </div>
+        <Card>
+          <CardHeader title="2. Simple profit breakdown" description="Where the selected selling price goes." />
+          <div className="calculator-breakdown">
+            {validPrice && profit >= 0 && selectedGross > 0 ? <div className="calculator-bar" aria-label="Selling price allocation">
+              {breakdown.map(item => <span key={item.label} title={item.label} style={{ background: item.color, width: `${Math.max(0, item.value) / selectedGross * 100}%` }} />)}
+            </div> : <p className="text-xs text-on-surface-variant">Allocation bar is available for non-negative profit scenarios.</p>}
+            <Line label="Selling price (customer pays)" value={formatINR(selectedGross)} strong />
+            {breakdown.slice(0, -1).map(item => <Line key={item.label} label={item.label} value={`− ${formatINR(item.value)}`} color={item.color} />)}
+            <Line label="Estimated net profit" value={validPrice ? formatINR(profit) : "Unavailable"} strong />
+            <p className="text-xs text-on-surface-variant">Profit as a share of customer price {formatPercent(grossMargin)}. Net revenue {formatINR(netRevenue)}.</p>
           </div>
         </Card>
-
-        <div className="space-y-4">
-          <Card className="border-[#cfe3ff] bg-[#f5faff]">
-            <div className="p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[16px] font-semibold text-[#003352]">
-                  Suggested MRP (incl. GST)
-                </h2>
-                <Sparkles className="size-4 text-primary" aria-hidden />
-              </div>
-              <p className="mt-2 font-display text-[36px] font-bold leading-11 tracking-[-0.5px] tabular-nums text-[#003352]">
-                {formatINR(suggestedGross)}
-              </p>
-              <p className="mt-1 text-[12px] text-[#24526f]">MRP including {formatPercent(gst)} GST</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Link
-                  href={`/products?add=1&sell=${suggestedGross.toFixed(2)}`}
-                  className={primaryButtonClass}
-                >
-                  Create Product At This Price
-                </Link>
-                {product ? (
-                  <Link
-                    href={`/products?edit=${product.id}&sell=${suggestedGross.toFixed(2)}`}
-                    className={secondaryButtonClass}
-                  >
-                    Update {product.sku} Price
-                  </Link>
-                ) : null}
-              </div>
-              <p className="mt-2 text-[11px] leading-4 text-[#24526f]">
-                Opens the product form with this GST-inclusive selling price filled in. You still
-                confirm the save.
-              </p>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <Metric label="Break-even" value={formatINR(breakEvenGross)} />
-                <Metric label="Net revenue" value={formatINR(suggestedNet)} />
-                <Metric label="Commission" value={formatINR(suggestedCommission)} />
-                <Metric
-                  label="Profit / unit"
-                  value={formatINR(profit)}
-                  tone={profit >= 0 ? "success" : "error"}
-                />
-              </div>
-            </div>
-          </Card>
-
-          <Card>
-            <div className="p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[16px] font-semibold text-on-surface">
-                  Unit economics
-                </h2>
-                <Badge tone={margin >= targetMargin ? "success" : "warning"}>
-                  {formatPercent(margin)} Margin
-                </Badge>
-              </div>
-              <div className="mt-3 space-y-2 text-[12px]">
-                <Line label="Customer price" value={formatINR(suggestedGross)} />
-                <Line label={`Less GST @ ${formatPercent(gst)}`} value={`- ${formatINR(suggestedGross - suggestedNet)}`} muted />
-                <Line label="Less commission" value={`- ${formatINR(suggestedCommission)}`} muted />
-                <Line label="Less product + packaging + transport + delivery" value={`- ${formatINR(cost)}`} muted />
-                <Line label="Less expected return cost" value={`- ${formatINR(expectedReturnCost)}`} muted />
-                <div className="border-t border-outline-variant pt-2">
-                  <Line label="Profit / unit" value={formatINR(profit)} strong />
-                </div>
-              </div>
-              <div className="mt-3 rounded-lg bg-surface-container-low p-3 text-[12px]">
-                <p className="font-bold text-on-surface">Supplier purchase (per unit)</p>
-                <Line label="Taxable purchase cost" value={formatINR(purchaseTaxable)} />
-                <Line label="Input GST recorded" value={formatINR(inputGst)} muted />
-                <Line label="Supplier bill total" value={formatINR(supplierBillTotal)} strong />
-                <p className="mt-2 text-[10px] leading-4 text-on-surface-variant">Input GST eligibility is not assessed by this pricing estimate. Verify it against the supplier invoice with your CA.</p>
-              </div>
-              {inputGst > 0 ? <p className="mt-2 text-[10px] leading-4 text-on-surface-variant">Profit and suggested MRP use the pre-tax purchase cost. If this Input GST is not recoverable, actual profit may be lower by up to {formatINR(inputGst)} per unit.</p> : null}
-              <div className="mt-4 rounded-lg bg-surface-container-low p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-on-surface-variant">
-                    Potential profit on {stock} units
-                  </span>
-                  <span className="font-display text-[18px] font-bold tabular-nums text-on-surface">
-                    {formatINR(potential)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </Card>
-        </div>
-      </div>
-
-      <Card className="border-warning-container bg-warning-container/40">
-        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start">
-          <Info className="mt-0.5 size-4 shrink-0 text-on-warning-container" aria-hidden />
-          <div>
-            <h2 className="font-display text-[16px] font-semibold text-on-warning-container">
-              How this estimate works
-            </h2>
-            <p className="mt-1 text-[12px] leading-5 text-on-warning-container">
-              The calculator spreads the expected return charge across all orders
-              using return fee × expected return rate. It adds your profit target to
-              total unit cost, then adds GST to show the customer MRP. Actual
-              marketplace settlements can include other fees that are not estimated here.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {state.workspace.isDemo ? <Badge tone="primary">
-                <ShieldCheck className="size-3" aria-hidden />
-                Demo only
-              </Badge> : null}
-              <Badge tone="neutral">
-                <IndianRupee className="size-3" aria-hidden />
-                Commission, shipping and TCS need the settlement report
-              </Badge>
-            </div>
+        <Card>
+          <CardHeader title="Suggested MRP" description="GST-inclusive price based on the target profit." />
+          <div className="space-y-3 p-4">
+            <p className="calculator-suggested"><TrendingUp className="size-5" aria-hidden /> {validPrice ? formatINR(suggestedGross) : "Unavailable"}</p>
+            {validPrice ? <div className="flex flex-wrap gap-2">
+              <button type="button" className={secondaryButtonClass} onClick={() => setSellingPrice(suggestedGross.toFixed(2))}>Use suggested price</button>
+              <Link href={`/products?add=1&sell=${selectedGross.toFixed(2)}`} className={secondaryButtonClass}>Create product at selected price</Link>
+            </div> : null}
+            <p className="text-xs text-on-surface-variant">Product changes are saved only after confirming the product form.</p>
+            <Line label={`Potential profit on ${stock} units`} value={validPrice ? formatINR(potential) : "—"} strong />
           </div>
-        </div>
-      </Card>
+        </Card>
+        <Card>
+          <CardHeader title="Supplier purchase" description="Per-unit purchase breakdown." />
+          <div className="space-y-2 p-4">
+            <Line label="Taxable purchase cost" value={formatINR(purchaseTaxable)} />
+            <Line label="Input GST recorded" value={formatINR(inputGst)} />
+            <Line label="Supplier bill total" value={formatINR(supplierBillTotal)} strong />
+            <p className="text-xs text-on-surface-variant">The estimate uses pre-tax purchase cost. If input GST is not recoverable, actual profit may be lower by up to {formatINR(inputGst)} per unit. Confirm eligibility with your CA.</p>
+          </div>
+        </Card>
+        <Card>
+          <CardHeader title="How break-even & GST are calculated" />
+          <div className="space-y-2 p-4 text-sm text-on-surface-variant">
+            <p>GST is extracted from the customer price using the sales GST rate. Break-even covers purchase cost, operating costs, fees and expected returns.</p>
+            <p>Expected return cost equals the saved return charge × expected return rate. Actual marketplace settlements can include additional charges, including TCS.</p>
+            <p>Commission, shipping and deductions should be checked against your settlement report.</p>
+            {state.workspace.isDemo ? <Badge tone="primary">Demo only</Badge> : null}
+          </div>
+        </Card>
+      </div>
     </div>
-  );
+  </div>;
 }
 
 function NumberField({
@@ -369,6 +260,7 @@ function NumberField({
   onChange,
   placeholder,
   disabled = false,
+  hint,
 }: {
   id: string;
   label: string;
@@ -376,6 +268,7 @@ function NumberField({
   onChange: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  hint?: string;
 }) {
   return (
     <div>
@@ -393,51 +286,17 @@ function NumberField({
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />
+      {hint ? <p className="calculator-hint">{hint}</p> : null}
     </div>
   );
 }
 
-function Metric({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: "success" | "error";
-}) {
-  return (
-    <div className="rounded-lg border border-[#cfe3ff] bg-white/70 px-3 py-2">
-      <p className="text-[10px] font-bold uppercase tracking-[0.3px] text-[#24526f]">
-        {label}
-      </p>
-      <p
-        className={`mt-0.5 text-[13px] font-bold tabular-nums ${tone === "error" ? "text-error" : tone === "success" ? "text-success" : "text-[#003352]"
-          }`}
-      >
-        {value}
-      </p>
-    </div>
-  );
+function Metric({ label, value, tone, detail }: { label: string; value: string; tone?: "success" | "error"; detail: string }) {
+  return <Card className="calculator-metric"><p>{label}</p><strong className={tone === "success" ? "text-success" : tone === "error" ? "text-error" : ""}>{value}</strong><span>{detail}</span></Card>;
 }
 
-function Line({
-  label,
-  value,
-  muted,
-  strong,
-}: {
-  label: string;
-  value: string;
-  muted?: boolean;
-  strong?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-0.5">
-      <span className={muted ? "text-on-surface-variant" : "text-on-surface"}>{label}</span>
-      <span className={strong ? "font-bold tabular-nums text-on-surface" : "tabular-nums text-on-surface"}>
-        {value}
-      </span>
-    </div>
-  );
+function Line({ label, value, strong, color }: { label: string; value: string; strong?: boolean; color?: string }) {
+  return <div className={`calculator-line ${strong ? "strong" : ""}`}>
+    <span>{color ? <i style={{ background: color }} /> : null}{label}</span><b>{value}</b>
+  </div>;
 }

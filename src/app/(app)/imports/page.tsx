@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, useCallback } from "react";
-import type { ChangeEvent } from "react";
+import { History } from "lucide-react";
+import type { ChangeEvent, MouseEvent } from "react";
 import * as XLSX from "xlsx";
 import { useDemo } from "@/components/demo-provider";
 import {
@@ -178,12 +179,25 @@ async function parseImportFile(file: File, products: Product[]): Promise<ImportF
   return { rows, errors };
 }
 
+function scrollToImportSection(event: MouseEvent<HTMLButtonElement>, id: string) {
+  const main = event.currentTarget.closest("main");
+  const target = main?.querySelector<HTMLElement>(`#${id}`);
+  if (!main || !target) return;
+  const top = target.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 16;
+  if (getComputedStyle(main).overflowY === "auto" && main.scrollHeight > main.clientHeight) {
+    main.scrollTo({ top, behavior: "instant" });
+  } else {
+    window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 80, behavior: "instant" });
+  }
+}
+
 export default function ImportsPage() {
   const { state, ignoreImportRow, postReadyImports, stageImportRows, updateMapping } = useDemo();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [uploadMessage, setUploadMessage] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [rowFilter, setRowFilter] = useState<"all" | ImportStatus>("all");
   const canManageImports = can(state.role, "manage:imports");
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -222,6 +236,7 @@ export default function ImportsPage() {
   const readyCount = state.importRows.filter((row) => row.status === "ready").length;
   const importedCount = state.importRows.filter((row) => row.status === "imported").length;
   const ignoredCount = state.importRows.filter((row) => row.status === "ignored").length;
+  const visibleRows = state.importRows.filter((row) => rowFilter === "all" || row.status === rowFilter);
 
   const importSampleRows = useCallback(() => {
     const sampleRows: ImportRow[] = [
@@ -280,10 +295,10 @@ export default function ImportsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="imports-workspace space-y-5">
       <PageHeader
-        eyebrow="One-way import staging"
-        title="Marketplace imports and SKU mapping"
+        title="Import marketplace reports"
+        actions={(state.workspace.isDemo || canManageImports) ? <button type="button" className={secondaryButtonClass} onClick={(event) => scrollToImportSection(event, "import-history")}><History className="size-4" aria-hidden /> Previous imports</button> : null}
         description={state.workspace.isDemo
           ? "Raw platform values are preserved. Review and map rows before posting them to the demo ledger."
           : "Download your Meesho order or payment report from the Supplier Panel, then upload it here. Review and map rows before Cresco updates your workspace."}
@@ -307,11 +322,9 @@ export default function ImportsPage() {
 
       {canManageImports && !state.workspace.isDemo ? <MeeshoImportPanel /> : null}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-4"><p>Staged rows: {state.importRows.length}</p></Card>
-        <Card className="p-4"><p>Needs review: {reviewRows.length}</p></Card>
-        <Card className="p-4"><p>Ready to post: {readyCount}</p></Card>
-        <Card className="p-4"><p>Posted / ignored: {importedCount} / {ignoredCount}</p></Card>
+      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Import queue summary">
+        {[["Staged rows", state.importRows.length], ["Needs review", reviewRows.length], ["Ready to post", readyCount], ["Posted / ignored", `${importedCount} / ${ignoredCount}`]].map(([label, value]) =>
+          <Card key={label} className="imports-metric"><p>{label}</p><strong>{value}</strong></Card>)}
       </section>
 
       {state.workspace.isDemo ? <Card>
@@ -364,8 +377,8 @@ export default function ImportsPage() {
         </div>
       </Card>
 
-      {reviewRows.length > 0 ? (
-        <Card>
+      {state.importRows.length > 0 ? (
+        <Card><div id="import-register" className="scroll-mt-20" />
           <CardHeader
             title="Review and map rows"
             description={`${reviewRows.length} row(s) need product mapping before they can be posted.`}
@@ -373,15 +386,16 @@ export default function ImportsPage() {
               <button
                 type="button"
                 onClick={() => reviewRows.forEach((row) => ignoreImportRow(row.id))}
-                disabled={!canManageImports}
+                disabled={!canManageImports || reviewRows.length === 0}
                 className={secondaryButtonClass}
               >
                 Ignore all
               </button>
             }
           />
-          <div className="overflow-x-auto p-4">
-            <table className="w-full text-left text-[12px]">
+          <div className="imports-toolbar"><label>Show rows <select value={rowFilter} onChange={(event) => setRowFilter(event.target.value as "all" | ImportStatus)}><option value="all">All statuses</option><option value="needs_review">Needs review</option><option value="ready">Ready</option><option value="imported">Posted</option><option value="ignored">Ignored</option></select></label><span>{visibleRows.length} of {state.importRows.length} rows</span></div>
+          <div className="overflow-x-auto">
+            <table className="imports-table">
               <thead>
                 <tr>
                   <th className="border-b border-outline-variant p-2">Order</th>
@@ -389,20 +403,22 @@ export default function ImportsPage() {
                   <th className="border-b border-outline-variant p-2">Date</th>
                   <th className="border-b border-outline-variant p-2">Qty</th>
                   <th className="border-b border-outline-variant p-2">Gross</th>
+                  <th className="border-b border-outline-variant p-2">Status</th>
                   <th className="border-b border-outline-variant p-2">Product</th>
                   <th className="border-b border-outline-variant p-2">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {reviewRows.map((row) => (
+                {visibleRows.map((row) => (
                   <tr key={row.id} className="border-b border-outline-variant align-top">
                     <td className="p-2">{row.platformOrderId}<br /><Badge>{row.platform}</Badge></td>
                     <td className="p-2">{row.platformSku}<br />{row.description}<br />HSN {row.hsn || "—"}</td>
                     <td className="p-2">{row.documentDate ?? "—"}</td>
                     <td className="p-2">{row.qty}</td>
                     <td className="p-2">{formatINR(row.gross)}</td>
+                    <td className="p-2"><Badge tone={row.status === "needs_review" ? "warning" : row.status === "ready" || row.status === "imported" ? "success" : "neutral"}>{row.status.replace("_", " ")}</Badge>{row.issues.length ? <p className="mt-1 text-xs">{row.issues.join(" ")}</p> : null}</td>
                     <td className="p-2">
-                      <select
+                      {row.status === "imported" || row.status === "ignored" ? <span>{state.products.find((product) => product.id === row.mappedProductId)?.name ?? "—"}</span> : <select
                         aria-label={`Map ${row.platformSku} to a product`}
                         value={row.mappedProductId ?? ""}
                         disabled={!canManageImports}
@@ -415,10 +431,10 @@ export default function ImportsPage() {
                         {state.products.map((product) => (
                           <option key={product.id} value={product.id}>{product.name} ({product.sku})</option>
                         ))}
-                      </select>
+                      </select>}
                     </td>
                     <td className="whitespace-nowrap p-2">
-                      {row.suggestedProductId ? (
+                      {row.status === "needs_review" && row.suggestedProductId ? (
                         <button
                           type="button"
                           onClick={() => updateMapping(row.id, row.suggestedProductId)}
@@ -428,14 +444,14 @@ export default function ImportsPage() {
                           Use match
                         </button>
                       ) : null}
-                      <button
+                      {row.status === "needs_review" ? <button
                         type="button"
                         onClick={() => ignoreImportRow(row.id)}
                         disabled={!canManageImports}
                         className={secondaryButtonClass}
                       >
                         Ignore
-                      </button>
+                      </button> : null}
                     </td>
                   </tr>
                 ))}
@@ -445,6 +461,7 @@ export default function ImportsPage() {
         </Card>
       ) : null}
 
+      {state.workspace.isDemo ? <div id="import-history" className="scroll-mt-20"><Card><CardHeader title="Previous import results" description="Posted and ignored rows remain available in the register." /><div className="flex flex-wrap gap-2 p-4">{(["imported", "ignored"] as const).map((status) => <button key={status} type="button" className={secondaryButtonClass} onClick={(event) => { setRowFilter(status); scrollToImportSection(event, "import-register"); }}>View {status === "imported" ? "posted" : "ignored"} rows</button>)}</div></Card></div> : null}
       <Card>
         <CardHeader
           title="Post reviewed rows"

@@ -4,6 +4,9 @@ import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
+  Clipboard,
+  Plus,
+  Search,
   Download,
   FileMinus2,
   FileText,
@@ -18,7 +21,6 @@ import {
   Badge,
   Card,
   CardHeader,
-  PageHeader,
   StatCard,
   inputClass,
   labelClass,
@@ -37,27 +39,35 @@ import {
 } from "@/lib/accounting";
 import { buildOrderSalesReport, getDueMarketplaceOrders } from "@/lib/order-sales-report";
 import { assumedDeliveryDate, expectedPayoutDate, canRecordUnbilledOrderRefund, canUndoLifecycleOrder } from "@/lib/order-lifecycle";
-import { filterMarketplaceOrders, filterSalesDocuments, toggleVisibleOrders } from "@/lib/sales-filters";
+import { filterSalesDocuments, toggleVisibleOrders } from "@/lib/sales-filters";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import type { LifecycleOrder, LifecycleOrderStatus, Platform, Product, SaleDocument, StockReturnStatus, TaxType } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { OrderRegisterDetail } from "@/components/order-register-detail";
-import { summarizeOrderSelection } from "@/lib/order-register-details";
+import { orderRegisterDetails, summarizeOrderSelection } from "@/lib/order-register-details";
+import { toCsv, type CsvCell } from "@/lib/csv";
 import { MeeshoSalesSummary } from "@/components/meesho-sales-summary";
 import { todayLocalDate } from "@/lib/returns";
 import { hasRecordedPayment, isMarketplacePlatform, matchingOrder, ordersAwaitingInvoice, type NewSaleInput } from "@/lib/sale-invoices";
 import { INDIA_STATES, nextSaleAction, type SaleOrderInput, type SaleStage } from "@/lib/sale-workflow";
 
 type Filter = "all" | "invoice" | "credit_note";
+type SalesTab = "orders" | "documents" | "invoices" | "credit_notes" | "reports";
 const REPORT_DATE_BASIS = "order_date" as const;
 
 function orderHasReturnEvent(order: LifecycleOrder) {
   return order.events.some((event) => event.status === "return_customer" || event.status === "return_rto");
 }
 
+function safeDays(value: unknown, fallback: number) {
+  const parsed = Number(value ?? fallback);
+  return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : fallback;
+}
+
 export default function SalesPage() {
   const { state, hydrated, recordSale, recordSaleOrders, recordCreditNote, recordCreditRefund, recordOrderRefund, setStockReturnStatus, transitionLifecycleOrder, transitionLifecycleOrders, undoLifecycleOrder, savePayoutCheck } = useDemo();
   const [filter, setFilter] = useState<Filter>("all");
+  const [salesTab, setSalesTab] = useState<SalesTab>("orders");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
@@ -73,6 +83,8 @@ export default function SalesPage() {
   const [orderSearch,setOrderSearch]=useState("");
   const [orderStatusFilter,setOrderStatusFilter]=useState("all");
   const [platformFilter,setPlatformFilter]=useState("all");
+  const [registerMonth, setRegisterMonth] = useState("");
+  const [orderPage, setOrderPage] = useState(0);
   const [today,setToday]=useState("");
   const [fromMonth,setFromMonth]=useState("");
   const [toMonth,setToMonth]=useState("");
@@ -155,8 +167,21 @@ export default function SalesPage() {
   const canManage = can(state.role, "manage:sales");
   const preferred = state.workspace.sellingPlatform ?? state.workspace.settings?.pricing_defaults?.platform ?? "Meesho";
   const initialPlatform: Platform = preferred === "Shopify" || preferred === "Own website" ? "Website" : preferred === "Other" ? "Offline" : preferred;
-  const visibleOrders=filterMarketplaceOrders(state.orders,orderSearch,orderStatusFilter)
-    .filter(order => platformFilter === "all" || order.platform === platformFilter);
+  const periodOrders = state.orders.filter(order => !registerMonth || order.orderDate.startsWith(registerMonth));
+  const searchTerms = orderSearch.trim().toLocaleLowerCase().split(/[\s,;]+/).filter(Boolean);
+  const visibleOrders = periodOrders.filter(order => {
+    const product = state.products.find(p => p.id === order.productId);
+    const searchable = [order.orderReference, product?.name ?? "", product?.sku ?? ""].join(" ").toLocaleLowerCase();
+    return (orderStatusFilter === "all" || order.status === orderStatusFilter) &&
+      (platformFilter === "all" || order.platform === platformFilter) &&
+      (!searchTerms.length || searchTerms.some(term => searchable.includes(term)));
+  });
+  const pageSize = 10;
+  const lastPage = Math.max(0, Math.ceil(visibleOrders.length / pageSize) - 1);
+  const currentPage = Math.min(orderPage, lastPage);
+  const pageOrders = visibleOrders.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const periodSummary = summarizeOrderSelection(state, periodOrders);
+  const returnCount = periodOrders.filter(order => orderHasReturnEvent(order) || ["return_customer", "return_rto"].includes(order.status)).length;
   const selectedRows = state.orders.filter(order => selectedOrders.includes(order.id));
   const selection = summarizeOrderSelection(state, selectedRows);
   const allVisibleSelected = visibleOrders.length > 0 && visibleOrders.every(order => selectedOrders.includes(order.id));
@@ -164,71 +189,54 @@ export default function SalesPage() {
   const shippedSelection = selectedRows.filter(order => order.status === "shipped").map(order => order.id);
 
   function downloadCsv() {
-    const headers = [
-      "Document",
-      "Type",
-      "Date",
-      "Order",
-      "Platform",
-      "State",
-      "Taxable",
-      "CGST",
-      "SGST",
-      "IGST",
-      "Total",
-      "Status",
-    ];
-    const rows = filtered.map((document) => {
-      const total = documentTotals(document);
-      return [
-        document.documentNumber,
-        document.type,
-        document.documentDate,
-        document.orderId,
-        document.platform,
-        document.customerState,
-        total.taxable,
-        total.cgst,
-        total.sgst,
-        total.igst,
-        total.total,
-        document.settlementStatus,
+    let rows: CsvCell[][];
+    if (salesTab === "orders") {
+      rows = [
+        ["Order ID", "Order date", "Product", "Platform", "Quantity", "Unit price", "Discount", "Order value", "Status", "Paid date", "Recorded payout"],
+        ...visibleOrders.map(order => [
+          order.orderReference, order.orderDate, state.products.find(product => product.id === order.productId)?.name ?? "",
+          order.platform, order.quantity, order.grossUnitPrice, order.discount,
+          round2(Math.max(0, order.grossUnitPrice * order.quantity - order.discount)), order.status,
+          order.paidDate ?? "", order.receivedAmount ?? null,
+        ]),
       ];
-    });
-    const csv = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
-      .join("\n");
+    } else {
+      const exportDocuments = salesTab === "invoices" ? invoices : salesTab === "credit_notes" ? creditNotes : documents;
+      rows = [
+        ["Document", "Type", "Date", "Order", "Platform", "State", "Taxable", "CGST", "SGST", "IGST", "Total", "Status"],
+        ...exportDocuments.map(document => {
+          const total = documentTotals(document);
+          return [document.documentNumber, document.type, document.documentDate, document.orderId, document.platform,
+            document.customerState, total.taxable, total.cgst, total.sgst, total.igst, total.total, document.settlementStatus];
+        }),
+      ];
+    }
+    const csv = toCsv(rows);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "cresco-sales.csv";
+    link.download = salesTab === "orders" ? "cresco-orders.csv" : "cresco-sales-documents.csv";
     link.click();
     URL.revokeObjectURL(url);
   }
 
   return (
-    <div className="w-full min-w-0 space-y-6">
-      <PageHeader
-        eyebrow="Document register"
-        title="Sales & orders"
-        description="Add each sale once. Cresco links order tracking, stock, payment records and reports."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {can(state.role, "manage:sales") ? <button type="button" className={primaryButtonClass} onClick={() => { setBulkOrderMode(false); setOrderModalOpen(true); }}>
-              <ReceiptIndianRupee className="size-4" aria-hidden />
-              Record sale / order
-            </button> : null}
-            {can(state.role, "manage:sales") ? <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(null); setModalOpen(true); }}>
-              Record existing invoice
-            </button> : null}
-            <button type="button" className={secondaryButtonClass} onClick={downloadCsv}>
-              <Download className="size-4" aria-hidden />
-              Export CSV
-            </button>
-          </div>
-        }
-      />
+    <div className="sales-workspace w-full min-w-0 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#192b39]">Daily orders & sales</h1>
+          <p className="mt-1 text-sm text-[#526578]">Track invoices, marketplace payouts, returns and RTOs across channels.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage ? <>
+            <button type="button" className={secondaryButtonClass} onClick={() => { setBulkOrderMode(true); setOrderModalOpen(true); }}><Clipboard className="size-4" /> Paste order IDs</button>
+            <button type="button" className={primaryButtonClass} onClick={() => { setBulkOrderMode(false); setOrderModalOpen(true); }}><Plus className="size-4" /> Add sale or order</button>
+            <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(null); setModalOpen(true); }}>Record existing invoice</button>
+          </> : null}
+          <button type="button" className={secondaryButtonClass} onClick={downloadCsv}><Download className="size-4" /> Export {salesTab === "orders" ? "orders" : "documents"}</button>
+        </div>
+      </div>
 
       {isReadOnly(state.role) ? (
         <div className="flex items-start gap-2 rounded-xl border border-[#cfe3ff] bg-[#edf6ff] px-4 py-3 text-[12px] leading-5 text-[#003352]">
@@ -245,6 +253,146 @@ export default function SalesPage() {
         </div>
       ) : null}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm font-semibold text-[#526578]">Order month
+          <input type="month" value={registerMonth} onChange={e => { setRegisterMonth(e.target.value); setOrderPage(0); }} className="rounded-lg border border-[#dce3e9] bg-white px-3 py-2" />
+        </label>
+        {registerMonth ? <button type="button" className="text-sm font-semibold text-[#087c76] underline" onClick={() => { setRegisterMonth(""); setOrderPage(0); }}>All dates</button> : <span className="text-xs text-[#526578]">All order dates</span>}
+      </div>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Total orders", String(periodOrders.length), "Orders in selected period"],
+          ["Gross order value", formatINR(periodSummary.value), "Before payouts and returns"],
+          ["Payouts received", formatINR(periodSummary.received), periodSummary.missingPayout ? "Some paid orders lack amounts" : "Recorded order payouts"],
+          ["Returns & RTO", `${returnCount} orders`, "Orders with return events"],
+        ].map(([label, value, detail], i) => <div key={label} className="rounded-xl border border-[#dce3e9] bg-white p-5 shadow-sm">
+          <p className="text-sm font-semibold text-[#526578]">{label}</p>
+          <p className={cn("mt-2 font-display text-2xl font-extrabold", i === 2 ? "text-[#147342]" : i === 3 ? "text-[#a34c21]" : "text-[#192b39]")}>{value}</p>
+          <p className="mt-1 text-xs text-[#526578]">{detail}</p>
+        </div>)}
+      </section>
+
+      <section className="sales-summary grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard label="Issued-document net sales" value={formatINR(netTotal)} detail={`${invoices.length} invoices less ${creditNotes.length} credit notes · all dates`} icon={ReceiptIndianRupee} tone="primary" />
+        <StatCard label="Net GST" value={formatINR(netTax)} detail={`Taxable value ${formatINR(round2(invoiceTotals.taxable - creditTotals.taxable))}`} icon={FileText} tone="neutral" />
+        <StatCard label="Credit notes" value={formatINR(creditTotals.total)} detail="All recorded credit notes" icon={FileMinus2} tone="warning" />
+        <StatCard label="Awaiting payment / payout" value={formatINR(pendingSettlement)} detail="Invoice face value without recorded payment" icon={RotateCcw} tone="warning" />
+        <StatCard label="Payment / payout recorded" value={formatINR(settledSettlement)} detail="Invoice face value · actual payout may differ" icon={ReceiptIndianRupee} tone="success" />
+      </section>
+
+
+      <nav aria-label="Sales sections" className="sales-tabs">
+        {([
+          ["orders", "Orders", state.orders.length],
+          ["documents", "All documents", documents.length],
+          ["invoices", "Invoices", invoices.length],
+          ["credit_notes", "Credit notes", creditNotes.length],
+          ["reports", "Reports", null],
+        ] as const).map(([tab, label, count]) => <button key={tab} type="button"
+          aria-pressed={salesTab === tab} onClick={() => {
+            setSalesTab(tab);
+            if (tab === "documents") setFilter("all");
+            if (tab === "invoices") setFilter("invoice");
+            if (tab === "credit_notes") setFilter("credit_note");
+          }}>{label}{count !== null ? <span>{count}</span> : null}</button>)}
+      </nav>
+
+      <div hidden={salesTab !== "orders"} className="sales-section space-y-4">
+      <Card className="w-full min-w-0 overflow-hidden">
+        <div className="grid gap-3 border-b border-[#dce3e9] bg-white p-4 lg:grid-cols-[minmax(220px,1fr)_180px_180px] lg:items-end">
+          <label className="grid gap-1 text-xs font-semibold text-[#526578]">Search orders
+            <span className="relative"><Search className="absolute left-3 top-3 size-4 text-[#526578]" />
+              <input className={inputClass + " w-full pl-9"} value={orderSearch} onChange={e=>{setOrderSearch(e.target.value);setOrderPage(0)}} placeholder="Order ID, product or SKU" />
+            </span>
+          </label>
+          <label className="grid gap-1 text-xs font-semibold text-[#526578]">Status<select className={inputClass} value={orderStatusFilter} onChange={e=>{setOrderStatusFilter(e.target.value);setOrderPage(0)}}><option value="all">All statuses</option>{["ordered","shipped","delivered","paid","cancelled","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><option key={st} value={st}>{st.replaceAll("_"," ")}</option>)}</select></label>
+          <label className="grid gap-1 text-xs font-semibold text-[#526578]">Platform<select className={inputClass} value={platformFilter} onChange={e=>{setPlatformFilter(e.target.value);setOrderPage(0)}}>
+            <option value="all">All platforms</option>{[...new Set(state.orders.map(order => order.platform))].sort().map(platform => <option key={platform} value={platform}>{platform}</option>)}
+          </select></label>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-2 text-xs text-on-surface-variant">
+          <span>Showing {visibleOrders.length} of {periodOrders.length} orders</span>
+          {orderSearch || orderStatusFilter !== "all" || platformFilter !== "all" ? <button type="button" className="font-semibold text-primary underline" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setPlatformFilter("all")}}>Clear filters</button> : null}
+        </div>
+        {canManage && selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-[#294c61] bg-[#143449] p-4 text-white">
+          <span className="w-full text-sm font-semibold">{selectedRows.length} selected · {formatINR(selection.value)} order value</span>
+          <span className="w-full text-xs text-[#c3d6e1]">Recorded payouts {formatINR(selection.received)} · Unpaid order value {formatINR(selection.unpaidValue)}
+            {selection.missingPayout ? ` · ${selection.missingPayout} paid orders missing payout amounts` : ""}</span>
+          {orderedSelection.length ? <>
+            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: orderedSelection, status: "shipped" })}>Mark shipped ({orderedSelection.length})</button>
+            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: orderedSelection, status: "cancelled" })}>Cancel orders ({orderedSelection.length})</button>
+          </> : null}
+          {shippedSelection.length ? <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: shippedSelection, status: "delivered" })}>Mark delivered ({shippedSelection.length})</button> : null}
+          <span className="text-xs text-[#c3d6e1]">Actions apply to the eligible selected orders shown in each count. Record payments and returns individually.</span>
+          <button type="button" className={secondaryButtonClass} onClick={() => setSelectedOrders([])}>Clear selection</button>
+        </div> : null}
+        {visibleOrders.length === 0 ? <div className="m-4 rounded-xl border border-dashed border-outline-variant bg-surface-container-low/40 px-5 py-8 text-center">
+          <p className="font-semibold text-on-surface">{state.orders.length === 0 ? "No sales or orders yet" : "No orders match these filters"}</p>
+          <p className="mt-1 text-sm text-on-surface-variant">{state.orders.length === 0
+            ? "Add a sale or paste order IDs to track delivery, payment, returns and stock."
+            : "Try another order reference or choose All statuses."}</p>
+        </div> : <div className="max-w-full overflow-x-auto">
+          <table className="w-full min-w-[780px] text-left text-sm">
+            <thead><tr>{["Select", "Order ID", "Product", "Value", "Status", "Payout", "Actions"].map(heading =>
+              <th key={heading}>{heading === "Select" && canManage ? <input type="checkbox" aria-label="Select all filtered orders" title="Select all filtered orders"
+                checked={allVisibleSelected} onChange={() => setSelectedOrders(current => toggleVisibleOrders(current, visibleOrders.map(order => order.id)))} /> : heading === "Select" ? "Select" : heading}</th>)}</tr></thead>
+            <tbody>{pageOrders.map(order => {
+              const product = state.products.find(p => p.id === order.productId);
+              const detail = orderRegisterDetails(state, order);
+              const delivered = order.deliveredDate || (order.shippedDate && isValidIsoDate(order.shippedDate)
+                ? assumedDeliveryDate(order.shippedDate, safeDays(state.workspace.settings?.assumed_delivery_days, 5)) : undefined);
+              const due = delivered && isValidIsoDate(delivered)
+                ? expectedPayoutDate(delivered, safeDays(state.workspace.settings?.payment_days_after_delivery, 7)) : undefined;
+              const next = nextSaleAction(order.status);
+              const statusTone = ["paid", "delivered", "resellable"].includes(order.status) ? "sales-status-success"
+                : order.status === "return_rto" || order.status === "cancelled" || order.status === "not_resellable" ? "sales-status-error"
+                : order.status === "return_customer" || order.status === "return_received" ? "sales-status-warning" : "sales-status-info";
+              return <Fragment key={order.id}><tr className={cn("border-t border-[#dce3e9]", selectedOrders.includes(order.id) && "bg-[#edf5f7]")}>
+                <td>{canManage ? <input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
+                  onChange={event => setSelectedOrders(current => event.target.checked ? [...new Set([...current, order.id])] : current.filter(id => id !== order.id))} /> : "—"}</td>
+                <td><button type="button" className="font-mono font-semibold text-[#143449] hover:underline" aria-expanded={expandedOrder === order.id}
+                  onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{order.orderReference}</button>
+                  <span className="sales-cell-detail">{formatDate(order.orderDate)}</span></td>
+                <td><span className="font-semibold">{product?.name ?? "Product unavailable"}</span>
+                  <span className="sales-cell-detail">{order.platform} · Qty {order.quantity}{product?.sku ? ` · ${product.sku}` : ""}</span></td>
+                <td className="whitespace-nowrap"><strong>{formatINR(detail.value)}</strong>
+                  <span className="sales-cell-detail">{order.returnFee != null ? `Return fee ${formatINR(order.returnFee)}` :
+                    detail.tax !== null ? `${detail.invoice ? "GST" : "Est. GST"} ${formatINR(detail.tax)}${can(state.role, "view:ca") && detail.margin !== null ? ` · Est. margin ${formatINR(detail.margin)}` : ""}` : "GST not recorded"}</span></td>
+                <td><span className={cn("sales-status", statusTone)}>{order.status.replaceAll("_", " ")}</span>
+                  <span className="sales-cell-detail">{detail.documents.some(d => d.type === "credit_note") ? "Credit note issued" : detail.invoice ? "Invoiced" : "No issued invoice"}</span></td>
+                <td className="whitespace-nowrap">{detail.received !== null ? <>
+                  <strong className="text-[#147342]">{formatINR(detail.received)} received</strong>
+                  <span className="sales-cell-detail">{formatDate(order.paidDate!)}</span>
+                </> : order.paidDate ? <><span>Paid · amount missing</span><span className="sales-cell-detail">{formatDate(order.paidDate)}</span></> : detail.returned ? <><span>{order.returnFee != null ? `Fee ${formatINR(order.returnFee)}` : "No payout recorded"}</span>
+                  <span className="sales-cell-detail">Return / cancelled</span></> : <>
+                  <span>{due ? "Awaiting payout" : "Not recorded"}</span><span className="sales-cell-detail">{due ? `Expected ${formatDate(due)}` : "No payout date"}</span>
+                </>}</td>
+                <td><button type="button" className={secondaryButtonClass} aria-expanded={expandedOrder === order.id}
+                  onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{expandedOrder === order.id ? "Close" : "Details"}</button></td>
+              </tr>{expandedOrder === order.id ? <tr><td colSpan={7} className="p-0">
+                <OrderRegisterDetail state={state} order={order} />
+                {canManage ? <div className="flex flex-wrap gap-2 bg-[#f2f5f8] px-4 pb-4">
+                  {next ? <button type="button" className={secondaryButtonClass} onClick={() => setStatusAction({ ids: [order.id], status: next.status })}>{next.label}</button> : null}
+                  {order.status !== "cancelled" && product?.status === "active" && !detail.invoice ?
+                    <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(order.id); setModalOpen(true); }}>Record invoice</button> : null}
+                  <OrderActionsMenu order={order} onStatus={status => setStatusAction({ ids: [order.id], status })}
+                    onRefund={canRecordUnbilledOrderRefund(order, state.saleDocuments) ? () => setRefundOrderId(order.id) : undefined}
+                    onUndo={() => { const undone = undoLifecycleOrder(order.id); if (undone) setNotice(`Last update undone for order ${order.orderReference}.`); return undone; }} />
+                </div> : null}
+              </td></tr> : null}</Fragment>;
+            })}</tbody>
+          </table>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#dce3e9] bg-[#f2f5f8] px-4 py-3 text-sm text-[#526578]">
+            <span>Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, visibleOrders.length)} of {visibleOrders.length} orders</span>
+            <div className="flex gap-2">
+              <button type="button" className={secondaryButtonClass} disabled={currentPage === 0} onClick={() => setOrderPage(currentPage - 1)}>Previous</button>
+              <button type="button" className={secondaryButtonClass} disabled={currentPage >= lastPage} onClick={() => setOrderPage(currentPage + 1)}>Next</button>
+            </div>
+          </div>
+        </div>}
+      </Card>
+
+
       {can(state.role, "manage:sales") && ordersAwaitingInvoice(state).length > 0 ? (
         <Card>
           <CardHeader title="Orders awaiting invoice records" description="These shipped, delivered or paid orders have no linked issued invoice. Enter the details from the actual invoice to include it in GST reports." />
@@ -259,259 +407,8 @@ export default function SalesPage() {
         </Card>
       ) : null}
 
-      {state.role === "owner" && !state.workspace.isDemo ? <MeeshoSalesSummary /> : null}
-
-      {state.orders.some(o=>o.status==="shipped"&&!o.paidDate&&!o.status.startsWith("return_")&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7))?<Card className="border-amber-300 bg-amber-50"><p className="p-4 text-sm font-semibold text-amber-900">Needs attention · {state.orders.filter(o=>o.status==="shipped"&&!o.paidDate&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7)).length} orders shipped past the expected payment window. Record the missing return or RTO.</p></Card>:null}
-
-      {(() => {
-        const report = buildOrderSalesReport(state, fromMonth, toMonth, today);
-        const metrics: [string, string, string][] = [
-          ["Orders placed", `${report.placed} · ${formatINR(report.placedValue)}`, "Gross order value · includes cancelled and returned"],
-          ["Cancelled", String(report.cancelled), "Before dispatch"],
-          ["Delivered", `${report.delivered} (${report.assumedDelivered} assumed)`, "Confirmed + assumed · through today"],
-          ["Cash received", formatINR(report.cashReceived), "Paid-date receipts less recorded refunds"],
-          ["Refunds", formatINR(report.refunds), `Issued refund credit notes${report.refundsMissingRecord ? ` · ${report.refundsMissingRecord} missing` : ""}`],
-          ["Awaiting payout", String(report.awaitingPayout), "Expected today or later"],
-          ["Overdue", String(report.overdue), "As of today"],
-          ["Customer returns", `${report.customerReturns} · ${formatINR(report.customerReturnValue)}`, `Product value · fees ${formatINR(report.recordedCustomerReturnFees)}${report.customerReturnsMissingFee ? ` · ${report.customerReturnsMissingFee} fee missing` : ""}`],
-          ["RTO orders", String(report.rto), report.rto === 0 ? "No RTO orders" : [
-            ...(report.rto > report.rtoMissingFee ? [`Recorded shipping fees ${formatINR(report.recordedRtoFees)}`] : []),
-            ...(report.rtoMissingFee ? [`Fee not recorded for ${report.rtoMissingFee} order${report.rtoMissingFee === 1 ? "" : "s"}`] : []),
-          ].join(" · ")],
-          ["In progress", String(report.inProgress), "By order date"],
-          ["Estimated net profit", formatINR(report.estimatedProfit), "Management estimate · order date"],
-        ];
-        return <Card className="w-full min-w-0 overflow-hidden p-4 sm:p-5">
-          <div className="flex flex-wrap items-end gap-3">
-            <strong className="mr-auto text-base">Order month report</strong>
-            <label className="grid gap-1 text-xs font-medium text-on-surface-variant">From month <input className={inputClass} type="month" value={fromMonth} onChange={e => setFromMonth(e.target.value)} /></label>
-            <label className="grid gap-1 text-xs font-medium text-on-surface-variant">To month <input className={inputClass} type="month" value={toMonth} onChange={e => setToMonth(e.target.value)} /></label>
-            <button className={secondaryButtonClass} onClick={() => { const m = todayLocalDate().slice(0, 7); setFromMonth(m); setToMonth(m); }}>This month</button>
-          </div>
-          {fromMonth > toMonth ? <p role="alert" className="mt-4 text-sm text-error">Choose a start month that is on or before the end month.</p> : null}
-          <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value, detail]) => <div key={label} className="rounded border p-3"><small className="block min-h-8 text-xs leading-4 text-on-surface-variant">{label}<span className="block text-[10px]">{detail}</span></small><div className="mt-2 break-words text-base font-semibold tabular-nums">{value}</div></div>)}</div>
-          {report.rto > 0 ? <p className="mt-3 text-xs leading-5 text-on-surface-variant">RTO product value remains in gross Orders placed for tracking. The RTO card shows the order count and recorded shipping fees.</p> : null}
-          <div className="mt-4 flex flex-col gap-3 border-t border-outline-variant pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="min-w-0 flex-1 text-xs leading-5">Breakdown: paid {report.paid} · awaiting payout {report.awaitingPayout} · overdue {report.overdue} · returned {report.customerReturns} · RTO {report.rto} · in progress {report.inProgress}. Report dates use order date ({REPORT_DATE_BASIS}); cash received uses paid date.</p>
-            <button className={primaryButtonClass} onClick={() => {
-              const dueOrders = getDueMarketplaceOrders(state, today);
-              if (!dueOrders.length) { setNotice("No due marketplace orders for payout check."); return; }
-              setPayoutCheckOpen(true);
-            }}>Check marketplace payouts</button>
-          </div>
-          {report.missingCostCount > 0 ? <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950">
-            Profit estimate is incomplete for {report.missingCostCount} orders with no recorded positive product cost. Review <Link href="/purchases" className="font-semibold underline">purchases</Link> and product costs.
-          </p> : null}
-          {report.overdue > 0 ? <div className="mt-4 space-y-2 border-t border-outline-variant pt-4">
-            <h3 className="font-semibold">Overdue marketplace payouts</h3>
-            {getDueMarketplaceOrders(state, today).filter(order => {
-              const delivered = order.deliveredDate ?? (order.shippedDate ? assumedDeliveryDate(order.shippedDate, Number(state.workspace.settings?.assumed_delivery_days ?? 5)) : undefined);
-              return delivered && expectedPayoutDate(delivered, Number(state.workspace.settings?.payment_days_after_delivery ?? 7)) < today &&
-                order.orderDate.slice(0, 7) >= fromMonth && order.orderDate.slice(0, 7) <= toMonth;
-            }).map(order => <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span>{order.orderReference} · {order.platform} · {formatINR(round2(order.grossUnitPrice * order.quantity - order.discount))}</span>
-              <button className={secondaryButtonClass} onClick={() => setPayoutCheckOpen(true)}>Review payout</button>
-            </div>)}
-          </div> : null}
-        </Card>;
-      })()}
-
-      <Card className="w-full min-w-0 overflow-hidden">
-        <CardHeader title="Sales & order register" description="Select an order ID to see its details and journey. Select checkboxes for bulk actions." />
-        <div className="flex flex-wrap items-center justify-end gap-2 border-b border-outline-variant px-5 py-3">
-          {canManage && state.products.some((product) => product.status === "active") ? <>
-            <button type="button" className={primaryButtonClass} onClick={() => { setBulkOrderMode(false); setOrderModalOpen(true); }}>Add sale / order</button>
-            <button type="button" className={secondaryButtonClass} onClick={() => { setBulkOrderMode(true); setOrderModalOpen(true); }}>Paste order IDs</button>
-          </> : null}
-        </div>
-        <div className="grid gap-3 border-b border-outline-variant bg-surface-container-low/40 p-4 sm:grid-cols-[minmax(220px,1fr)_180px_180px]">
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Search Order ID<input className={inputClass} value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} placeholder="Enter IDs separated by spaces or commas" /></label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Filter by status<select className={inputClass} value={orderStatusFilter} onChange={e=>setOrderStatusFilter(e.target.value)}><option value="all">All statuses</option>{["ordered","shipped","delivered","paid","cancelled","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><option key={st} value={st}>{st.replaceAll("_"," ")}</option>)}</select></label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Platform<select className={inputClass} value={platformFilter} onChange={e=>setPlatformFilter(e.target.value)}>
-            <option value="all">All platforms</option>{[...new Set(state.orders.map(order => order.platform))].sort().map(platform => <option key={platform} value={platform}>{platform}</option>)}
-          </select></label>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-2 text-xs text-on-surface-variant">
-          <span>Showing {visibleOrders.length} of {state.orders.length} orders</span>
-          {orderSearch || orderStatusFilter !== "all" || platformFilter !== "all" ? <button type="button" className="font-semibold text-primary underline" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setPlatformFilter("all")}}>Clear filters</button> : null}
-        </div>
-        {canManage && selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/50 p-4">
-          <span className="w-full text-sm font-semibold">{selectedRows.length} selected · {formatINR(selection.value)} order value</span>
-          <span className="w-full text-xs text-on-surface-variant">Recorded payouts {formatINR(selection.received)} · Unpaid order value {formatINR(selection.unpaidValue)}
-            {selection.missingPayout ? ` · ${selection.missingPayout} paid orders missing payout amounts` : ""}</span>
-          {orderedSelection.length ? <>
-            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: orderedSelection, status: "shipped" })}>Mark shipped ({orderedSelection.length})</button>
-            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: orderedSelection, status: "cancelled" })}>Cancel orders ({orderedSelection.length})</button>
-          </> : null}
-          {shippedSelection.length ? <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: shippedSelection, status: "delivered" })}>Mark delivered ({shippedSelection.length})</button> : null}
-          <span className="text-xs text-on-surface-variant">Actions apply to the eligible selected orders shown in each count. Record payments and returns individually.</span>
-          <button type="button" className={secondaryButtonClass} onClick={() => setSelectedOrders([])}>Clear selection</button>
-        </div> : null}
-        {visibleOrders.length === 0 ? <div className="m-4 rounded-xl border border-dashed border-outline-variant bg-surface-container-low/40 px-5 py-8 text-center">
-          <p className="font-semibold text-on-surface">{state.orders.length === 0 ? "No sales or orders yet" : "No orders match these filters"}</p>
-          <p className="mt-1 text-sm text-on-surface-variant">{state.orders.length === 0
-            ? "Add a sale or paste order IDs to track delivery, payment, returns and stock."
-            : "Try another order reference or choose All statuses."}</p>
-        </div> : <div className="max-w-full overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-sm">
-            <thead><tr>{["Select", "Order ID", "Order date", "Product", "Order value", "Platform", "Status", "Payout date", "Action"].map((heading) =>
-              <th key={heading} className="p-2">{heading === "Select" && canManage ? <label className="flex items-center gap-1"><input type="checkbox" aria-label="Select all visible orders" checked={allVisibleSelected}
-                onChange={() => setSelectedOrders(current => toggleVisibleOrders(current, visibleOrders.map(order => order.id)))} /> Select all</label> : heading === "Select" ? "Select" : heading}</th>)}</tr></thead>
-            <tbody>{visibleOrders.map((order) => {
-              const days = (value: unknown, fallback: number) => {
-                const parsed = Number(value ?? fallback);
-                return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : fallback;
-              };
-              const delivered = order.deliveredDate || (order.shippedDate && isValidIsoDate(order.shippedDate)
-                ? assumedDeliveryDate(order.shippedDate, days(state.workspace.settings?.assumed_delivery_days, 5)) : undefined);
-              const due = delivered && isValidIsoDate(delivered)
-                ? expectedPayoutDate(delivered, days(state.workspace.settings?.payment_days_after_delivery, 7)) : undefined;
-              const next = nextSaleAction(order.status);
-              return <Fragment key={order.id}><tr className="border-t border-outline-variant">
-                <td className="p-2">{canManage ? <input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
-                  onChange={(event) => setSelectedOrders(current => event.target.checked ? [...new Set([...current, order.id])] : current.filter((id) => id !== order.id))} /> : "—"}</td>
-                <td className="p-2 font-semibold"><button type="button" className="text-primary underline"
-                  aria-expanded={expandedOrder === order.id} onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{order.orderReference}</button></td>
-                <td className="whitespace-nowrap p-2">{formatDate(order.orderDate)}</td>
-                <td className="p-2">{state.products.find((product) => product.id === order.productId)?.name || "—"}</td>
-                <td className="whitespace-nowrap p-2 font-semibold">{formatINR(round2(Math.max(0, order.grossUnitPrice * order.quantity - order.discount)))}
-                  <span className="block text-xs font-normal text-on-surface-variant">{order.quantity} × {formatINR(order.grossUnitPrice)}{order.discount ? ` · discount ${formatINR(order.discount)}` : ""}</span></td>
-                <td className="p-2">{order.platform}</td>
-                <td className="p-2">{order.status.replaceAll("_", " ")}
-                  {canManage && order.status === "shipped" && delivered && delivered <= today ? <button type="button" className="ml-2 text-primary underline"
-                    onClick={() => setStatusAction({ ids: [order.id], status: "delivered" })}>Confirm delivery</button> : null}
-                </td>
-                <td className="whitespace-nowrap p-2">{order.paidDate ? `Paid ${formatDate(order.paidDate)}`
-                  : orderHasReturnEvent(order) || order.status === "cancelled" || !due ? "—" : `Expected ${formatDate(due)}`}</td>
-                <td className="p-2">{canManage ? <div className="flex flex-wrap gap-2">
-                  {next ? <button type="button" className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-container-low"
-                    onClick={() => setStatusAction({ ids: [order.id], status: next.status })}>{next.label}</button> : null}
-                  {order.status !== "cancelled" && state.products.some((product) => product.id === order.productId && product.status === "active") &&
-                    !state.saleDocuments.some((document) => document.type === "invoice" && document.status === "issued" && document.platform === order.platform &&
-                      document.orderId.trim().toLowerCase() === order.orderReference.trim().toLowerCase()) ?
-                    <button type="button" className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-container-low"
-                      onClick={() => { setInvoiceOrderId(order.id); setModalOpen(true); }}>Record invoice</button> : null}
-                  <OrderActionsMenu order={order} onStatus={(status) => setStatusAction({ ids: [order.id], status })}
-                    onRefund={canRecordUnbilledOrderRefund(order, state.saleDocuments) ? () => setRefundOrderId(order.id) : undefined}
-                    onUndo={() => {
-                      const undone = undoLifecycleOrder(order.id);
-                      if (undone) setNotice(`Last update undone for order ${order.orderReference}.`);
-                      return undone;
-                    }} />
-                </div> : "—"}</td>
-              </tr>{expandedOrder === order.id ? <tr><td colSpan={9} className="p-0"><OrderRegisterDetail state={state} order={order} /></td></tr> : null}</Fragment>;
-            })}</tbody>
-          </table>
-        </div>}
-      </Card>
-
-      {orderModalOpen ? <SaleWorkflowModal
-        onClose={() => setOrderModalOpen(false)}
-        products={state.products.filter((product) => product.status === "active")}
-        initialDate={today || todayLocalDate()}
-        initialBulk={bulkOrderMode}
-        initialPlatform={initialPlatform}
-        stockForProduct={(id) => getStockForProduct(state, id)}
-        onSave={(inputs) => {
-          const error = recordSaleOrders(inputs);
-          if (error) return error;
-          setOrderModalOpen(false);
-          setNotice("Sale / order saved. Stock, cash and reports update from the recorded details.");
-          return null;
-        }}
-      /> : null}
-      {statusAction ? <LifecycleStatusModal
-        open
-        status={statusAction.status}
-        order={statusAction.ids.length === 1 ? state.orders.find((order) => order.id === statusAction.ids[0]) : undefined}
-        orderCount={statusAction.ids.length}
-        initialDate={today}
-        defaultReturnFee={Number(state.workspace.settings?.default_return_fee ?? 157)}
-        onClose={() => setStatusAction(null)}
-        onSave={(date, amount) => {
-          const saved = statusAction.ids.length > 1
-            ? transitionLifecycleOrders(statusAction.ids, statusAction.status, date) === statusAction.ids.length
-            : transitionLifecycleOrder(statusAction.ids[0], statusAction.status, date, amount);
-          if (saved) {
-            setNotice(`${statusAction.ids.length} order${statusAction.ids.length === 1 ? "" : "s"} updated to ${statusAction.status.replaceAll("_", " ")}.`);
-            setSelectedOrders(current => current.filter(id => !statusAction.ids.includes(id)));
-            setStatusAction(null);
-          }
-          return saved;
-        }}
-      /> : null}
-      {refundOrderId ? <OrderRefundModal
-        order={state.orders.find((order) => order.id === refundOrderId)!}
-        initialDate={today}
-        onClose={() => setRefundOrderId(null)}
-        onSave={(date, amount) => {
-          const saved = recordOrderRefund(refundOrderId, date, amount);
-          if (saved) { setRefundOrderId(null); setNotice("Order refund recorded."); }
-          return saved;
-        }}
-      /> : null}
-      {payoutCheckOpen ? (() => {
-        const dueOrders = getDueMarketplaceOrders(state, today);
-        if (!dueOrders.length) return null;
-        return <PayoutCheckModal
-          orders={dueOrders}
-          initialDate={today || todayLocalDate()}
-          onClose={() => setPayoutCheckOpen(false)}
-          onSave={(date, platform, allocations) => {
-            const selected = dueOrders.filter(order => allocations.some(a => a.id === order.id));
-            const expected = round2(selected.reduce((sum, order) => sum + order.grossUnitPrice * order.quantity - order.discount, 0));
-            const actual = round2(allocations.reduce((sum, a) => sum + a.amount, 0));
-            const saved = savePayoutCheck({
-              platform, periodStart: date, periodEnd: date, expectedTotal: expected,
-              actualTotal: actual, difference: round2(actual - expected), orderIds: allocations.map(a => a.id),
-            }, date, allocations);
-            if (saved) {
-              setPayoutCheckOpen(false);
-              setNotice(`Payout recorded. Difference ${formatINR(round2(actual - expected))} is included in cash reconciliation.`);
-            }
-            return saved;
-          }}
-        />;
-      })() : null}
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard
-          label="Issued-document net sales"
-          value={formatINR(netTotal)}
-          detail={`${invoices.length} invoices less ${creditNotes.length} credit notes`}
-          icon={ReceiptIndianRupee}
-          tone="primary"
-        />
-        <StatCard
-          label="Net GST"
-          value={formatINR(netTax)}
-          detail={`Taxable value ${formatINR(round2(invoiceTotals.taxable - creditTotals.taxable))}`}
-          icon={FileText}
-          tone="neutral"
-        />
-        <StatCard
-          label="Credit notes"
-          value={formatINR(creditTotals.total)}
-          detail="Deducted in the credit-note month"
-          icon={FileMinus2}
-          tone={creditTotals.total > 0 ? "warning" : "success"}
-        />
-        <StatCard
-          label="Awaiting payment / payout"
-          value={formatINR(pendingSettlement)}
-          detail="Invoice face value without a recorded payment or payout"
-          icon={RotateCcw}
-          tone={pendingSettlement > 0 ? "warning" : "success"}
-        />
-        <StatCard
-          label="Payment / payout recorded"
-          value={formatINR(settledSettlement)}
-          detail="Invoice face value · actual payout may differ"
-          icon={ReceiptIndianRupee}
-          tone={settledSettlement > 0 ? "success" : "neutral"}
-        />
-      </section>
-
+      </div>
+      <div hidden={!["documents", "invoices", "credit_notes"].includes(salesTab)} className="sales-section space-y-4">
       <Card className="w-full min-w-0 overflow-hidden">
         <CardHeader
           title="Sales documents"
@@ -528,7 +425,10 @@ export default function SalesPage() {
                 <button
                   key={value}
                   type="button"
-                  onClick={() => setFilter(value)}
+                  onClick={() => {
+                      setFilter(value);
+                      setSalesTab(value === "invoice" ? "invoices" : value === "credit_note" ? "credit_notes" : "documents");
+                    }}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors",
                     filter === value
@@ -601,6 +501,65 @@ export default function SalesPage() {
         </div>
       </Card>
 
+      </div>
+      <div hidden={salesTab !== "reports"} className="sales-section space-y-4">
+      {salesTab === "reports" && state.role === "owner" && !state.workspace.isDemo ? <MeeshoSalesSummary /> : null}
+
+      {state.orders.some(o=>o.status==="shipped"&&!o.paidDate&&!o.status.startsWith("return_")&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7))?<Card className="border-amber-300 bg-amber-50"><p className="p-4 text-sm font-semibold text-amber-900">Needs attention · {state.orders.filter(o=>o.status==="shipped"&&!o.paidDate&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7)).length} orders shipped past the expected payment window. Record the missing return or RTO.</p></Card>:null}
+
+      {(() => {
+        const report = buildOrderSalesReport(state, fromMonth, toMonth, today);
+        const metrics: [string, string, string][] = [
+          ["Orders placed", `${report.placed} · ${formatINR(report.placedValue)}`, "Gross order value · includes cancelled and returned"],
+          ["Cancelled", String(report.cancelled), "Before dispatch"],
+          ["Delivered", `${report.delivered} (${report.assumedDelivered} assumed)`, "Confirmed + assumed · through today"],
+          ["Cash received", formatINR(report.cashReceived), "Paid-date receipts less recorded refunds"],
+          ["Refunds", formatINR(report.refunds), `Issued refund credit notes${report.refundsMissingRecord ? ` · ${report.refundsMissingRecord} missing` : ""}`],
+          ["Awaiting payout", String(report.awaitingPayout), "Expected today or later"],
+          ["Overdue", String(report.overdue), "As of today"],
+          ["Customer returns", `${report.customerReturns} · ${formatINR(report.customerReturnValue)}`, `Product value · fees ${formatINR(report.recordedCustomerReturnFees)}${report.customerReturnsMissingFee ? ` · ${report.customerReturnsMissingFee} fee missing` : ""}`],
+          ["RTO orders", String(report.rto), report.rto === 0 ? "No RTO orders" : [
+            ...(report.rto > report.rtoMissingFee ? [`Recorded shipping fees ${formatINR(report.recordedRtoFees)}`] : []),
+            ...(report.rtoMissingFee ? [`Fee not recorded for ${report.rtoMissingFee} order${report.rtoMissingFee === 1 ? "" : "s"}`] : []),
+          ].join(" · ")],
+          ["In progress", String(report.inProgress), "By order date"],
+          ["Estimated net profit", formatINR(report.estimatedProfit), "Management estimate · order date"],
+        ];
+        return <Card className="w-full min-w-0 overflow-hidden p-4 sm:p-5">
+          <div className="flex flex-wrap items-end gap-3">
+            <strong className="mr-auto text-base">Order month report</strong>
+            <label className="grid gap-1 text-xs font-medium text-on-surface-variant">From month <input className={inputClass} type="month" value={fromMonth} onChange={e => setFromMonth(e.target.value)} /></label>
+            <label className="grid gap-1 text-xs font-medium text-on-surface-variant">To month <input className={inputClass} type="month" value={toMonth} onChange={e => setToMonth(e.target.value)} /></label>
+            <button className={secondaryButtonClass} onClick={() => { const m = todayLocalDate().slice(0, 7); setFromMonth(m); setToMonth(m); }}>This month</button>
+          </div>
+          {fromMonth > toMonth ? <p role="alert" className="mt-4 text-sm text-error">Choose a start month that is on or before the end month.</p> : null}
+          <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value, detail]) => <div key={label} className="rounded border p-3"><small className="block min-h-8 text-xs leading-4 text-on-surface-variant">{label}<span className="block text-[10px]">{detail}</span></small><div className="mt-2 break-words text-base font-semibold tabular-nums">{value}</div></div>)}</div>
+          {report.rto > 0 ? <p className="mt-3 text-xs leading-5 text-on-surface-variant">RTO product value remains in gross Orders placed for tracking. The RTO card shows the order count and recorded shipping fees.</p> : null}
+          <div className="mt-4 flex flex-col gap-3 border-t border-outline-variant pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0 flex-1 text-xs leading-5">Breakdown: paid {report.paid} · awaiting payout {report.awaitingPayout} · overdue {report.overdue} · returned {report.customerReturns} · RTO {report.rto} · in progress {report.inProgress}. Report dates use order date ({REPORT_DATE_BASIS}); cash received uses paid date.</p>
+            <button className={primaryButtonClass} onClick={() => {
+              const dueOrders = getDueMarketplaceOrders(state, today);
+              if (!dueOrders.length) { setNotice("No due marketplace orders for payout check."); return; }
+              setPayoutCheckOpen(true);
+            }}>Check marketplace payouts</button>
+          </div>
+          {report.missingCostCount > 0 ? <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950">
+            Profit estimate is incomplete for {report.missingCostCount} orders with no recorded positive product cost. Review <Link href="/purchases" className="font-semibold underline">purchases</Link> and product costs.
+          </p> : null}
+          {report.overdue > 0 ? <div className="mt-4 space-y-2 border-t border-outline-variant pt-4">
+            <h3 className="font-semibold">Overdue marketplace payouts</h3>
+            {getDueMarketplaceOrders(state, today).filter(order => {
+              const delivered = order.deliveredDate ?? (order.shippedDate ? assumedDeliveryDate(order.shippedDate, safeDays(state.workspace.settings?.assumed_delivery_days, 5)) : undefined);
+              return delivered && expectedPayoutDate(delivered, safeDays(state.workspace.settings?.payment_days_after_delivery, 7)) < today &&
+                order.orderDate.slice(0, 7) >= fromMonth && order.orderDate.slice(0, 7) <= toMonth;
+            }).map(order => <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>{order.orderReference} · {order.platform} · {formatINR(round2(order.grossUnitPrice * order.quantity - order.discount))}</span>
+              <button className={secondaryButtonClass} onClick={() => setPayoutCheckOpen(true)}>Review payout</button>
+            </div>)}
+          </div> : null}
+        </Card>;
+      })()}
+
       <Card className="border-[#cfe3ff] bg-[#f5faff]">
         <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -622,6 +581,77 @@ export default function SalesPage() {
           <Badge tone="primary">Draft for CA review</Badge>
         </div>
       </Card>
+
+      </div>
+
+      {orderModalOpen ? <SaleWorkflowModal
+        onClose={() => setOrderModalOpen(false)}
+        products={state.products.filter((product) => product.status === "active")}
+        initialDate={today || todayLocalDate()}
+        initialBulk={bulkOrderMode}
+        initialPlatform={initialPlatform}
+        stockForProduct={(id) => getStockForProduct(state, id)}
+        onSave={(inputs) => {
+          const error = recordSaleOrders(inputs);
+          if (error) return error;
+          setOrderModalOpen(false);
+          setNotice("Sale / order saved. Stock, cash and reports update from the recorded details.");
+          return null;
+        }}
+      /> : null}
+      {statusAction ? <LifecycleStatusModal
+        open
+        status={statusAction.status}
+        order={statusAction.ids.length === 1 ? state.orders.find((order) => order.id === statusAction.ids[0]) : undefined}
+        orderCount={statusAction.ids.length}
+        initialDate={today}
+        defaultReturnFee={Number(state.workspace.settings?.default_return_fee ?? 157)}
+        onClose={() => setStatusAction(null)}
+        onSave={(date, amount) => {
+          const saved = statusAction.ids.length > 1
+            ? transitionLifecycleOrders(statusAction.ids, statusAction.status, date) === statusAction.ids.length
+            : transitionLifecycleOrder(statusAction.ids[0], statusAction.status, date, amount);
+          if (saved) {
+            setNotice(`${statusAction.ids.length} order${statusAction.ids.length === 1 ? "" : "s"} updated to ${statusAction.status.replaceAll("_", " ")}.`);
+            setSelectedOrders(current => current.filter(id => !statusAction.ids.includes(id)));
+            setStatusAction(null);
+          }
+          return saved;
+        }}
+      /> : null}
+      {refundOrderId ? <OrderRefundModal
+        order={state.orders.find((order) => order.id === refundOrderId)!}
+        initialDate={today}
+        onClose={() => setRefundOrderId(null)}
+        onSave={(date, amount) => {
+          const saved = recordOrderRefund(refundOrderId, date, amount);
+          if (saved) { setRefundOrderId(null); setNotice("Order refund recorded."); }
+          return saved;
+        }}
+      /> : null}
+      {payoutCheckOpen ? (() => {
+        const dueOrders = getDueMarketplaceOrders(state, today);
+        if (!dueOrders.length) return null;
+        return <PayoutCheckModal
+          orders={dueOrders}
+          initialDate={today || todayLocalDate()}
+          onClose={() => setPayoutCheckOpen(false)}
+          onSave={(date, platform, allocations) => {
+            const selected = dueOrders.filter(order => allocations.some(a => a.id === order.id));
+            const expected = round2(selected.reduce((sum, order) => sum + order.grossUnitPrice * order.quantity - order.discount, 0));
+            const actual = round2(allocations.reduce((sum, a) => sum + a.amount, 0));
+            const saved = savePayoutCheck({
+              platform, periodStart: date, periodEnd: date, expectedTotal: expected,
+              actualTotal: actual, difference: round2(actual - expected), orderIds: allocations.map(a => a.id),
+            }, date, allocations);
+            if (saved) {
+              setPayoutCheckOpen(false);
+              setNotice(`Payout recorded. Difference ${formatINR(round2(actual - expected))} is included in cash reconciliation.`);
+            }
+            return saved;
+          }}
+        />;
+      })() : null}
 
       {modalOpen ? <SaleModal
         onClose={() => setModalOpen(false)}
