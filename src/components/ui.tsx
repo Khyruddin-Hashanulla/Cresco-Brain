@@ -143,17 +143,17 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="cresco-page-header flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow ? (
           <p className="mb-1 font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-primary">
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="font-display text-[28px] font-bold leading-9 tracking-[-0.25px] text-on-surface">
+        <h1 className="cresco-page-title font-display text-[28px] font-bold leading-9 tracking-[-0.25px] text-on-surface">
           {title}
         </h1>
-        <p className="mt-1 max-w-2xl text-[14px] leading-5 text-on-surface-variant">
+        <p className="cresco-page-description mt-1 max-w-2xl text-[14px] leading-5 text-on-surface-variant">
           {description}
         </p>
       </div>

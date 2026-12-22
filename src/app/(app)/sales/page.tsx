@@ -253,7 +253,7 @@ export default function SalesPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sales-period-controls flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm font-semibold text-[#526578]">Order month
           <input type="month" value={registerMonth} onChange={e => { setRegisterMonth(e.target.value); setOrderPage(0); }} className="rounded-lg border border-[#dce3e9] bg-white px-3 py-2" />
         </label>
