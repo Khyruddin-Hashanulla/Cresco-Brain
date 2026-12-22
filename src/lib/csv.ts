@@ -2,6 +2,7 @@ export type CsvCell = string | number | null | undefined;
 
 function escapeCell(value: CsvCell): string {
   if (value === null || value === undefined) return "";
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   let text = String(value);
   if (/^[=+\-@\t\r]/.test(text)) {
     text = `'${text}`;

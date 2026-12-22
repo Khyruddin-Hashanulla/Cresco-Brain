@@ -273,22 +273,52 @@ export async function persistLiveChanges(
   }
 
   const documents = changed(before.saleDocuments, after.saleDocuments);
-  await upsert(client, "sale_documents", documents.map((document) => saleDocumentRow(document, workspaceId)));
-  const newDocuments = documents.filter((document) => !before.saleDocuments.some((existing) => existing.id === document.id));
-  await upsert(client, "sale_lines", newDocuments.flatMap((document) => saleLineRows(document, workspaceId)));
-  await upsert(client, "sale_charges", newDocuments.flatMap((document) => saleChargeRows(document, workspaceId)));
+  const previousDocumentIds = new Set(before.saleDocuments.map(document => document.id));
+  const linkedDocuments = documents.filter(document => !previousDocumentIds.has(document.id) &&
+    after.orders.some(order => order.platform === document.platform &&
+      order.orderReference.trim().toLowerCase() === document.orderId.trim().toLowerCase()));
+  const linkedIds = new Set(linkedDocuments.map(document => document.id));
+  const otherDocuments = documents.filter(document => !linkedIds.has(document.id));
+  await upsert(client, "sale_documents", otherDocuments.map(document => saleDocumentRow(document, workspaceId)));
+  const newOtherDocuments = otherDocuments.filter(document => !previousDocumentIds.has(document.id));
+  await upsert(client, "sale_lines", newOtherDocuments.flatMap(document => saleLineRows(document, workspaceId)));
+  await upsert(client, "sale_charges", newOtherDocuments.flatMap(document => saleChargeRows(document, workspaceId)));
 
-  const newChecks=after.payoutChecks.filter(c=>!before.payoutChecks.some(b=>b.id===c.id));
-  await upsert(client,"payout_checks",newChecks.map(c=>({id:c.id,workspace_id:workspaceId,platform:platformValue(c.platform),period_start:c.periodStart,period_end:c.periodEnd,expected_total:c.expectedTotal,actual_total:c.actualTotal,difference:c.difference,order_ids:c.orderIds,note:c.note??null,created_at:c.createdAt})));
-  await upsert(client, "orders", after.orders.map(o => ({id:o.id,workspace_id:workspaceId,order_reference:o.orderReference,platform:platformValue(o.platform),product_id:o.productId,quantity:o.quantity,gross_unit_price:o.grossUnitPrice,discount:o.discount,order_date:o.orderDate,customer_state:o.customerState || null,place_of_supply_code:o.placeOfSupplyCode || null,status:o.status,shipped_date:o.shippedDate??null,delivered_date:o.deliveredDate??null,paid_date:o.paidDate??null,received_amount:o.receivedAmount??null,platform_adjustment:o.platformAdjustment,return_fee:o.returnFee??null,return_received_date:o.returnReceivedDate??null,return_resellable:o.returnResellable??null,return_writeoff_cost:o.returnWriteoffCost??null,credit_note_document_id:o.creditNoteId??null,...(o.refundDate?{refund_date:o.refundDate,refund_amount:o.refundAmount??null}:{})})));
-  const events = after.orders.flatMap(o => o.events.filter(e => !before.orders.find(b=>b.id===o.id)?.events.some(be=>be.id===e.id)).map(e=>({id:e.id,workspace_id:workspaceId,order_id:o.id,status:e.status,event_date:e.eventDate,amount:e.amount??null,note:e.note??null,created_at:e.createdAt})));
-  await upsert(client,"order_events",events);
-  const removedEventIds = before.orders.flatMap((order) => {
-    const remaining = after.orders.find((item) => item.id === order.id)?.events ?? [];
-    return order.events.filter((event) => !remaining.some((item) => item.id === event.id)).map((event) => event.id);
+  const newChecks = after.payoutChecks.filter(c => !before.payoutChecks.some(b => b.id === c.id));
+  const orders = changed(before.orders, after.orders);
+  const events = orders.flatMap(o => o.events
+    .filter(e => !before.orders.find(b => b.id === o.id)?.events.some(be => be.id === e.id))
+    .map(e => ({ id: e.id, workspace_id: workspaceId, order_id: o.id, status: e.status,
+      event_date: e.eventDate, amount: e.amount ?? null, note: e.note ?? null, created_at: e.createdAt })));
+  const removedEventIds = before.orders.flatMap(order => {
+    const remaining = after.orders.find(item => item.id === order.id)?.events ?? [];
+    return order.events.filter(event => !remaining.some(item => item.id === event.id)).map(event => event.id);
   });
-  if (removedEventIds.length) {
-    const { error } = await client.from("order_events").delete().eq("workspace_id", workspaceId).in("id", removedEventIds);
+  if (orders.length || events.length || newChecks.length || removedEventIds.length || linkedDocuments.length) {
+    const { error } = await client.rpc("save_order_activity", {
+      p_workspace_id: workspaceId,
+      p_orders: orders.map(o => ({
+        id: o.id, order_reference: o.orderReference, platform: platformValue(o.platform),
+        product_id: o.productId, quantity: o.quantity, gross_unit_price: o.grossUnitPrice,
+        discount: o.discount, order_date: o.orderDate, customer_state: o.customerState || null,
+        place_of_supply_code: o.placeOfSupplyCode || null, status: o.status,
+        shipped_date: o.shippedDate ?? null, delivered_date: o.deliveredDate ?? null,
+        paid_date: o.paidDate ?? null, received_amount: o.receivedAmount ?? null,
+        platform_adjustment: o.platformAdjustment, return_fee: o.returnFee ?? null,
+        return_received_date: o.returnReceivedDate ?? null, return_resellable: o.returnResellable ?? null,
+        return_writeoff_cost: o.returnWriteoffCost ?? null, credit_note_document_id: o.creditNoteId ?? null,
+        refund_date: o.refundDate ?? null, refund_amount: o.refundAmount ?? null,
+      })),
+      p_documents: linkedDocuments.map(document => saleDocumentRow(document, workspaceId)),
+      p_lines: linkedDocuments.flatMap(document => saleLineRows(document, workspaceId)),
+      p_charges: linkedDocuments.flatMap(document => saleChargeRows(document, workspaceId)),
+      p_events: events,
+      p_checks: newChecks.map(c => ({ id: c.id, platform: platformValue(c.platform),
+        period_start: c.periodStart, period_end: c.periodEnd, expected_total: c.expectedTotal,
+        actual_total: c.actualTotal, difference: c.difference, order_ids: c.orderIds,
+        note: c.note ?? null, created_at: c.createdAt })),
+      p_removed_event_ids: removedEventIds,
+    } as never);
     if (error) throw error;
   }
 

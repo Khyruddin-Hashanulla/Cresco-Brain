@@ -6,14 +6,9 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Card, CardHeader, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createSupabaseBrowserClient, createSupabaseImplicitAuthClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
-
-async function signedInDestination(supabase: ReturnType<typeof createSupabaseBrowserClient>, user: { id: string; user_metadata?: Record<string, unknown> }) {
-  const { data: profile } = await supabase.from("profiles").select("platform_role").eq("id", user.id).maybeSingle();
-  if (profile?.platform_role === "admin") return "/admin/panel";
-  return user.user_metadata?.business_profile_complete === true ? "/dashboard" : "/onboarding";
-}
+import { signedInDestination } from "@/lib/auth-destination";
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: "", password: "" });
@@ -64,7 +59,8 @@ export default function LoginPage() {
 
       const supabase = createSupabaseBrowserClient();
       if (recoveryMode) {
-        const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(
+        const recoveryClient = createSupabaseImplicitAuthClient();
+        const { error: recoveryError } = await recoveryClient.auth.resetPasswordForEmail(
           form.email.trim(),
           { redirectTo: `${window.location.origin}/auth/update-password` },
         );

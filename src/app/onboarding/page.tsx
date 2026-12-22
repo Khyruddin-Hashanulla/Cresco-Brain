@@ -8,6 +8,7 @@ import { Card, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
+import { signedInDestination } from "@/lib/auth-destination";
 
 const platforms = ["Meesho", "Amazon", "Flipkart", "Shopify", "Own website", "Other"];
 const categories = ["Home & Kitchen", "Fashion & Apparel", "Electronics", "Beauty & Personal Care", "Grocery", "Other"];
@@ -79,20 +80,31 @@ export default function OnboardingPage() {
     if (isDemoMode()) return;
     const supabase = createSupabaseBrowserClient();
     let active = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (!active) return;
-      if (!data.user) {
-        router.replace("/auth/login?next=/onboarding");
-        return;
+    const prepare = async () => {
+      try {
+        const { data } = await supabase.auth.getUser();
+        if (!active) return;
+        if (!data.user) {
+          router.replace("/auth/login?next=/onboarding");
+          return;
+        }
+        const destination = await signedInDestination(supabase, data.user);
+        if (!active) return;
+        if (destination !== "/onboarding") {
+          router.replace(destination);
+          return;
+        }
+        const metadata = data.user.user_metadata ?? {};
+        setBusinessName(String(metadata.business_name ?? "your business"));
+        setChecking(false);
+      } catch (cause) {
+        if (active) {
+          setError(errorMessage(cause));
+          setChecking(false);
+        }
       }
-      const metadata = data.user.user_metadata ?? {};
-      setBusinessName(String(metadata.business_name ?? "your business"));
-      if (metadata.business_profile_complete === true) {
-        router.replace("/dashboard");
-        return;
-      }
-      setChecking(false);
-    });
+    };
+    void prepare();
     return () => { active = false; };
   }, [router]);
 
@@ -124,6 +136,11 @@ export default function OnboardingPage() {
       if (userError || !user) {
         setError("Your session has expired. Sign in again to finish setting up your business.");
         router.replace("/auth/login?next=/onboarding");
+        return;
+      }
+      const destination = await signedInDestination(supabase, user);
+      if (destination !== "/onboarding") {
+        router.replace(destination);
         return;
       }
       const metadata = user.user_metadata ?? {};

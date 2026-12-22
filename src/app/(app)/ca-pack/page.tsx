@@ -37,6 +37,11 @@ import {
 import { downloadCsv, sanitizeFilename } from "@/lib/csv";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import { CaMonthPack } from "@/components/ca-month-pack";
+import { Gstr2bReconciliation } from "@/components/gstr2b-reconciliation";
+import { Gstr1DocumentSeries } from "@/components/gstr1-document-series";
+import { Gstr1B2csDraft } from "@/components/gstr1-b2cs-draft";
+import { Gstr1MarketplaceReview } from "@/components/gstr1-marketplace-review";
+import { buildCaWorkingPaper } from "@/lib/ca-working-paper";
 
 export default function CaPackPage() {
   const { state, recordAudit } = useDemo();
@@ -131,41 +136,40 @@ export default function CaPackPage() {
   const customerReturnCount = lifecycleOrders.filter(order => order.events.some(event => event.status === "return_customer")).length;
   const rtoCount = lifecycleOrders.filter(order => order.events.some(event => event.status === "return_rto")).length;
 
+  const workingPaper = buildCaWorkingPaper(state, from, to);
   const exportWorkingPaper = () => {
-    const manifest: Array<Array<string | number>> = [
-      ["Cresco output GST working paper (not upload-ready)"],
+    const manifest: Array<Array<string | number | null | undefined>> = [
+      ["Cresco CA review pack — working paper, not a GST portal upload"],
       ["Legal name", state.workspace.legalName],
       ["GSTIN", state.workspace.gstin],
       ["Period", period],
       ["From", from],
       ["To", to],
-      ["Scope", "Output tax only (B2C). Purchase ITC not modeled."],
+      ["Scope", "Issued documents and recorded purchases. Purchase GST is not an ITC claim."],
+      ["Review required", "Confirm supply classification, GSTR-2B reconciliation and ITC eligibility with your CA."],
+      ["Recorded purchase GST", recordedPurchaseGst],
       [],
+      ["Review items"],
+      ...workingPaper.issues.map(issue => [issue]),
+      [],
+      ["Monthly output summary"],
       ["Period", "Invoices", "Credit notes", "Taxable", "CGST", "SGST", "IGST", "Total tax"],
-      ...gst.monthly.map((row) => [
-        row.period,
-        row.invoices,
-        row.creditNotes,
-        row.taxable,
-        row.cgst,
-        row.sgst,
-        row.igst,
-        row.cgst + row.sgst + row.igst,
-      ]),
+      ...gst.monthly.map(row => [row.period, row.invoices, row.creditNotes, row.taxable,
+        row.cgst, row.sgst, row.igst, round2(row.cgst + row.sgst + row.igst)]),
+      [],
+      ["Source register"],
+      ...workingPaper.rows,
     ];
-    downloadCsv(`cresco-output-gst-${sanitizeFilename(period)}.csv`, manifest);
-    recordAudit(
-      "Working paper exported",
-      `Output GST working paper for ${period} exported (${documents.length} documents).`,
-    );
+    downloadCsv(`cresco-ca-review-${sanitizeFilename(period)}.csv`, manifest);
+    recordAudit("Working paper exported", `CA review pack for ${period} exported.`);
   };
 
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Output GST working paper"
-        title="Output GST working paper for the CA"
-        description={`Output tax for ${period}. This is a working paper, not a filing: it is not upload-ready, covers business-to-consumer output only, and does not model purchase input tax credit.`}
+        eyebrow="CA review pack"
+        title="GST and purchase review pack"
+        description={`Review issued sales and recorded purchases for ${period}. The export includes source rows and review items for your CA. GST portal filing and input credit decisions require further reconciliation.`}
         actions={
           <>
             <Badge tone="warning">
@@ -178,7 +182,7 @@ export default function CaPackPage() {
               onClick={exportWorkingPaper}
             >
               <Download className="size-4" aria-hidden />
-              Export working paper
+              Export CA review pack
             </button>
           </>
         }
@@ -250,6 +254,21 @@ export default function CaPackPage() {
       </Card>
 
       {!state.workspace.isDemo && state.role === "owner" ? <CaMonthPack /> : null}
+      <Gstr1DocumentSeries state={state} />
+      <Gstr1B2csDraft state={state} />
+      <Gstr1MarketplaceReview state={state} />
+      <Gstr2bReconciliation state={state} />
+
+      <Card>
+        <CardHeader title="Filing review items" description="Resolve these items with your CA before preparing a statutory return." />
+        <div className="space-y-2 p-5 text-sm">
+          <p>Confirm supply classification and reconcile purchase GST with GSTR-2B. Recorded GST alone does not establish eligible input credit.</p>
+          {workingPaper.issues.length ? <ul className="list-disc space-y-1 pl-5">
+            {workingPaper.issues.map(issue => <li key={issue}>{issue}</li>)}
+          </ul> : <p>No additional record gaps found in this period.</p>}
+          <p className="text-xs text-on-surface-variant">{workingPaper.documentCount} issued documents · {workingPaper.purchaseCount} purchase bills</p>
+        </div>
+      </Card>
 
       <Card className="border-[#cfe3ff] bg-[#f5faff]">
         <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">

@@ -28,6 +28,7 @@ import {
 import { formatDate, formatINR } from "@/lib/accounting";
 import { todayLocalDate } from "@/lib/returns";
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { TeamAccessPanel } from "./team-access-panel";
 import { SELLING_PLATFORMS } from "@/lib/types";
 import type { PricingDefaults, Role, SellingPlatform } from "@/lib/types";
 
@@ -71,7 +72,7 @@ function optionalNumber(value: string) {
 }
 
 export default function SettingsPage() {
-  const { state, setRole, resetDemo, setCapital, getArchive, restoreState, recordExpense, updatePricingDefaults } = useDemo();
+  const { state, setRole, resetDemo, setCapital, getArchive, restoreState, recordExpense, updatePricingDefaults, updateDeliveryDefaults } = useDemo();
   const [notice, setNotice] = useState("");
   const [pricingForm, setPricingForm] = useState(() => pricingFormFrom(state.workspace.settings?.pricing_defaults, state.workspace.sellingPlatform));
   const [pricingWorkspaceId, setPricingWorkspaceId] = useState(state.workspace.id);
@@ -136,6 +137,8 @@ export default function SettingsPage() {
           {notice}
         </div>
       ) : null}
+
+      <DeliveryDefaults key={state.workspace.id} settings={state.workspace.settings} canManage={canManage} onSave={updateDeliveryDefaults} />
 
       <div id="default-configuration" className="scroll-mt-6">
       <Card>
@@ -355,6 +358,11 @@ export default function SettingsPage() {
           ))}
         </div>
       </Card>
+      {!state.workspace.isDemo && state.role === "owner" ? (
+        <div className="xl:col-span-2">
+          <TeamAccessPanel workspaceId={state.workspace.id} role={state.role} />
+        </div>
+      ) : null}
         </div>
       </section>
 
@@ -614,4 +622,34 @@ function Field({ label, value, mono }: { label: string; value: string; mono?: bo
       </p>
     </div>
   );
+}
+
+function DeliveryDefaults({ settings, canManage, onSave }: {
+  settings: import("@/lib/types").WorkspaceSettings | undefined;
+  canManage: boolean;
+  onSave: (delivery: number, payment: number, fee: number) => boolean;
+}) {
+  const [delivery, setDelivery] = useState(String(settings?.assumed_delivery_days ?? 5));
+  const [payment, setPayment] = useState(String(settings?.payment_days_after_delivery ?? 7));
+  const [fee, setFee] = useState(String(settings?.default_return_fee ?? 157));
+  const [message, setMessage] = useState("");
+  return <Card>
+    <CardHeader title="Delivery and payout defaults" description="Used to estimate delivery dates, payout due dates and customer return fees." />
+    <form className="space-y-3 p-5" onSubmit={event => {
+      event.preventDefault();
+      setMessage(onSave(Number(delivery), Number(payment), Number(fee)) ? "Delivery defaults saved." : "Enter valid non-negative values.");
+    }}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {([
+          ["Days from dispatch to delivery", delivery, setDelivery, "1", "365"],
+          ["Days from delivery to payout", payment, setPayment, "1", "365"],
+          ["Default customer return fee (₹)", fee, setFee, "0.01", undefined],
+        ] as const).map(([label, value, setter, step, max]) => <label key={label} className="grid gap-1 text-sm font-semibold">
+          {label}<Input id={label.replace(/[^a-zA-Z]+/g, "-")} type="number" min="0" max={max} step={step} required disabled={!canManage} value={value} onChange={event => setter(event.target.value)} />
+        </label>)}
+      </div>
+      {canManage ? <button className={primaryButtonClass} type="submit">Save delivery defaults</button> : null}
+      {message ? <p role="status" className="text-sm">{message}</p> : null}
+    </form>
+  </Card>;
 }

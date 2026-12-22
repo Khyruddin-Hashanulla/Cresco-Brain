@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
@@ -35,15 +35,17 @@ import {
   round2,
   splitInclusive,
 } from "@/lib/accounting";
-import { buildOrderSalesReport, getDueMeeshoOrders } from "@/lib/order-sales-report";
+import { buildOrderSalesReport, getDueMarketplaceOrders } from "@/lib/order-sales-report";
 import { assumedDeliveryDate, expectedPayoutDate, canRecordUnbilledOrderRefund, canUndoLifecycleOrder } from "@/lib/order-lifecycle";
-import { filterMarketplaceOrders, filterSalesDocuments } from "@/lib/sales-filters";
+import { filterMarketplaceOrders, filterSalesDocuments, toggleVisibleOrders } from "@/lib/sales-filters";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import type { LifecycleOrder, LifecycleOrderStatus, Platform, Product, SaleDocument, StockReturnStatus, TaxType } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import { OrderRegisterDetail } from "@/components/order-register-detail";
+import { summarizeOrderSelection } from "@/lib/order-register-details";
 import { MeeshoSalesSummary } from "@/components/meesho-sales-summary";
 import { todayLocalDate } from "@/lib/returns";
-import { hasRecordedPayment, isMarketplacePlatform, matchingOrder, type NewSaleInput } from "@/lib/sale-invoices";
+import { hasRecordedPayment, isMarketplacePlatform, matchingOrder, ordersAwaitingInvoice, type NewSaleInput } from "@/lib/sale-invoices";
 import { INDIA_STATES, nextSaleAction, type SaleOrderInput, type SaleStage } from "@/lib/sale-workflow";
 
 type Filter = "all" | "invoice" | "credit_note";
@@ -66,17 +68,18 @@ export default function SalesPage() {
   const [refundOrderId, setRefundOrderId] = useState<string | null>(null);
   const [payoutCheckOpen, setPayoutCheckOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [selectedOrders,setSelectedOrders]=useState<string[]>([]);
   const [orderSearch,setOrderSearch]=useState("");
   const [orderStatusFilter,setOrderStatusFilter]=useState("all");
+  const [platformFilter,setPlatformFilter]=useState("all");
   const [today,setToday]=useState("");
   const [fromMonth,setFromMonth]=useState("");
   const [toMonth,setToMonth]=useState("");
 
   /* eslint-disable react-hooks/set-state-in-effect -- Current date/month are read once on mount so prerender never evaluates new Date(). */
   useEffect(()=>{
-    const now=new Date();
-    const localDate=now.toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+    const localDate=todayLocalDate();
     const month=localDate.slice(0,7);
     setToday(localDate);
     setFromMonth(month);
@@ -152,7 +155,13 @@ export default function SalesPage() {
   const canManage = can(state.role, "manage:sales");
   const preferred = state.workspace.sellingPlatform ?? state.workspace.settings?.pricing_defaults?.platform ?? "Meesho";
   const initialPlatform: Platform = preferred === "Shopify" || preferred === "Own website" ? "Website" : preferred === "Other" ? "Offline" : preferred;
-  const visibleOrders=filterMarketplaceOrders(state.orders,orderSearch,orderStatusFilter);
+  const visibleOrders=filterMarketplaceOrders(state.orders,orderSearch,orderStatusFilter)
+    .filter(order => platformFilter === "all" || order.platform === platformFilter);
+  const selectedRows = state.orders.filter(order => selectedOrders.includes(order.id));
+  const selection = summarizeOrderSelection(state, selectedRows);
+  const allVisibleSelected = visibleOrders.length > 0 && visibleOrders.every(order => selectedOrders.includes(order.id));
+  const orderedSelection = selectedRows.filter(order => order.status === "ordered").map(order => order.id);
+  const shippedSelection = selectedRows.filter(order => order.status === "shipped").map(order => order.id);
 
   function downloadCsv() {
     const headers = [
@@ -236,6 +245,20 @@ export default function SalesPage() {
         </div>
       ) : null}
 
+      {can(state.role, "manage:sales") && ordersAwaitingInvoice(state).length > 0 ? (
+        <Card>
+          <CardHeader title="Orders awaiting invoice records" description="These shipped, delivered or paid orders have no linked issued invoice. Enter the details from the actual invoice to include it in GST reports." />
+          <div className="divide-y divide-outline-variant">
+            {ordersAwaitingInvoice(state).map(order => (
+              <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                <span>{order.orderReference} · {order.platform} · {order.status}</span>
+                <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(order.id); setModalOpen(true); }}>Record invoice</button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
       {state.role === "owner" && !state.workspace.isDemo ? <MeeshoSalesSummary /> : null}
 
       {state.orders.some(o=>o.status==="shipped"&&!o.paidDate&&!o.status.startsWith("return_")&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7))?<Card className="border-amber-300 bg-amber-50"><p className="p-4 text-sm font-semibold text-amber-900">Needs attention · {state.orders.filter(o=>o.status==="shipped"&&!o.paidDate&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7)).length} orders shipped past the expected payment window. Record the missing return or RTO.</p></Card>:null}
@@ -263,7 +286,7 @@ export default function SalesPage() {
             <strong className="mr-auto text-base">Order month report</strong>
             <label className="grid gap-1 text-xs font-medium text-on-surface-variant">From month <input className={inputClass} type="month" value={fromMonth} onChange={e => setFromMonth(e.target.value)} /></label>
             <label className="grid gap-1 text-xs font-medium text-on-surface-variant">To month <input className={inputClass} type="month" value={toMonth} onChange={e => setToMonth(e.target.value)} /></label>
-            <button className={secondaryButtonClass} onClick={() => { const m = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7); setFromMonth(m); setToMonth(m); }}>This month</button>
+            <button className={secondaryButtonClass} onClick={() => { const m = todayLocalDate().slice(0, 7); setFromMonth(m); setToMonth(m); }}>This month</button>
           </div>
           {fromMonth > toMonth ? <p role="alert" className="mt-4 text-sm text-error">Choose a start month that is on or before the end month.</p> : null}
           <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value, detail]) => <div key={label} className="rounded border p-3"><small className="block min-h-8 text-xs leading-4 text-on-surface-variant">{label}<span className="block text-[10px]">{detail}</span></small><div className="mt-2 break-words text-base font-semibold tabular-nums">{value}</div></div>)}</div>
@@ -271,35 +294,58 @@ export default function SalesPage() {
           <div className="mt-4 flex flex-col gap-3 border-t border-outline-variant pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="min-w-0 flex-1 text-xs leading-5">Breakdown: paid {report.paid} · awaiting payout {report.awaitingPayout} · overdue {report.overdue} · returned {report.customerReturns} · RTO {report.rto} · in progress {report.inProgress}. Report dates use order date ({REPORT_DATE_BASIS}); cash received uses paid date.</p>
             <button className={primaryButtonClass} onClick={() => {
-              const dueOrders = getDueMeeshoOrders(state, today);
-              if (!dueOrders.length) { setNotice("No due Meesho orders for payout check."); return; }
+              const dueOrders = getDueMarketplaceOrders(state, today);
+              if (!dueOrders.length) { setNotice("No due marketplace orders for payout check."); return; }
               setPayoutCheckOpen(true);
-            }}>Payout check (Meesho due orders)</button>
+            }}>Check marketplace payouts</button>
           </div>
+          {report.missingCostCount > 0 ? <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950">
+            Profit estimate is incomplete for {report.missingCostCount} orders with no recorded positive product cost. Review <Link href="/purchases" className="font-semibold underline">purchases</Link> and product costs.
+          </p> : null}
+          {report.overdue > 0 ? <div className="mt-4 space-y-2 border-t border-outline-variant pt-4">
+            <h3 className="font-semibold">Overdue marketplace payouts</h3>
+            {getDueMarketplaceOrders(state, today).filter(order => {
+              const delivered = order.deliveredDate ?? (order.shippedDate ? assumedDeliveryDate(order.shippedDate, Number(state.workspace.settings?.assumed_delivery_days ?? 5)) : undefined);
+              return delivered && expectedPayoutDate(delivered, Number(state.workspace.settings?.payment_days_after_delivery ?? 7)) < today &&
+                order.orderDate.slice(0, 7) >= fromMonth && order.orderDate.slice(0, 7) <= toMonth;
+            }).map(order => <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>{order.orderReference} · {order.platform} · {formatINR(round2(order.grossUnitPrice * order.quantity - order.discount))}</span>
+              <button className={secondaryButtonClass} onClick={() => setPayoutCheckOpen(true)}>Review payout</button>
+            </div>)}
+          </div> : null}
         </Card>;
       })()}
 
       <Card className="w-full min-w-0 overflow-hidden">
-        <CardHeader title="Sales & order register" description="Track fulfillment separately from issued tax documents. RTO credit notes on issued invoices are flagged for CA review." />
+        <CardHeader title="Sales & order register" description="Select an order ID to see its details and journey. Select checkboxes for bulk actions." />
         <div className="flex flex-wrap items-center justify-end gap-2 border-b border-outline-variant px-5 py-3">
           {canManage && state.products.some((product) => product.status === "active") ? <>
             <button type="button" className={primaryButtonClass} onClick={() => { setBulkOrderMode(false); setOrderModalOpen(true); }}>Add sale / order</button>
             <button type="button" className={secondaryButtonClass} onClick={() => { setBulkOrderMode(true); setOrderModalOpen(true); }}>Paste order IDs</button>
           </> : null}
         </div>
-        <div className="grid gap-3 border-b border-outline-variant bg-surface-container-low/40 p-4 sm:grid-cols-[minmax(220px,1fr)_220px]">
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Search Order ID<input className={inputClass} value={orderSearch} onChange={e=>{setOrderSearch(e.target.value);setSelectedOrders([])}} placeholder="Enter an order reference" /></label>
-          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Filter by status<select className={inputClass} value={orderStatusFilter} onChange={e=>{setOrderStatusFilter(e.target.value);setSelectedOrders([])}}><option value="all">All statuses</option>{["ordered","shipped","delivered","paid","cancelled","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><option key={st} value={st}>{st.replaceAll("_"," ")}</option>)}</select></label>
+        <div className="grid gap-3 border-b border-outline-variant bg-surface-container-low/40 p-4 sm:grid-cols-[minmax(220px,1fr)_180px_180px]">
+          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Search Order ID<input className={inputClass} value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} placeholder="Enter IDs separated by spaces or commas" /></label>
+          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Filter by status<select className={inputClass} value={orderStatusFilter} onChange={e=>setOrderStatusFilter(e.target.value)}><option value="all">All statuses</option>{["ordered","shipped","delivered","paid","cancelled","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><option key={st} value={st}>{st.replaceAll("_"," ")}</option>)}</select></label>
+          <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">Platform<select className={inputClass} value={platformFilter} onChange={e=>setPlatformFilter(e.target.value)}>
+            <option value="all">All platforms</option>{[...new Set(state.orders.map(order => order.platform))].sort().map(platform => <option key={platform} value={platform}>{platform}</option>)}
+          </select></label>
         </div>
-        <div className="flex items-center justify-between gap-3 border-b border-outline-variant px-4 py-2 text-xs text-on-surface-variant">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-2 text-xs text-on-surface-variant">
           <span>Showing {visibleOrders.length} of {state.orders.length} orders</span>
-          {orderSearch || orderStatusFilter !== "all" ? <button type="button" className="font-semibold text-primary underline" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setSelectedOrders([])}}>Clear filters</button> : null}
+          {orderSearch || orderStatusFilter !== "all" || platformFilter !== "all" ? <button type="button" className="font-semibold text-primary underline" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setPlatformFilter("all")}}>Clear filters</button> : null}
         </div>
-        {selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/50 p-4">
-          <span className="w-full text-sm font-semibold">{selectedOrders.length} selected</span>
-          {selectedOrders.every((id) => state.orders.find((order) => order.id === id)?.status === "shipped") ?
-            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: selectedOrders, status: "delivered" })}>Mark delivered</button> : null}
-          <span className="text-xs text-on-surface-variant">Use Actions for returns or cancellation.</span>
+        {canManage && selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/50 p-4">
+          <span className="w-full text-sm font-semibold">{selectedRows.length} selected · {formatINR(selection.value)} order value</span>
+          <span className="w-full text-xs text-on-surface-variant">Recorded payouts {formatINR(selection.received)} · Unpaid order value {formatINR(selection.unpaidValue)}
+            {selection.missingPayout ? ` · ${selection.missingPayout} paid orders missing payout amounts` : ""}</span>
+          {orderedSelection.length ? <>
+            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: orderedSelection, status: "shipped" })}>Mark shipped ({orderedSelection.length})</button>
+            <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: orderedSelection, status: "cancelled" })}>Cancel orders ({orderedSelection.length})</button>
+          </> : null}
+          {shippedSelection.length ? <button className={secondaryButtonClass} onClick={() => setStatusAction({ ids: shippedSelection, status: "delivered" })}>Mark delivered ({shippedSelection.length})</button> : null}
+          <span className="text-xs text-on-surface-variant">Actions apply to the eligible selected orders shown in each count. Record payments and returns individually.</span>
+          <button type="button" className={secondaryButtonClass} onClick={() => setSelectedOrders([])}>Clear selection</button>
         </div> : null}
         {visibleOrders.length === 0 ? <div className="m-4 rounded-xl border border-dashed border-outline-variant bg-surface-container-low/40 px-5 py-8 text-center">
           <p className="font-semibold text-on-surface">{state.orders.length === 0 ? "No sales or orders yet" : "No orders match these filters"}</p>
@@ -308,8 +354,9 @@ export default function SalesPage() {
             : "Try another order reference or choose All statuses."}</p>
         </div> : <div className="max-w-full overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
-            <thead><tr>{["Select", "Order ID", "Order date", "Product", "Platform", "Status", "Payout date", "Action"].map((heading) =>
-              <th key={heading} className="p-2">{heading}</th>)}</tr></thead>
+            <thead><tr>{["Select", "Order ID", "Order date", "Product", "Order value", "Platform", "Status", "Payout date", "Action"].map((heading) =>
+              <th key={heading} className="p-2">{heading === "Select" && canManage ? <label className="flex items-center gap-1"><input type="checkbox" aria-label="Select all visible orders" checked={allVisibleSelected}
+                onChange={() => setSelectedOrders(current => toggleVisibleOrders(current, visibleOrders.map(order => order.id)))} /> Select all</label> : heading === "Select" ? "Select" : heading}</th>)}</tr></thead>
             <tbody>{visibleOrders.map((order) => {
               const days = (value: unknown, fallback: number) => {
                 const parsed = Number(value ?? fallback);
@@ -320,12 +367,15 @@ export default function SalesPage() {
               const due = delivered && isValidIsoDate(delivered)
                 ? expectedPayoutDate(delivered, days(state.workspace.settings?.payment_days_after_delivery, 7)) : undefined;
               const next = nextSaleAction(order.status);
-              return <tr key={order.id} className="border-t border-outline-variant">
-                <td className="p-2"><input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
-                  onChange={(event) => setSelectedOrders(event.target.checked ? [...selectedOrders, order.id] : selectedOrders.filter((id) => id !== order.id))} /></td>
-                <td className="p-2 font-semibold">{order.orderReference}</td>
+              return <Fragment key={order.id}><tr className="border-t border-outline-variant">
+                <td className="p-2">{canManage ? <input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
+                  onChange={(event) => setSelectedOrders(current => event.target.checked ? [...new Set([...current, order.id])] : current.filter((id) => id !== order.id))} /> : "—"}</td>
+                <td className="p-2 font-semibold"><button type="button" className="text-primary underline"
+                  aria-expanded={expandedOrder === order.id} onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{order.orderReference}</button></td>
                 <td className="whitespace-nowrap p-2">{formatDate(order.orderDate)}</td>
                 <td className="p-2">{state.products.find((product) => product.id === order.productId)?.name || "—"}</td>
+                <td className="whitespace-nowrap p-2 font-semibold">{formatINR(round2(Math.max(0, order.grossUnitPrice * order.quantity - order.discount)))}
+                  <span className="block text-xs font-normal text-on-surface-variant">{order.quantity} × {formatINR(order.grossUnitPrice)}{order.discount ? ` · discount ${formatINR(order.discount)}` : ""}</span></td>
                 <td className="p-2">{order.platform}</td>
                 <td className="p-2">{order.status.replaceAll("_", " ")}
                   {canManage && order.status === "shipped" && delivered && delivered <= today ? <button type="button" className="ml-2 text-primary underline"
@@ -349,7 +399,7 @@ export default function SalesPage() {
                       return undone;
                     }} />
                 </div> : "—"}</td>
-              </tr>;
+              </tr>{expandedOrder === order.id ? <tr><td colSpan={9} className="p-0"><OrderRegisterDetail state={state} order={order} /></td></tr> : null}</Fragment>;
             })}</tbody>
           </table>
         </div>}
@@ -384,7 +434,7 @@ export default function SalesPage() {
             : transitionLifecycleOrder(statusAction.ids[0], statusAction.status, date, amount);
           if (saved) {
             setNotice(`${statusAction.ids.length} order${statusAction.ids.length === 1 ? "" : "s"} updated to ${statusAction.status.replaceAll("_", " ")}.`);
-            if (statusAction.ids.length > 1) setSelectedOrders([]);
+            setSelectedOrders(current => current.filter(id => !statusAction.ids.includes(id)));
             setStatusAction(null);
           }
           return saved;
@@ -401,24 +451,20 @@ export default function SalesPage() {
         }}
       /> : null}
       {payoutCheckOpen ? (() => {
-        const dueOrders = getDueMeeshoOrders(state, today);
+        const dueOrders = getDueMarketplaceOrders(state, today);
         if (!dueOrders.length) return null;
-        const expected = round2(dueOrders.reduce((sum, order) => sum + order.grossUnitPrice * order.quantity - order.discount, 0));
         return <PayoutCheckModal
-          orderCount={dueOrders.length}
-          expected={expected}
+          orders={dueOrders}
           initialDate={today || todayLocalDate()}
           onClose={() => setPayoutCheckOpen(false)}
-          onSave={(date, actual) => {
+          onSave={(date, platform, allocations) => {
+            const selected = dueOrders.filter(order => allocations.some(a => a.id === order.id));
+            const expected = round2(selected.reduce((sum, order) => sum + order.grossUnitPrice * order.quantity - order.discount, 0));
+            const actual = round2(allocations.reduce((sum, a) => sum + a.amount, 0));
             const saved = savePayoutCheck({
-              platform: "Meesho",
-              periodStart: state.payoutChecks[0]?.periodEnd ?? date,
-              periodEnd: date,
-              expectedTotal: expected,
-              actualTotal: actual,
-              difference: round2(actual - expected),
-              orderIds: dueOrders.map((order) => order.id),
-            }, date);
+              platform, periodStart: date, periodEnd: date, expectedTotal: expected,
+              actualTotal: actual, difference: round2(actual - expected), orderIds: allocations.map(a => a.id),
+            }, date, allocations);
             if (saved) {
               setPayoutCheckOpen(false);
               setNotice(`Payout recorded. Difference ${formatINR(round2(actual - expected))} is included in cash reconciliation.`);
@@ -1031,39 +1077,60 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
   </Modal>;
 }
 
-function PayoutCheckModal({ orderCount, expected, initialDate, onClose, onSave }: {
-  orderCount: number;
-  expected: number;
+function PayoutCheckModal({ orders, initialDate, onClose, onSave }: {
+  orders: LifecycleOrder[];
   initialDate: string;
   onClose: () => void;
-  onSave: (date: string, actual: number) => boolean;
+  onSave: (date: string, platform: Platform, allocations: { id: string; amount: number }[]) => boolean;
 }) {
+  const platforms = [...new Set(orders.map(order => order.platform))];
+  const [platform, setPlatform] = useState<Platform>(platforms[0]);
   const [date, setDate] = useState(initialDate);
-  const [actual, setActual] = useState("");
+  const [selected, setSelected] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  return <Modal open onClose={onClose} title="Record Meesho payout" description="Enter the amount that reached your bank for these due orders.">
-    <form className="space-y-4" onSubmit={(event) => {
+  const visible = orders.filter(order => order.platform === platform);
+  return <Modal open onClose={onClose} title="Record marketplace payout" description="Select only orders included in the bank payment and enter the actual amount for each.">
+    <form className="space-y-4" onSubmit={event => {
       event.preventDefault();
-      const amount = Number(actual);
-      if (!isValidIsoDate(date) || !Number.isFinite(amount) || amount <= 0) {
-        setError("Enter the actual payout amount and a valid payment date.");
+      const allocations = visible.filter(order => order.id in selected).map(order => ({ id: order.id, amount: Number(selected[order.id]) }));
+      if (!isValidIsoDate(date) || !allocations.length || allocations.some(a => !Number.isFinite(a.amount) || a.amount <= 0) ||
+          visible.some(order => order.id in selected && order.orderDate > date)) {
+        setError("Select orders and enter a positive received amount for each, with a valid payment date.");
         return;
       }
-      if (!onSave(date, round2(amount))) setError("This payout could not be recorded. Refresh and check the orders first.");
+      if (!onSave(date, platform, allocations)) setError("The payout could not be saved. Refresh and check the orders.");
     }}>
-      <div className="rounded-lg bg-surface-container-low p-3 text-sm">
-        <p className="font-semibold">{orderCount} due orders</p>
-        <p className="mt-1 text-on-surface-variant">Expected order value before Meesho adjustments {formatINR(expected)}</p>
+      <label className="grid gap-1 text-sm font-semibold">Marketplace
+        <select className={inputClass} value={platform} onChange={event => { setPlatform(event.target.value as Platform); setSelected({}); }}>
+          {platforms.map(p => <option key={p}>{p}</option>)}
+        </select>
+      </label>
+      <div className="max-h-72 space-y-2 overflow-auto">
+        {visible.map(order => <div key={order.id} className="rounded-lg border border-outline-variant p-3">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={order.id in selected} onChange={event => {
+              const checked = event.target.checked;
+              setSelected(current => {
+              const next = { ...current };
+              if (checked) next[order.id] = "";
+              else delete next[order.id];
+              return next;
+              });
+            }} />
+            {order.orderReference} · {formatINR(round2(order.grossUnitPrice * order.quantity - order.discount))}
+          </label>
+          {order.id in selected ? <label className="mt-2 grid gap-1 text-xs">Actual received (₹)
+            <input className={inputClass} type="number" min="0.01" step="0.01" required value={selected[order.id]}
+              onChange={event => { const value = event.target.value; setSelected(current => ({ ...current, [order.id]: value })); }} />
+          </label> : null}
+        </div>)}
       </div>
-      <label className="grid gap-1 text-sm font-semibold">Amount received (₹)
-        <input className={inputClass} type="number" min="0.01" step="0.01" required autoFocus value={actual} onChange={(event) => setActual(event.target.value)} placeholder="Enter the bank payout amount" />
-      </label>
       <label className="grid gap-1 text-sm font-semibold">Date received
-        <input className={inputClass} type="date" required max={initialDate} value={date} onChange={(event) => setDate(event.target.value)} />
+        <input className={inputClass} type="date" required max={initialDate} value={date} onChange={event => setDate(event.target.value)} />
       </label>
-      <p className="text-xs leading-5 text-on-surface-variant">The difference from the expected order value stays visible for reconciliation. Cresco marks these orders paid and adds the amount you received to cash.</p>
+      <p className="text-xs text-on-surface-variant">Unchecked orders remain unpaid. Differences from order values are recorded for reconciliation.</p>
       {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
-      <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+      <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
         <button type="submit" className={primaryButtonClass}>Save payout</button>
       </div>

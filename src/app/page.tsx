@@ -6,6 +6,7 @@ import type { Session } from "@supabase/supabase-js";
 import { ArrowDown, ArrowRight, BarChart3, Boxes, Check, ChevronRight, CircleDollarSign, FileCheck2, Layers3, PackageCheck, ReceiptText, ShieldCheck, Sparkles, Target, TrendingUp } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
+import { signedInDestination } from "@/lib/auth-destination";
 
 const benefits = [
   { icon: BarChart3, title: "See the whole picture", text: "Bring sales and expenses into one view, so it is easier to understand how your business is moving." },
@@ -43,8 +44,11 @@ export default function HomePage() {
     const applySession = async (session: Session | null) => {
       let destination = "/dashboard";
       if (session) {
-        const { data: profile } = await supabase.from("profiles").select("platform_role").eq("id", session.user.id).maybeSingle();
-        if (profile?.platform_role === "admin") destination = "/admin/panel";
+        try {
+          destination = await signedInDestination(supabase, session.user);
+        } catch {
+          destination = "/dashboard";
+        }
       }
       if (active) { setSignedIn(Boolean(session)); setDashboardHref(destination); setCheckingSession(false); }
     };
@@ -53,7 +57,7 @@ export default function HomePage() {
     return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
   const accountHref = signedIn ? dashboardHref : "/auth/signup";
-  const accountLabel = signedIn ? "Open dashboard" : "Get started";
+  const accountLabel = signedIn ? "Open workspace" : "Get started";
 
   return (
     <main className="min-h-screen overflow-x-clip bg-background text-on-surface">

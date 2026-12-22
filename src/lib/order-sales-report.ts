@@ -24,6 +24,7 @@ export type OrderSalesReport = {
   inProgress: number;
   paid: number;
   estimatedProfit: number;
+  missingCostCount: number;
 };
 
 const hasEvent = (order: LifecycleOrder, status: LifecycleOrder["status"]) =>
@@ -115,14 +116,23 @@ export function buildOrderSalesReport(
     inProgress: orders.filter((order) => ["ordered", "shipped"].includes(order.status)).length,
     paid: orders.filter((order) => Boolean(order.paidDate)).length,
     estimatedProfit: round2(estimatedProfit),
+    missingCostCount: orders.filter(order =>
+      !["cancelled", "ordered", "shipped"].includes(order.status) &&
+      !hasReturnEvent(order) &&
+      !(getAverageRecordedUnitCost(state, order.productId, order.orderDate) > 0)
+    ).length,
   };
 }
 
 export function getDueMeeshoOrders(state: DemoState, today: string) {
+  return getDueMarketplaceOrders(state, today).filter((order) => order.platform === "Meesho");
+}
+
+export function getDueMarketplaceOrders(state: DemoState, today: string) {
   const assumedDays = dayOffset(state.workspace.settings?.assumed_delivery_days, 5);
   const payoutDays = dayOffset(state.workspace.settings?.payment_days_after_delivery, 7);
   return state.orders.filter((order) => {
-    if (order.platform !== "Meesho" || order.paidDate || hasReturnEvent(order) ||
+    if (!["Meesho", "Amazon", "Flipkart"].includes(order.platform) || order.paidDate || hasReturnEvent(order) ||
       !["shipped", "delivered"].includes(order.status)) return false;
     const delivered = order.deliveredDate ?? (order.shippedDate
       ? assumedDeliveryDate(order.shippedDate, assumedDays)

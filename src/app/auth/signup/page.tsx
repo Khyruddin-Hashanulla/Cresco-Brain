@@ -90,6 +90,7 @@ export default function SignupPage() {
               <button type="submit" disabled={loading} className={cn("inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#173e30] px-6 text-sm font-bold text-white transition hover:bg-[#235a43] disabled:cursor-not-allowed disabled:opacity-60")}>{loading ? "Creating account…" : "Create account"}<ArrowRight className="size-4" /></button>
             </div>
             <p className="sm:col-span-2 flex items-start gap-2 text-xs leading-5 text-[#829187]"><Check className="mt-0.5 size-4 shrink-0 text-[#348568]" />Your account is a Customer account. Business Owner, Staff and CA permissions apply inside your workspace.</p>
+            <p className="sm:col-span-2 text-center text-xs leading-5 text-[#557064]">Invited to a team? Open the invitation link from your email to join the existing workspace instead.</p>
           </form>
         </Card>
       </div>

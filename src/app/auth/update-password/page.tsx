@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, CardHeader, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { signedInDestination } from "@/lib/auth-destination";
 import { isDemoMode } from "@/lib/supabase/config";
 
 export default function UpdatePasswordPage() {
@@ -27,19 +29,60 @@ export default function UpdatePasswordPage() {
       try {
         const supabase = createSupabaseBrowserClient();
         const url = new URL(window.location.href);
+        const tokenHash = url.searchParams.get("token_hash");
+        const authType = url.searchParams.get("type");
         const code = url.searchParams.get("code");
+        const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+        const hashError = hash.get("error_description") || hash.get("error");
+        const hashAccessToken = hash.get("access_token");
+        const hashRefreshToken = hash.get("refresh_token");
+        const hashType = hash.get("type");
+        let recoveryVerified = false;
 
-        if (code) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeError) throw exchangeError;
+        if (hashError) {
+          throw new Error("This reset link is invalid or has expired. Request a new one.");
+        }
+
+        if (tokenHash) {
+          if (authType !== "recovery") throw new Error("This link is not a password reset link.");
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: "recovery",
+          });
+          if (verifyError) throw new Error("This reset link is invalid or has expired. Request a new one.");
           window.history.replaceState({}, "", url.pathname);
+          recoveryVerified = true;
+        } else if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) {
+            if (/verifier|pkce/i.test(exchangeError.message)) {
+              throw new Error("This reset link was opened in a different browser. Request a new reset link and try again.");
+            }
+            throw new Error("This reset link is invalid or has expired. Request a new one.");
+          }
+          window.history.replaceState({}, "", url.pathname);
+          recoveryVerified = true;
+        } else if (hashAccessToken && hashRefreshToken) {
+          if (hashType !== "recovery") throw new Error("This link is not a password reset link.");
+          const { data: { session: currentSession } } = await supabase.auth.getSession();
+          if (currentSession?.access_token !== hashAccessToken) {
+            const { error: sessionError } = await supabase.auth.setSession({
+              access_token: hashAccessToken,
+              refresh_token: hashRefreshToken,
+            });
+            if (sessionError) throw new Error("This reset link is invalid or has expired. Request a new one.");
+          }
+          window.history.replaceState({}, "", url.pathname);
+          recoveryVerified = true;
+        }
+
+        if (!recoveryVerified) {
+          throw new Error("Open the password reset link from your email. If it has expired, request a new one.");
         }
 
         const { data, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
-        if (!data.session) {
-          throw new Error("This reset link is invalid or has expired. Request a new one.");
-        }
+        if (!data.session) throw new Error("This reset link is invalid or has expired. Request a new one.");
         if (active) setReady(true);
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not verify this password reset link.");
@@ -65,12 +108,15 @@ export default function UpdatePasswordPage() {
 
     setLoading(true);
     try {
-      const { error: updateError } = await createSupabaseBrowserClient().auth.updateUser({ password });
+      const supabase = createSupabaseBrowserClient();
+      const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
         setError(updateError.message);
         return;
       }
-      router.replace("/dashboard");
+      const { data: { user } } = await supabase.auth.getUser();
+      router.replace(user ? await signedInDestination(supabase, user) : "/auth/login");
+      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update your password.");
     } finally {
@@ -82,7 +128,14 @@ export default function UpdatePasswordPage() {
     <div className="min-h-screen flex items-center justify-center p-4">
       <Card className="w-full max-w-md p-8">
         <CardHeader title="Choose a new password" description="Set a new password for your Cresco account." />
-        {error ? <div className={cn("mt-4 rounded-md bg-red-500/10 p-3 text-[12px] text-red-500")} role="alert">{error}</div> : null}
+        {error ? (
+          <div className={cn("mt-4 rounded-md bg-red-500/10 p-3 text-[12px] text-red-500")} role="alert">
+            <p>{error}</p>
+            <Link href="/auth/login" className="mt-3 inline-flex font-bold text-primary hover:underline">
+              Request a new reset link
+            </Link>
+          </div>
+        ) : null}
         {ready ? (
           <form onSubmit={handleSubmit} className="mt-6 grid gap-4">
             <div>

@@ -113,3 +113,15 @@ export function hasRecordedPayment(document: SaleDocument, state: Pick<DemoState
   if (isMarketplacePlatform(document.platform)) return false;
   return document.paymentStatus === "paid" || document.settlementStatus === "settled";
 }
+
+
+export function ordersAwaitingInvoice(state: Pick<DemoState, "orders" | "saleDocuments">) {
+  return state.orders.filter(order =>
+    ["shipped", "delivered", "paid"].includes(order.status) &&
+    !state.saleDocuments.some(document =>
+      document.type === "invoice" && document.status === "issued" &&
+      document.platform === order.platform &&
+      normalizedReference(document.orderId) === normalizedReference(order.orderReference)
+    )
+  );
+}

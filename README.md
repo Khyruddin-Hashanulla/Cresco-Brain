@@ -40,7 +40,7 @@ npm run build
 | `/ca-pack` | Draft Q3 GST summary and CA review notes |
 | `/settings` | Profile, roles, audit trail and demo reset |
 
-Use the role switcher to review owner, staff, CA and platform-admin views. Staff cannot open the calculator, imports, CA pack or settings.
+Demo mode includes a role switcher for previewing access. In a live workspace, the Owner invites Staff or a CA reviewer from **Settings → Team access**. Staff can maintain daily records; CA reviewers can inspect the books and CA pack without editing. Owners can change roles or remove access. New invitees receive an invitation email, set a password on the acceptance page, and join the existing workspace without creating a business profile. Existing confirmed Cresco accounts are added immediately and receive a sign-in email. Failed invitation emails stay pending and can be resent from the team panel. Invitation delivery uses Supabase Auth SMTP by default, or the Brevo API when server-side Brevo settings are configured.
 
 ## Accounting rules implemented
 
@@ -55,7 +55,7 @@ Use the role switcher to review owner, staff, CA and platform-admin views. Staff
 ## Supabase setup
 
 1. Create a Supabase project.
-2. Apply every SQL migration in `supabase/migrations/` in numeric order, including `0009_retry_safe_inventory_adjustments.sql`, before deploying the corresponding app version. Migrations after `0001_initial_schema.sql` add business fields, payment controls, inventory adjustments, retry safety, and tighter write permissions.
+2. Apply every SQL migration in `supabase/migrations/` in numeric order, including `0023_workspace_team_access.sql` and `0024_team_invitation_delivery.sql`, before deploying the corresponding app version. Migrations after `0001_initial_schema.sql` add business fields, payment controls, inventory adjustments, retry safety, tighter write permissions, owner-managed team access, and invitation delivery/resend state.
 3. Create the first auth user, then promote the platform admin by user id:
 
 ```sql
@@ -66,8 +66,10 @@ where id = (select id from auth.users where email = 'cresco.ecommerce@gmail.com'
 
 Promotion is intentionally not automatic by email. Do not grant admin access from client-supplied values.
 
-4. Copy `.env.example` to `.env.local` and add the project URL, anon key and server-only service role key.
-5. Keep the service role key server-side only. All browser reads/writes must be governed by RLS.
+4. Copy `.env.example` to `.env.local` and add the project URL, publishable key, and server-only service role key. Set `NEXT_PUBLIC_SITE_URL` to the public app origin (not localhost in production). Brevo API settings are optional.
+5. Configure Supabase Auth SMTP (`Authentication → Emails → SMTP Settings`) and verify the sender domain with your email provider (for Brevo SMTP: `smtp-relay.brevo.com`, port `587`, Brevo SMTP login/key). With no Brevo API key configured, invitation and access-notification emails use this SMTP connection through the Supabase Auth invite and magic-link templates.
+6. Add `<NEXT_PUBLIC_SITE_URL>/auth/accept-invite` and `<NEXT_PUBLIC_SITE_URL>/auth/update-password` to the Supabase Auth redirect allowlist. The invitation page accepts Supabase invite/magic-link sessions as well as `token_hash` links. Password reset requests use cross-browser recovery links, and the update-password page also accepts `token_hash` recovery links if the Reset Password email template is customized.
+7. Optional: set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` on the server to send branded team emails through the Brevo transactional API. Verify the sender domain with SPF/DKIM/DMARC. Keep the service role key and Brevo API key server-side only; all browser reads/writes must be governed by RLS.
 
 The migration creates a private `workspace-documents` Storage bucket. Files must be stored under `<workspace_id>/...`.
 

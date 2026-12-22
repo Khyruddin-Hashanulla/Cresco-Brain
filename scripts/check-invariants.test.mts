@@ -913,3 +913,219 @@ test("only temporary purchase references can be corrected", () => {
   assert.equal(isProvisionalPurchaseReference("INV-123"), false);
   assert.equal(isProvisionalPurchaseReference("INTERNAL-ABC"), false);
 });
+
+import { ordersAwaitingInvoice } from "../src/lib/sale-invoices.ts";
+import { getDueMarketplaceOrders } from "../src/lib/order-sales-report.ts";
+
+test("invoice follow-up excludes linked invoices and cancelled orders", () => {
+  const orders = [
+    { id: "a", orderReference: " A ", platform: "Meesho", status: "paid" },
+    { id: "b", orderReference: "B", platform: "Amazon", status: "delivered" },
+    { id: "c", orderReference: "C", platform: "Meesho", status: "cancelled" },
+    { id: "d", orderReference: "D", platform: "Flipkart", status: "ordered" },
+  ] as LifecycleOrder[];
+  const saleDocuments = [{ type: "invoice", status: "issued", platform: "Meesho", orderId: "a" }] as SaleDocument[];
+  assert.deepEqual(ordersAwaitingInvoice({ orders, saleDocuments }).map(o => o.id), ["b"]);
+});
+
+test("payout candidates include each marketplace only after the expected date", () => {
+  const orders = [
+    { id: "a", platform: "Meesho", status: "shipped", shippedDate: "2026-12-01", events: [] },
+    { id: "b", platform: "Amazon", status: "delivered", deliveredDate: "2026-12-08", events: [] },
+    { id: "c", platform: "Flipkart", status: "shipped", shippedDate: "2026-12-15", events: [] },
+    { id: "d", platform: "Offline", status: "delivered", deliveredDate: "2026-12-01", events: [] },
+    { id: "e", platform: "Meesho", status: "delivered", deliveredDate: "2026-12-01", paidDate: "2026-12-10", events: [] },
+  ] as unknown as LifecycleOrder[];
+  const state = { orders, workspace: { settings: { assumed_delivery_days: 5, payment_days_after_delivery: 7 } } } as DemoState;
+  assert.deepEqual(getDueMarketplaceOrders(state, "2026-12-17").map(o => o.id), ["a", "b"]);
+});
+
+import { buildCaWorkingPaper } from "../src/lib/ca-working-paper.ts";
+
+test("CA review pack signs credit notes and keeps purchase GST separate", () => {
+  const state = {
+    workspace: { gstin: "19ABCDE1234F1Z5" },
+    orders: [],
+    suppliers: [{ id: "s1", name: "Supplier" }],
+    saleDocuments: [
+      { type: "invoice", status: "issued", documentDate: "2026-12-02", documentNumber: "INV",
+        platform: "Meesho", orderId: "A", placeOfSupplyCode: "19", taxType: "cgst_sgst",
+        lines: [{ description: "Item", hsn: "1234", qty: 1, taxRate: .18, taxable: 100, cgst: 9, sgst: 9, igst: 0, total: 118 }], charges: [] },
+      { type: "credit_note", status: "issued", documentDate: "2026-12-03", documentNumber: "CN",
+        originalDocumentNumber: "INV", platform: "Meesho", orderId: "A", placeOfSupplyCode: "19", taxType: "cgst_sgst",
+        lines: [{ description: "Item", hsn: "1234", qty: 1, taxRate: .18, taxable: 100, cgst: 9, sgst: 9, igst: 0, total: 118 }], charges: [] },
+    ],
+    purchases: [{ id: "p", date: "2026-12-04", invoiceNo: "P1", supplierId: "s1",
+      lines: [{ description: "Item", qty: 1, unitCost: 100, taxable: 100, gstRate: .18, gstAmount: 18, total: 118 }] }],
+  } as unknown as DemoState;
+  const pack = buildCaWorkingPaper(state, "2026-12-01", "2026-12-31");
+  assert.equal(pack.documentCount, 2);
+  assert.equal(pack.purchaseCount, 1);
+  assert.equal(pack.rows[2][12], -100);
+  assert.equal(pack.rows[3][16], 18);
+  assert.equal(pack.rows[3][13], "");
+  assert.deepEqual(pack.issues, []);
+  assert.equal(buildCaWorkingPaper(state, "2027-01-01", "2027-01-31").documentCount, 0);
+  assert.equal(toCsv([[-100]], { bom: false }), "-100");
+});
+
+import { parseGstr2b, reconcileGstr2b } from "../src/lib/gstr2b-reconciliation.ts";
+
+test("GSTR-2B compares B2B invoices without deciding ITC", () => {
+  const gstin = "19ABCDE1234F1Z5";
+  const supplierGstin = "29ABCDE1234F1Z5";
+  const raw = { gstin, fp: "122026", data: { docdata: {
+    b2b: [{ ctin: supplierGstin, trdnm: "Supplier", inv: [
+      { inum: "INV-1", dt: "03-12-2026", itcavl: "Y", rev: "N",
+        items: [{ txval: 100, iamt: 18, camt: 0, samt: 0, csamt: 0 }] },
+      { inum: "INV-2", dt: "04-12-2026", itcavl: "N", rev: "N",
+        items: [{ txval: 200, iamt: 36, camt: 0, samt: 0, csamt: 0 }] },
+    ] }], cdnr: [{ ctin: supplierGstin }],
+  } } };
+  const statement = parseGstr2b(raw, gstin);
+  assert.equal(statement.month, "2026-12");
+  assert.deepEqual(statement.unsupported, ["cdnr"]);
+  assert.throws(() => parseGstr2b(raw, supplierGstin), /GSTIN/);
+  const state = {
+    suppliers: [{ id: "s", name: "Supplier" }],
+    purchases: [
+      { id: "p1", supplierId: "s", invoiceNo: "INV-1", date: "2026-12-03", lines: [{ qty: 1, unitCost: 100, taxable: 100, gstAmount: 18 }] },
+      { id: "p2", supplierId: "s", invoiceNo: "INV-2", date: "2026-12-04", lines: [{ qty: 1, unitCost: 200, taxable: 200, gstAmount: 36 }] },
+      { id: "p3", supplierId: "s", invoiceNo: "INV-3", date: "2026-12-05", lines: [{ qty: 1, unitCost: 10, gstAmount: 0 }] },
+    ],
+  } as unknown as DemoState;
+  assert.deepEqual(reconcileGstr2b(statement, state, { [supplierGstin]: "s" }).map(r => r.status),
+    ["amount match", "review", "books only"]);
+  assert.equal(reconcileGstr2b(statement, state, {})[0].status, "unmapped supplier");
+  const changed = { ...state, purchases: state.purchases.map(p => p.id === "p1" ? { ...p, date: "2026-12-02" } : p) };
+  assert.equal(reconcileGstr2b(statement, changed, { [supplierGstin]: "s" })[0].status, "difference");
+});
+
+test("GSTR-2B duplicate and incomplete records stay in review", () => {
+  const gstin = "19ABCDE1234F1Z5";
+  const supplier = "29ABCDE1234F1Z5";
+  const statement = parseGstr2b({ gstin, fp: "012027", docdata: { b2b: [
+    { ctin: supplier, inv: [
+      { inum: "A", dt: "01-01-2027", itcavl: "Y", rev: "N", items: [{ txval: 100 }] },
+      { inum: "B", dt: "02-01-2027", itcavl: "Y", rev: "N", items: [{ txval: 100, iamt: 18, camt: 0, samt: 0, csamt: 0 }] },
+      { inum: "B", dt: "02-01-2027", itcavl: "Y", rev: "N", items: [{ txval: 100, iamt: 18, camt: 0, samt: 0, csamt: 0 }] },
+    ] },
+  ] } }, gstin);
+  const state = { suppliers: [{ id: "s", name: "Supplier" }], purchases: [
+    { id: "a", supplierId: "s", invoiceNo: "A", date: "2027-01-01", lines: [{ qty: 1, unitCost: 100, gstAmount: 18 }] },
+    { id: "b", supplierId: "s", invoiceNo: "B", date: "2027-01-02", lines: [{ qty: 1, unitCost: 100, gstAmount: 18 }] },
+  ] } as unknown as DemoState;
+  assert.deepEqual(reconcileGstr2b(statement, state, { [supplier]: "s" }).map(r => r.status),
+    ["review", "duplicate", "duplicate"]);
+  assert.throws(() => parseGstr2b({ gstin, fp: "132027", docdata: { b2b: [] } }, gstin), /period/);
+});
+
+import { buildGstr1B2csDraft } from "../src/lib/gstr1-b2cs-draft.ts";
+
+test("GSTR-1 B2CS draft groups recorded tax and blocks unsupported documents", () => {
+  const line = { description: "Item", hsn: "850940", qty: 1, gross: 118, discount: 0,
+    taxable: 100, taxRate: .18, cgst: 9, sgst: 9, igst: 0, total: 118 };
+  const doc = { type: "invoice", status: "issued", documentNumber: "I1", documentDate: "2026-12-02",
+    platform: "Offline", placeOfSupplyCode: "19", taxType: "cgst_sgst", lines: [line], charges: [] };
+  const state = { workspace: { gstin: "19ABCDE1234F1Z5", stateCode: "19" }, orders: [], saleDocuments: [
+    doc, { ...doc, documentNumber: "I2" },
+  ] } as unknown as DemoState;
+  assert.equal(buildGstr1B2csDraft(state, "2026-12", false, { "850940": "NOS" }).draft, null);
+  assert.equal(buildGstr1B2csDraft(state, "2026-12", true, {}).draft, null);
+  const result = buildGstr1B2csDraft(state, "2026-12", true, { "850940": "NOS" });
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.draft?.b2cs[0].txval, 200);
+  assert.equal(result.draft?.hsn.hsn_b2c[0].qty, 2);
+  const marketplace = { ...state, saleDocuments: [{ ...state.saleDocuments[0], platform: "Meesho" as const }] };
+  assert.equal(buildGstr1B2csDraft(marketplace, "2026-12", true, { "850940": "NOS" }).draft, null);
+});
+
+import { buildMarketplaceGstReview } from "../src/lib/gstr1-marketplace-review.ts";
+
+test("Marketplace review separates unresolved records and nets linked credit notes", () => {
+  const line = { description: "Item", hsn: "850940", qty: 1, gross: 118, discount: 0,
+    taxable: 100, taxRate: .18, cgst: 9, sgst: 9, igst: 0, total: 118 };
+  const doc = { type: "invoice", status: "issued", documentDate: "2026-12-02",
+    platform: "Meesho", lines: [line], charges: [] };
+  const state = { orders: [], saleDocuments: [
+    { ...doc, id: "i", documentNumber: "I1" },
+    { ...doc, id: "c", documentNumber: "C1", type: "credit_note", originalDocumentNumber: "I1" },
+    { ...doc, id: "u", documentNumber: "I2" },
+    { ...doc, id: "old", documentNumber: "I3", documentDate: "2026-11-02" },
+  ] } as unknown as DemoState;
+  const decision = { treatment: "section52" as const, gstin: "29ABCDE1234F1Z5", reason: "" };
+  const result = buildMarketplaceGstReview(state, "2026-12", { i: decision, c: decision });
+  assert.equal(result.rows.length, 3);
+  assert.equal(result.summary.length, 1);
+  assert.equal(result.summary[0].taxable, 0);
+  assert.equal(result.summary[0].cgst, 0);
+  assert.equal(result.issues.length, 1);
+  assert.equal(buildMarketplaceGstReview(state, "2026-12", { i: { ...decision, gstin: "" } }).summary.length, 0);
+  assert.equal(buildMarketplaceGstReview(state, "2026-12", { i: { treatment: "outside", gstin: "", reason: "" } }).issues.length, 3);
+  assert.equal(buildMarketplaceGstReview(state, "invalid", {}).rows.length, 0);
+});
+
+import { buildGstr1DocumentSeries } from "../src/lib/gstr1-document-series.ts";
+
+test("Table 13 requires verified cancellations and separates credit notes", () => {
+  const state = { saleDocuments: [
+    { type: "invoice", status: "issued", documentNumber: "INV001", documentDate: "2026-12-01" },
+    { type: "invoice", status: "cancelled", documentNumber: "INV002", documentDate: "2026-12-02" },
+    { type: "invoice", status: "issued", documentNumber: "INV004", documentDate: "2026-12-03" },
+    { type: "credit_note", status: "issued", documentNumber: "CN001", documentDate: "2026-12-04" },
+    { type: "invoice", status: "draft", documentNumber: "INV005", documentDate: "2026-12-05" },
+  ] } as unknown as DemoState;
+  const initial = buildGstr1DocumentSeries(state, "2026-12", {});
+  assert.equal(initial.ready, false);
+  assert.equal(initial.rows[0].total, 4);
+  assert.equal(initial.rows[0].gaps, 1);
+  const answers = Object.fromEntries(initial.rows.map(r => [r.key, {
+    cancelled: r.type === "invoice" ? "2" : "0", confirmed: true,
+  }]));
+  assert.equal(buildGstr1DocumentSeries(state, "2026-12", answers).ready, true);
+  answers[initial.rows[0].key].cancelled = "1";
+  assert.equal(buildGstr1DocumentSeries(state, "2026-12", answers).ready, false);
+  const overlap = { ...state, saleDocuments: [...state.saleDocuments,
+    { ...state.saleDocuments[0], documentNumber: "INV003", documentDate: "2027-01-01" }] };
+  answers[initial.rows[0].key].cancelled = "2";
+  assert.equal(buildGstr1DocumentSeries(overlap, "2026-12", answers).ready, false);
+});
+
+import { toggleVisibleOrders } from "../src/lib/sales-filters.ts";
+
+test("Order search accepts multiple IDs and selection preserves hidden orders", () => {
+  const orders = [
+    { id: "a", orderReference: "ABC123", status: "ordered" },
+    { id: "b", orderReference: "XYZ456", status: "shipped" },
+    { id: "c", orderReference: "OTHER", status: "ordered" },
+  ] as unknown as LifecycleOrder[];
+  assert.deepEqual(filterMarketplaceOrders(orders, "abc123, XYZ456\n", "all").map(o => o.id), ["a", "b"]);
+  assert.deepEqual(filterMarketplaceOrders(orders, "abc123 XYZ456", "ordered").map(o => o.id), ["a"]);
+  assert.deepEqual(toggleVisibleOrders(["c"], ["a", "b"]), ["c", "a", "b"]);
+  assert.deepEqual(toggleVisibleOrders(["c", "a", "b"], ["a", "b"]), ["c"]);
+  assert.deepEqual(toggleVisibleOrders(["c", "a"], ["a", "b"]), ["c", "a", "b"]);
+});
+
+import { orderRegisterDetails, summarizeOrderSelection } from "../src/lib/order-register-details.ts";
+
+test("Order detail summaries distinguish unpaid values and missing payout amounts", () => {
+  const base = { productId: "p", platform: "Meesho", orderDate: "2026-12-01", quantity: 2,
+    grossUnitPrice: 118, discount: 0, events: [], platformAdjustment: 0 };
+  const orders = [
+    { ...base, id: "a", orderReference: "A", status: "paid", paidDate: "2026-12-03", receivedAmount: 200 },
+    { ...base, id: "b", orderReference: "B", status: "delivered" },
+    { ...base, id: "c", orderReference: "C", status: "cancelled" },
+    { ...base, id: "d", orderReference: "D", status: "paid", paidDate: "2026-12-03" },
+  ] as unknown as LifecycleOrder[];
+  const state = { orders, saleDocuments: [], purchases: [], inventoryAdjustments: [],
+    products: [{ id: "p", gstRate: .18, purchasePrice: 50 }] } as unknown as DemoState;
+  assert.deepEqual(summarizeOrderSelection(state, orders), { value: 944, received: 200, unpaidValue: 236, missingPayout: 1 });
+  const detail = orderRegisterDetails(state, orders[0]);
+  assert.equal(detail.taxable, 200);
+  assert.equal(detail.tax, 36);
+  assert.equal(detail.cost, 100);
+  assert.equal(detail.margin, 100);
+  assert.equal(orderRegisterDetails(state, orders[2]).margin, null);
+  const missing = { ...state, products: [] };
+  assert.equal(orderRegisterDetails(missing, orders[0]).margin, null);
+});

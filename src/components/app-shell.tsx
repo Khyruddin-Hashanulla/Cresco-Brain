@@ -112,7 +112,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const MOBILE_ITEMS = ["/dashboard", "/sales", "/products", "/ca-pack"];
-const IMPORTS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_IMPORTS === "true";
+const IMPORTS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_IMPORTS !== "false";
 
 function roleOptions(): Role[] {
   return ["owner", "staff", "ca"];
@@ -146,6 +146,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [connectionStatus, hydrated, router]);
 
+  useEffect(() => {
+    if (hydrated && connectionStatus === "pending_invitation") {
+      router.replace("/auth/accept-invite");
+    }
+  }, [connectionStatus, hydrated, router]);
+
   const dormantRoute = <div hidden aria-hidden="true">{children}</div>;
 
   if (!hydrated || connectionStatus === "loading") {
@@ -154,6 +160,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (connectionStatus === "signed_out") {
     return <>{dormantRoute}<div className="flex min-h-screen items-center justify-center text-sm text-on-surface-variant">Redirecting to sign in…</div></>;
+  }
+
+  if (connectionStatus === "pending_invitation") {
+    return <>{dormantRoute}<div className="flex min-h-screen items-center justify-center text-sm text-on-surface-variant">Opening your team invitation…</div></>;
   }
 
   if (connectionStatus === "needs_workspace" || connectionStatus === "error") {
@@ -165,7 +175,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </h1>
           <p className="mt-2 text-sm leading-6 text-on-surface-variant">
             {connectionStatus === "needs_workspace"
-              ? "Sign up with your business details, then sign in again to finish setting up the workspace."
+              ? connectionError || "Sign up with your business details, then sign in again to finish setting up the workspace."
               : connectionError || "Check the public Supabase URL and anon or publishable key, then restart the dev server."}
           </p>
           <Link href="/auth/login" className={cn(primaryButtonClass, "mt-4")}>Go to sign in</Link>

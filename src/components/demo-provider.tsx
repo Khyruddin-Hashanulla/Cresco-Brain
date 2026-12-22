@@ -79,7 +79,7 @@ type Role = "owner" | "staff" | "ca";
 type DemoStore = {
   state: DemoState;
   hydrated: boolean;
-  connectionStatus: "loading" | "demo" | "live" | "signed_out" | "needs_workspace" | "error";
+  connectionStatus: "loading" | "demo" | "live" | "signed_out" | "pending_invitation" | "needs_workspace" | "error";
   connectionError: string;
   signOut: () => Promise<boolean>;
   setRole: (role: Role) => void;
@@ -96,7 +96,7 @@ type DemoStore = {
   transitionLifecycleOrders: (ids:string[],status:LifecycleOrderStatus,date:string) => number;
   createLifecycleOrders: (inputs:Omit<LifecycleOrder,"id"|"status"|"events"|"platformAdjustment">[]) => boolean;
   undoLifecycleOrder: (id:string) => boolean;
-  savePayoutCheck:(check:Omit<PayoutCheck,"id"|"createdAt">,receivedDate:string)=>boolean;
+  savePayoutCheck:(check:Omit<PayoutCheck,"id"|"createdAt">,receivedDate:string, allocations: {id:string; amount:number}[])=>boolean;
   recordPurchase: (input: NewPurchaseInput) => boolean;
   updatePurchaseReference: (purchaseId: string, invoiceNo: string) => boolean;
   recordPurchasePayment: (input: NewPurchasePaymentInput) => boolean;
@@ -114,6 +114,7 @@ type DemoStore = {
   setCapital: (amount: number, note?: string) => void;
   updateWorkspaceConfiguration: (filingFrequency: "monthly" | "quarterly", periodStart: string) => boolean;
   updatePricingDefaults: (defaults: PricingDefaults) => boolean;
+  updateDeliveryDefaults: (delivery: number, payment: number, returnFee: number) => boolean;
   dismissPricingDefaultsPrompt: () => void;
   setSettlementStatus: (documentId: string, status: SettlementStatus) => void;
   recordCreditNote: (input: NewCreditNoteInput) => string | null;
@@ -223,6 +224,71 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!hydrated || connectionStatus !== "live" || !supabaseRef.current) return;
+    const client = supabaseRef.current;
+    let active = true;
+    let checking = false;
+    const verifyMembership = async () => {
+      if (checking || document.visibilityState === "hidden") return;
+      checking = true;
+      try {
+        const workspaceId = stateRef.current.workspace.id;
+        const { data: { user } } = await client.auth.getUser();
+        if (!user || !workspaceId) return;
+        const { data: membership, error } = await client
+          .from("workspace_members")
+          .select("role")
+          .eq("workspace_id", workspaceId)
+          .eq("user_id", user.id)
+          .eq("status", "active")
+          .maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        if (!membership) {
+          const empty = emptyLiveState();
+          stateRef.current = empty;
+          persistedStateRef.current = null;
+          queuedStateRef.current = null;
+          setState(empty);
+          setConnectionError("Your workspace access has changed. Ask the Owner to restore access or invite you again.");
+          setConnectionStatus("needs_workspace");
+          return;
+        }
+        if (membership.role !== stateRef.current.role) {
+          const loaded = await loadLiveState(client, user);
+          if (!active) return;
+          if (!loaded) {
+            const empty = emptyLiveState();
+            stateRef.current = empty;
+            persistedStateRef.current = null;
+            queuedStateRef.current = null;
+            setState(empty);
+            setConnectionStatus("needs_workspace");
+            return;
+          }
+          stateRef.current = loaded;
+          persistedStateRef.current = loaded;
+          queuedStateRef.current = loaded;
+          setState(loaded);
+        }
+      } catch (error) {
+        if (active) setConnectionError(error instanceof Error ? error.message : "Could not refresh workspace access.");
+      } finally {
+        checking = false;
+      }
+    };
+    const interval = window.setInterval(() => { void verifyMembership(); }, 60000);
+    window.addEventListener("focus", verifyMembership);
+    document.addEventListener("visibilitychange", verifyMembership);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", verifyMembership);
+      document.removeEventListener("visibilitychange", verifyMembership);
+    };
+  }, [hydrated, connectionStatus, state.workspace.id]);
+
+  useEffect(() => {
     let active = true;
 
     if (isDemoMode()) {
@@ -290,12 +356,20 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         const loaded = await loadLiveState(client, session.user);
         if (!active || request !== authRequest) return;
         if (!loaded) {
+          const { data: pendingInvitation } = await client
+            .from("workspace_members")
+            .select("id")
+            .eq("user_id", session.user.id)
+            .eq("status", "invited")
+            .limit(1)
+            .maybeSingle();
+          if (!active || request !== authRequest) return;
           const empty = emptyLiveState();
           stateRef.current = empty;
           persistedStateRef.current = null;
           queuedStateRef.current = null;
           setState(empty);
-          setConnectionStatus("needs_workspace");
+          setConnectionStatus(pendingInvitation ? "pending_invitation" : "needs_workspace");
         } else {
           stateRef.current = loaded;
           persistedStateRef.current = loaded;
@@ -662,7 +736,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   },[updateStore]);
   const transitionLifecycleOrders=useCallback((ids:string[],status:LifecycleOrderStatus,date:string)=>{
     let count=0;const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped","cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
-    updateStore(c=>{if(isReadOnly(c.role)||status!=="delivered")return c;const chosen=c.orders.filter(o=>ids.includes(o.id));if(!chosen.length||chosen.length!==new Set(ids).size||chosen.some(o=>!allowed[o.status].includes(status)||!canApplySaleDate(o,date)))return c;count=chosen.length;const now=new Date().toISOString();return {...c,orders:c.orders.map(o=>ids.includes(o.id)?{...o,status,events:[...o.events,{id:newRecordId("event"),status,eventDate:date,createdAt:now}],deliveredDate:date}:o),audit:audit(c,"Bulk order status updated",`${count} orders → ${status}`)}});return count;
+    updateStore(c=>{if(isReadOnly(c.role)||!["shipped","delivered","cancelled"].includes(status))return c;const chosen=c.orders.filter(o=>ids.includes(o.id));if(!chosen.length||chosen.length!==new Set(ids).size||chosen.some(o=>!allowed[o.status].includes(status)||!canApplySaleDate(o,date)))return c;count=chosen.length;const now=new Date().toISOString();return {...c,orders:c.orders.map(o=>ids.includes(o.id)?{...o,status,events:[...o.events,{id:newRecordId("event"),status,eventDate:date,createdAt:now}],...(status==="delivered"?{deliveredDate:date}:{}),...(status==="shipped"?{shippedDate:date}:{})}:o),audit:audit(c,"Bulk order status updated",`${count} orders → ${status}`)}});return count;
   },[updateStore]);
   const transitionLifecycleOrder=useCallback((id:string,status:LifecycleOrderStatus,date:string,amount?:number)=>{
     const allowed:Record<LifecycleOrderStatus,LifecycleOrderStatus[]>={ordered:["shipped","cancelled"],shipped:["delivered","return_customer","return_rto"],delivered:["paid","return_customer","return_rto"],paid:["return_customer"],cancelled:[],return_customer:["return_received"],return_rto:["return_received"],return_received:["resellable","not_resellable"],resellable:[],not_resellable:[]};
@@ -689,7 +763,30 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       if(status==="return_received")orderPatch.returnReceivedDate=date;
       return {...c,saleDocuments:docs,expenses,inventoryAdjustments:adjustments,orders:c.orders.map(x=>x.id!==id?x:{...x,...orderPatch,status,events:[...x.events,event],...(status==="shipped"?{shippedDate:date}:{}),...(status==="delivered"?{deliveredDate:date}:{}),...(status==="paid"?{paidDate:date,receivedAmount:amount}: {})}),audit:audit(c,"Order status updated",`${o.orderReference} → ${status}`)}});return ok;
   },[updateStore]);
-  const savePayoutCheck=useCallback((input:Omit<PayoutCheck,"id"|"createdAt">,receivedDate:string)=>{let ok=false;updateStore(c=>{if(isReadOnly(c.role)||!isValidIsoDate(receivedDate))return c;const updated=c.orders.map(o=>input.orderIds.includes(o.id)?{...o,status:"paid" as const,paidDate:receivedDate,receivedAmount:round2(o.grossUnitPrice*o.quantity-o.discount+o.platformAdjustment),events:[...o.events,{id:newRecordId("event"),status:"paid" as const,eventDate:receivedDate,amount:round2(o.grossUnitPrice*o.quantity-o.discount+o.platformAdjustment),createdAt:new Date().toISOString()}]}:o);ok=true;return {...c,orders:updated,payoutChecks:[{...input,id:newRecordId("payout_check"),createdAt:new Date().toISOString()},...c.payoutChecks],audit:audit(c,"Payout check saved",`Actual ${input.actualTotal}; difference ${input.difference}.`)}});return ok},[updateStore]);
+  const savePayoutCheck = useCallback((input: Omit<PayoutCheck, "id" | "createdAt">, receivedDate: string, allocations: { id: string; amount: number }[]) => {
+    let ok = false;
+    updateStore(c => {
+      if (isReadOnly(c.role) || !isValidIsoDate(receivedDate) || !allocations.length) return c;
+      const amounts = new Map(allocations.map(a => [a.id, a.amount]));
+      if (amounts.size !== allocations.length || input.orderIds.length !== amounts.size ||
+          input.orderIds.some(id => !amounts.has(id)) ||
+          allocations.some(a => !Number.isFinite(a.amount) || a.amount <= 0 ||
+            !c.orders.some(o => o.id === a.id && o.platform === input.platform && !o.paidDate &&
+              ["shipped", "delivered"].includes(o.status) && canApplySaleDate(o, receivedDate) &&
+              !o.events.some(e => ["return_customer", "return_rto"].includes(e.status)))) ||
+          round2(allocations.reduce((sum, a) => sum + a.amount, 0)) !== input.actualTotal) return c;
+      const updated = c.orders.map(o => {
+        const amount = amounts.get(o.id);
+        if (amount == null) return o;
+        return { ...o, status: "paid" as const, paidDate: receivedDate, receivedAmount: amount,
+          events: [...o.events, { id: newRecordId("event"), status: "paid" as const, eventDate: receivedDate, amount, createdAt: new Date().toISOString() }] };
+      });
+      ok = true;
+      return { ...c, orders: updated, payoutChecks: [{ ...input, id: newRecordId("payout_check"), createdAt: new Date().toISOString() }, ...c.payoutChecks],
+        audit: audit(c, "Payout check saved", `Actual ${input.actualTotal}; difference ${input.difference}.`) };
+    });
+    return ok;
+  }, [updateStore]);
   const undoLifecycleOrder = useCallback((id: string) => {
     let ok = false;
     updateStore((current) => {
@@ -1273,6 +1370,15 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [updateStore]);
 
+  const updateDeliveryDefaults = useCallback((delivery: number, payment: number, returnFee: number) => {
+    if (stateRef.current.role !== "owner" || !Number.isInteger(delivery) || !Number.isInteger(payment) ||
+      delivery < 0 || payment < 0 || delivery > 365 || payment > 365 || !Number.isFinite(returnFee) || returnFee < 0) return false;
+    updateStore(latest => ({ ...latest, workspace: { ...latest.workspace, settings: { ...latest.workspace.settings,
+      assumed_delivery_days: delivery, payment_days_after_delivery: payment, default_return_fee: returnFee } },
+      audit: audit(latest, "Delivery defaults updated", "Delivery, payout and return fee defaults saved.") }));
+    return true;
+  }, [updateStore]);
+
   const updatePricingDefaults = useCallback((defaults: PricingDefaults) => {
     const current = stateRef.current;
     if (current.role !== "owner") return false;
@@ -1496,6 +1602,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setCapital,
       updateWorkspaceConfiguration,
       updatePricingDefaults,
+      updateDeliveryDefaults,
       dismissPricingDefaultsPrompt,
       setSettlementStatus,
       recordCreditNote,
@@ -1543,6 +1650,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setCapital,
       updateWorkspaceConfiguration,
       updatePricingDefaults,
+      updateDeliveryDefaults,
       dismissPricingDefaultsPrompt,
       setSettlementStatus,
       recordCreditNote,

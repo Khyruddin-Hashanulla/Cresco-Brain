@@ -223,6 +223,9 @@ export default function DashboardPage() {
             tone={marketplace.estimatedProfit >= 0 ? "success" : "error"}
           />
         </div>
+        {marketplace.missingCostCount > 0 ? <p className="mx-4 mb-4 rounded-lg bg-amber-100 p-3 text-sm text-amber-950">
+          Order profit is incomplete for {marketplace.missingCostCount} orders without a recorded positive product cost. Review purchases before relying on this estimate.
+        </p> : null}
       </Card>
 
       <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">

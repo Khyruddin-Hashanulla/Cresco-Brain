@@ -118,6 +118,26 @@ export async function loadLiveState(
   if (membershipResult.error) throw membershipResult.error;
 
   if (!membershipResult.data) {
+    const pendingInvitation = await client
+      .from("workspace_members")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("status", "invited")
+      .limit(1)
+      .maybeSingle();
+    if (pendingInvitation.error) throw pendingInvitation.error;
+    if (pendingInvitation.data) return null;
+
+    const removedMembership = await client
+      .from("workspace_members")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("status", "removed")
+      .limit(1)
+      .maybeSingle();
+    if (removedMembership.error) throw removedMembership.error;
+    if (removedMembership.data) return null;
+
     const details = metadataFor(user);
     if (!details) return null;
 

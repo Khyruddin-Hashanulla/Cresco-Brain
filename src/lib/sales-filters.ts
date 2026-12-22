@@ -12,10 +12,10 @@ export function filterMarketplaceOrders(
   search: string,
   status: string,
 ) {
-  const query = search.trim().toLocaleLowerCase();
+  const queries = search.trim().toLocaleLowerCase().split(/[\s,;]+/).filter(Boolean);
   return orders.filter((order) =>
     (status === "all" || order.status === status) &&
-    (!query || order.orderReference.toLocaleLowerCase().includes(query)),
+    (!queries.length || queries.some(query => order.orderReference.toLocaleLowerCase().includes(query))),
   );
 }
 
@@ -24,4 +24,14 @@ export function filterSalesDocuments(
   filter: SalesDocumentFilter,
 ) {
   return documents.filter((document) => filter === "all" || document.type === filter);
+}
+
+export function toggleVisibleOrders(selected: string[], visible: string[]) {
+  const next = new Set(selected);
+  const allSelected = visible.length > 0 && visible.every(id => next.has(id));
+  for (const id of visible) {
+    if (allSelected) next.delete(id);
+    else next.add(id);
+  }
+  return [...next];
 }
