@@ -7,7 +7,7 @@ import { can } from "@/lib/permissions";
 import type { DemoState } from "@/lib/types";
 import type { OrderSalesReport } from "@/lib/order-sales-report";
 
-const panel = "rounded-xl border border-[#dce3e9] bg-white shadow-[0_1px_3px_rgba(20,52,73,0.05)]";
+const panel = "dashboard-focus-card rounded-2xl border border-white/10 bg-[#061914] shadow-[0_0_28px_rgba(0,207,178,0.12)]";
 const muted = "text-sm text-[#526578]";
 const link = "text-sm font-semibold text-[#087c76] hover:underline";
 

@@ -265,7 +265,7 @@ export default function SalesPage() {
           ["Gross order value", formatINR(periodSummary.value), "Before payouts and returns"],
           ["Payouts received", formatINR(periodSummary.received), periodSummary.missingPayout ? "Some paid orders lack amounts" : "Recorded order payouts"],
           ["Returns & RTO", `${returnCount} orders`, "Orders with return events"],
-        ].map(([label, value, detail], i) => <div key={label} className="rounded-xl border border-[#dce3e9] bg-white p-5 shadow-sm">
+        ].map(([label, value, detail], i) => <div key={label} className="sales-focus-card rounded-xl border border-[#dce3e9] bg-white p-5 shadow-sm">
           <p className="text-sm font-semibold text-[#526578]">{label}</p>
           <p className={cn("mt-2 font-display text-2xl font-extrabold", i === 2 ? "text-[#147342]" : i === 3 ? "text-[#a34c21]" : "text-[#192b39]")}>{value}</p>
           <p className="mt-1 text-xs text-[#526578]">{detail}</p>
@@ -371,7 +371,7 @@ export default function SalesPage() {
                   onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{expandedOrder === order.id ? "Close" : "Details"}</button></td>
               </tr>{expandedOrder === order.id ? <tr><td colSpan={7} className="p-0">
                 <OrderRegisterDetail state={state} order={order} />
-                {canManage ? <div className="flex flex-wrap gap-2 bg-[#f2f5f8] px-4 pb-4">
+                {canManage ? <div className="sales-order-actions flex flex-wrap items-center justify-start gap-2 p-4">
                   {next ? <button type="button" className={secondaryButtonClass} onClick={() => setStatusAction({ ids: [order.id], status: next.status })}>{next.label}</button> : null}
                   {order.status !== "cancelled" && product?.status === "active" && !detail.invoice ?
                     <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(order.id); setModalOpen(true); }}>Record invoice</button> : null}
@@ -533,7 +533,7 @@ export default function SalesPage() {
             <button className={secondaryButtonClass} onClick={() => { const m = todayLocalDate().slice(0, 7); setFromMonth(m); setToMonth(m); }}>This month</button>
           </div>
           {fromMonth > toMonth ? <p role="alert" className="mt-4 text-sm text-error">Choose a start month that is on or before the end month.</p> : null}
-          <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value, detail]) => <div key={label} className="rounded border p-3"><small className="block min-h-8 text-xs leading-4 text-on-surface-variant">{label}<span className="block text-[10px]">{detail}</span></small><div className="mt-2 break-words text-base font-semibold tabular-nums">{value}</div></div>)}</div>
+          <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value, detail]) => <div key={label} className="sales-report-metric rounded border p-3"><small className="block min-h-8 text-xs leading-4 text-on-surface-variant">{label}<span className="block text-[10px]">{detail}</span></small><div className="mt-2 break-words text-base font-semibold tabular-nums">{value}</div></div>)}</div>
           {report.rto > 0 ? <p className="mt-3 text-xs leading-5 text-on-surface-variant">RTO product value remains in gross Orders placed for tracking. The RTO card shows the order count and recorded shipping fees.</p> : null}
           <div className="mt-4 flex flex-col gap-3 border-t border-outline-variant pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="min-w-0 flex-1 text-xs leading-5">Breakdown: paid {report.paid} · awaiting payout {report.awaitingPayout} · overdue {report.overdue} · returned {report.customerReturns} · RTO {report.rto} · in progress {report.inProgress}. Report dates use order date ({REPORT_DATE_BASIS}); cash received uses paid date.</p>
@@ -728,7 +728,8 @@ function DocumentRows({
           <button
             type="button"
             onClick={onToggle}
-            className="flex size-6 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-low"
+            className="sales-document-toggle flex size-6 items-center justify-center rounded-md text-on-surface-variant"
+            aria-expanded={open}
             aria-label={open ? "Collapse document" : "Expand document"}
           >
             <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
@@ -988,7 +989,7 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
   }
 
   return <Modal open onClose={onClose} title="Record sale / order"
-    description="Enter the details once. Cresco updates the linked stock, payment and reporting views." wide>
+    description="Enter the details once. Cresco updates the linked stock, payment and reporting views." wide panelClassName="sales-app-modal">
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       const references = bulk ? reference.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean) : [reference];
@@ -1312,7 +1313,7 @@ function OrderActionsMenu({
   }
 
   return <>
-    <button type="button" className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-semibold hover:bg-surface-container-low" onClick={() => setOpen(true)}>Actions</button>
+    <button type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>Actions</button>
     <Modal open={open} onClose={() => setOpen(false)} title={`Order ${order.orderReference}`} description={`${order.status.replaceAll("_", " ")} · ${order.platform}`}>
       <div className="grid gap-2">
         {actions.map((action) => <button key={action.status} type="button" className={secondaryButtonClass} onClick={() => { setOpen(false); onStatus(action.status); }}>{action.label}</button>)}
@@ -1404,6 +1405,7 @@ function SaleModal({
       description={isDemo ? "Demo only. Record invoice details to preview the ledger entry." :
         "Record the number and date from the actual invoice. This adds an issued document to the ledger."}
       wide
+      panelClassName="sales-app-modal"
     >
       <form className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
@@ -1563,13 +1565,14 @@ function CreditNoteModal({
       onClose={onClose}
       title="Record a credit note"
       description="Record the full-value credit note against its original invoice. Physical stock returns are handled separately."
+      panelClassName="sales-app-modal"
     >
       <form className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         const result = onSave(documentNumber, documentDate, reason);
         if (result) setError(result);
       }}>
-        <div className="rounded-lg bg-surface-container-low p-3 text-[12px] leading-5 text-on-surface-variant">
+        <div className="sales-modal-summary rounded-lg bg-surface-container-low p-3 text-[12px] leading-5 text-on-surface-variant">
           Correcting <span className="font-mono text-on-surface">{document.documentNumber}</span>
           {" · "}{document.platform}{" · "}{formatINR(documentTotals(document).total)}
         </div>

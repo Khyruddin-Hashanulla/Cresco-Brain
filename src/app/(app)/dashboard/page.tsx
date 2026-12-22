@@ -75,7 +75,7 @@ export default function DashboardPage() {
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 
   return (
-    <div className="space-y-5">
+    <div className="dashboard-focus-cards space-y-5">
       {showPricingDefaultsPrompt ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#101827]/45 p-4" role="presentation">
           <section className="w-full max-w-lg rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="pricing-defaults-title">
@@ -111,7 +111,7 @@ export default function DashboardPage() {
       ) : null}
 
       {showGettingStarted ? (
-        <Card>
+        <Card className="dashboard-focus-card">
           <CardHeader
             title="Getting started"
             description="Complete these basics for more useful stock, sales and cash totals. Your progress saves automatically."
@@ -137,7 +137,7 @@ export default function DashboardPage() {
 
 
       <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <Card className="dashboard-focus-card xl:col-span-2">
           <CardHeader
             title="Recent sales activity"
             description="Selected month’s issued documents and paid orders without an issued invoice."
@@ -209,7 +209,7 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="dashboard-focus-card">
           <CardHeader
             title="Stock alerts"
             description="Derived from purchases, invoices and only received returns."
@@ -257,7 +257,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <Card className="dashboard-focus-card xl:col-span-2">
           <CardHeader
             title="Estimated operating view"
             description="Issued documents and paid unbilled orders, with estimated GST-exclusive sales and recorded costs."
@@ -290,7 +290,7 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="dashboard-focus-card">
           <CardHeader
             title="GST split"
             description={`Issued documents · ${formatDate(from)} to ${formatDate(to)}`}
@@ -331,7 +331,7 @@ export default function DashboardPage() {
         </Card>
       </section>
 
-      <Card>
+      <Card className="dashboard-focus-card">
         <CardHeader
           title="Month-wise GST pack preview"
           description="Document-date grouping. October credit notes deducted in October; November credit notes deducted in November."

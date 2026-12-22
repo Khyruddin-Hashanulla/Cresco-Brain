@@ -170,7 +170,7 @@ export function MeeshoSalesSummary() {
   return <section className="market-summary space-y-4" aria-label="Meesho sales summary">
     <div className="market-banner">
       <div><strong>Optional integration · imported reports</strong><p>Only uploaded Meesho reports are included. Core Sales & Orders works independently.</p></div>
-      <Link href="/imports" className={secondaryButtonClass}><FileUp className="size-4" aria-hidden /> Upload report</Link>
+      <Link href="/imports" id="market-upload-report-button" className="market-upload-button"><FileUp className="size-4" aria-hidden /> Upload report</Link>
     </div>
     <div className="market-heading">
       <div><h2>Meesho performance</h2><p>Track imported orders, settlement estimates, returns and profit.</p></div>

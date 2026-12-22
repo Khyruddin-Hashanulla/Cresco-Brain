@@ -382,14 +382,178 @@
 .cresco-app-shell main .sales-period-controls > span { color: #c2d1c2; }
 .cresco-app-shell nav[aria-label="Main navigation"] a[aria-current="page"] { box-shadow: inset 3px 0 #b9f06a; }
 .cresco-app-shell main :is(section, div, article)[class*="bg-white"],
-.cresco-app-shell main :is(section, div, article)[class*="bg-surface-container-lowest"] { background: linear-gradient(125deg, #f7faf3 0%, #edf5e9 48%, #e3f0e3 100%); background-size: 220% 220%; animation: cresco-card-drift 26s ease-in-out infinite alternate; color: #15231a; }
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface-container-lowest"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-[#f2f5f8]"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-[#f3f6f8]"],
+.cresco-app-shell main .sales-workspace .sales-section > section,
+.cresco-app-shell main .sales-workspace .sales-summary > section,
+.cresco-app-shell main .purchase-workspace .purchase-register > section,
+.cresco-app-shell main .expenses-breakdown,
+.cresco-app-shell main .imports-steps,
+.cresco-app-shell main .market-banner,
+.cresco-app-shell main :is(.market-tile, .market-note),
+.cresco-app-shell main .calculator-group,
+.cresco-app-shell main .ca-gst-total,
+.cresco-app-shell main .ca-section-nav,
+.cresco-app-shell main .team-access-workspace { background: linear-gradient(135deg, rgba(247,250,248,.2), rgba(225,235,228,.09) 48%, rgba(35,55,44,.3)); background-size: 220% 220%; animation: cresco-card-drift 18s ease-in-out infinite alternate; color: #f2f6f2; border-color: rgba(235,245,238,.48); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 14px 36px rgba(0,0,0,.16); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 .cresco-app-shell main :is([class*="border-outline-variant"], [class*="border-[#dce3e9]"]) { border-color: #d5dfd1; }
+.cresco-app-shell main :is(section, div, article)[class*="bg-white"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface-container-lowest"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-[#f2f5f8]"],
+.cresco-app-shell main :is(section, div, article)[class*="bg-[#f3f6f8]"],
+.cresco-app-shell main :is(.sales-section > section, .sales-summary > section, .purchase-register > section, .expenses-breakdown, .imports-steps, .market-banner, .market-tile, .market-note, .calculator-group, .ca-gst-total, .ca-section-nav, .team-access-workspace) { border-color: rgba(235,245,238,.48); }
+.cresco-app-shell main :is(section, div, article)[class*="bg-white"] :is(h1, h2, h3, h4, p, span, small, label, dt, dd, td, th, strong, a, div:not([class*="bg-"])):not(button):not(button *):not(input):not(select):not(textarea):not([class*="success"]):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not([class*="bg-"]),
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface"] :is(h1, h2, h3, h4, p, span, small, label, dt, dd, td, th, strong, a, div:not([class*="bg-"])):not(button):not(button *):not(input):not(select):not(textarea):not([class*="success"]):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not([class*="bg-"]),
+.cresco-app-shell main :is(section, div, article)[class*="bg-[#f2f5f8]"] :is(h1, h2, h3, h4, p, span, small, label, dt, dd, td, th, strong, a, div:not([class*="bg-"])):not(button):not(button *):not(input):not(select):not(textarea):not([class*="success"]):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not([class*="bg-"]),
+.cresco-app-shell main :is(section, div, article)[class*="bg-[#f3f6f8]"] :is(h1, h2, h3, h4, p, span, small, label, dt, dd, td, th, strong, a, div:not([class*="bg-"])):not(button):not(button *):not(input):not(select):not(textarea):not([class*="success"]):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not([class*="bg-"]),
+.cresco-app-shell main :is(.sales-section > section, .sales-summary > section, .purchase-register > section, .expenses-breakdown, .imports-steps, .market-banner, .market-tile, .market-note, .calculator-group, .ca-gst-total, .ca-section-nav, .team-access-workspace) :is(h1, h2, h3, h4, p, span, small, label, dt, dd, td, th, strong, a, div:not([class*="bg-"])):not(button):not(button *):not(input):not(select):not(textarea):not([class*="success"]):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not([class*="bg-"]) { color: #edf4ee; }
+.cresco-app-shell main :is(.sales-tabs, .products-filters, .purchase-pagination, .products-pagination, .expenses-pagination) { background: linear-gradient(135deg, rgba(247,250,248,.15), rgba(225,235,228,.06) 48%, rgba(35,55,44,.24)); border-color: rgba(235,245,238,.3); color: #e8efe9; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.cresco-app-shell main .sales-tabs button { color: #d4e1d6; }
+.cresco-app-shell main .sales-tabs button[aria-pressed="true"] { background: rgba(236,244,238,.18); color: #f4f7f2; border-color: rgba(235,245,238,.38); }
+.cresco-app-shell main .sales-tabs button span { color: inherit; }
+.cresco-app-shell main .market-presets button:not(.active) { background: rgba(236,244,238,.12); color: #e5eee6; }
+.cresco-app-shell main :is(input, select, textarea) { color: #192b39; }
+.cresco-app-shell main table thead { background: rgba(5,15,11,.32); color: #edf4ee; }
+.cresco-app-shell main table td { border-color: rgba(235,245,238,.18); }
+.cresco-app-shell main table tbody tr:hover { background: rgba(236,244,238,.08); }
+.cresco-app-shell main .expenses-warning, .cresco-app-shell main .expenses-warning * { color: #7f1d1d !important; }
+.cresco-app-shell main .expenses-notice, .cresco-app-shell main .expenses-notice * { color: #003352 !important; }
+.cresco-app-shell main .calculator-tip, .cresco-app-shell main .calculator-tip * { color: #23465e !important; }
+.cresco-app-shell main .calculator-warning, .cresco-app-shell main .calculator-warning * { color: #774408 !important; }
+.cresco-app-shell main .sales-workspace .sales-section table thead { background: rgba(5,15,11,.42); color: #edf4ee; }
+.cresco-app-shell main .sales-workspace .sales-section table tbody tr:hover { background: rgba(236,244,238,.08); }
+.cresco-app-shell main .sales-workspace .sales-section table tbody tr[class*="bg-[#edf5f7]"] { background: rgba(236,244,238,.1); }
+.cresco-app-shell main .sales-workspace table tbody td button[class*="text-[#143449]"] { color: #d6f1c0; }
+.cresco-app-shell main .sales-workspace table tbody td strong[class*="text-[#147342]"] { color: #8be2a6; }
+.cresco-app-shell main .sales-summary .text-success { color: #8be2a6; }
+.cresco-app-shell main .sales-summary .text-warning { color: #ffc48c; }
+.cresco-app-shell main .sales-summary .text-error { color: #ff9d9d; }
+.cresco-app-shell main :is(section, div, article)[class*="bg-white"] :is(input, select, textarea),
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface-container-lowest"] :is(input, select, textarea) { color: #192b39; }
+.cresco-app-shell main :is(section, div, article)[class*="bg-white"] :is(button, [role="button"]),
+.cresco-app-shell main :is(section, div, article)[class*="bg-surface-container-lowest"] :is(button, [role="button"]) { color: revert; }
+/* Dashboard cards share one dark green from the app background palette. */
+.cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card {
+  border: 1px solid rgba(190, 220, 199, .16) !important;
+  border-radius: 24px;
+  background: #102318 !important;
+  color: #edf4e9 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .14), inset 0 1px 0 rgba(221, 244, 225, .05) !important;
+}
+.cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card :is(h2, h3, p, span, small, summary, strong, td, th, dt, dd, a):not([class*="bg-"]) { color: #dce8dd !important; }
+.cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card :is(h2, h3) { color: #f3f8f2 !important; }
+.cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card [class*="bg-[#f2f5f8]"],
+.cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card [class*="bg-surface"] { background: rgba(7, 16, 12, .42) !important; border-color: rgba(190, 220, 199, .13) !important; }
+.dashboard-focus-cards .dashboard-focus-card svg text { fill: #9eafa1; }
+.dashboard-focus-cards .dashboard-focus-card svg line { stroke: rgba(190, 220, 199, .17); }
+.cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card a:not([class*="bg-"]) { color: #9dd9c3 !important; }
+
+/* Sales & Orders uses the same single dark green as dashboard cards. */
+.cresco-app-shell main .sales-workspace :is(.sales-focus-card, .sales-summary > section, .sales-section > section) {
+  border: 1px solid rgba(190, 220, 199, .16) !important;
+  border-radius: 24px;
+  background: #102318 !important;
+  color: #edf4e9 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .14), inset 0 1px 0 rgba(221, 244, 225, .05) !important;
+}
+.cresco-app-shell main .sales-workspace :is(.sales-focus-card, .sales-summary > section, .sales-section > section) :is(h2, h3, p, span, small, summary, strong, td, th, dt, dd, a, label):not([class*="bg-"]):not([class*="sales-status"]) { color: #dce8dd !important; }
+.cresco-app-shell main .sales-workspace :is(.sales-focus-card, .sales-summary > section, .sales-section > section) :is(h2, h3) { color: #f3f8f2 !important; }
+.cresco-app-shell main .sales-workspace :is(.sales-focus-card, .sales-summary > section, .sales-section > section) [class*="bg-surface"]:not(input):not(select):not(button):not([role="button"]) {
+  background: rgba(7, 16, 12, .42) !important;
+  border-color: rgba(190, 220, 199, .13) !important;
+}
+.cresco-app-shell main .sales-workspace .sales-section > section > div[class*="bg-white"] {
+  background: rgba(7, 16, 12, .42) !important;
+  border-color: rgba(190, 220, 199, .13) !important;
+}
+.cresco-app-shell main .sales-workspace .sales-section table thead { background: rgba(7, 16, 12, .58) !important; color: #dce8dd !important; }
+.cresco-app-shell main .sales-workspace .sales-section table tbody tr { border-color: rgba(190, 220, 199, .14) !important; }
+.cresco-app-shell main .sales-workspace .sales-section table tbody tr:hover,
+.cresco-app-shell main .sales-workspace .sales-section table tbody tr[class*="bg-[#edf5f7]"] { background: rgba(190, 220, 199, .09) !important; }
+.cresco-app-shell main .sales-workspace .sales-section table tbody td button[class*="text-[#143449]"] { color: #9dd9c3 !important; }
+.cresco-app-shell main .sales-workspace .sales-section .sales-document-toggle,
+.cresco-app-shell main .sales-workspace .sales-section .sales-document-toggle:hover,
+.cresco-app-shell main .sales-workspace .sales-section .sales-document-toggle:focus-visible {
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(190, 220, 199, .18) !important;
+  border-radius: 7px;
+  background: rgba(7, 16, 12, .42) !important;
+  color: #cfe3d2 !important;
+  box-shadow: none !important;
+}
+.cresco-app-shell main .sales-workspace .sales-section .sales-document-toggle:hover,
+.cresco-app-shell main .sales-workspace .sales-section .sales-document-toggle:focus-visible {
+  border-color: rgba(190, 220, 199, .4) !important;
+  background: rgba(190, 220, 199, .12) !important;
+  color: #ffffff !important;
+}
+.sales-app-modal {
+  border-color: rgba(190, 220, 199, .2) !important;
+  border-radius: 16px !important;
+  background: #102318 !important;
+  color: #edf4e9 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.sales-app-modal > div:first-child {
+  border-color: rgba(190, 220, 199, .16) !important;
+  background: #102318 !important;
+}
+.sales-app-modal > div:first-child :is(h2, p) {
+  color: #dce8dd !important;
+}
+.sales-app-modal > div:first-child h2 { color: #f3f8f2 !important; }
+.sales-app-modal > div:first-child button {
+  background: transparent !important;
+  color: #cfe3d2 !important;
+}
+.sales-app-modal > div:first-child button:hover {
+  background: rgba(190, 220, 199, .12) !important;
+}
+.sales-app-modal .sales-modal-summary,
+.sales-app-modal form > p.rounded-lg,
+.sales-app-modal [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+  border: 1px solid rgba(190, 220, 199, .14);
+  background: #173126 !important;
+  color: #dce8dd !important;
+}
+.sales-app-modal .sales-modal-summary span { color: #f3f8f2 !important; }
+.sales-app-modal form > div:last-child { border-color: rgba(190, 220, 199, .16) !important; }
+.sales-app-modal label,
+.sales-app-modal form p { color: #c4d5c6 !important; }
+.sales-app-modal input,
+.sales-app-modal select,
+.sales-app-modal textarea {
+  border-color: #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+}
+.sales-app-modal button[class*="bg-surface-container-lowest"] {
+  border: 1px solid rgba(190, 220, 199, .2) !important;
+  background: #173126 !important;
+  color: #eaf3eb !important;
+}
+.sales-app-modal button[class*="bg-primary"] { background: #087a67 !important; color: #ffffff !important; }
+.cresco-app-shell main .sales-workspace .sales-summary .text-success,
+.cresco-app-shell main .sales-workspace .sales-section table tbody td strong[class*="text-[#147342]"] { color: #9edbb1 !important; }
+.cresco-app-shell main .sales-workspace .sales-summary .text-warning { color: #e6bd91 !important; }
+.cresco-app-shell main .sales-workspace .sales-section > section :is(input, select, textarea) { color: #192b39 !important; }
+.cresco-app-shell main .sales-workspace .sales-order-actions {
+  border-top: 1px solid rgba(190, 220, 199, .14);
+  background: rgba(7, 16, 12, .42) !important;
+}
+
 body:has(.cresco-app-shell) { background: #07100c; }
 body:has(main.min-h-screen.bg-\[\#f4f7fa\]), body:has(main.min-h-screen.bg-\[\#e9eef2\]), body:has(main.min-h-screen.bg-\[\#f3f6f9\]) { background: #edf1e9; }
 body:has(main.min-h-screen.bg-\[\#f4f7fa\]) main.min-h-screen, body:has(main.min-h-screen.bg-\[\#e9eef2\]) main.min-h-screen, body:has(main.min-h-screen.bg-\[\#f3f6f9\]) main.min-h-screen { background: radial-gradient(ellipse at 82% 16%, rgba(185,240,106,.18), transparent 36%), linear-gradient(135deg, #f4f5f0, #e8eee6 58%, #f1f3ed); }
 @keyframes cresco-site-drift { 0% { background-position: 0% 35%; } 50% { background-position: 100% 65%; } 100% { background-position: 0% 35%; } }
-@keyframes cresco-card-drift { 0% { background-position: 0% 45%; } 100% { background-position: 100% 55%; } }
+@keyframes cresco-card-drift { 0% { background-position: 0% 45%; } 50% { background-position: 100% 55%; } 100% { background-position: 0% 45%; } }
 @media (prefers-reduced-motion: reduce) { .cresco-app-shell::before { animation: none; } }
+
 .imports-panel .imports-table { min-width: 650px; }
 .imports-panel .imports-table th, .imports-panel .imports-table td { padding: 12px 14px; }
 .imports-panel input[type="file"] { max-width: 100%; padding: 8px; border: 1px solid #dce3e9; border-radius: 9px; background: #f3f6f8; font-size: 13px; }
@@ -432,6 +596,116 @@ body:has(main.min-h-screen.bg-\[\#f4f7fa\]) main.min-h-screen, body:has(main.min
 .market-table tbody tr:hover { background: #f6f9fb; }
 .market-calculate { color: #087c76; text-decoration: underline; text-underline-offset: 3px; }
 .market-calculate:disabled { opacity: .6; }
+
+/* Reports tab: keep imported-report panels and controls readable on the dark workspace. */
+.cresco-app-shell main .sales-workspace .market-summary {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 20px;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-banner,
+.cresco-app-shell main .sales-workspace .market-summary section[class*="bg-surface-container-lowest"] {
+  border-color: rgba(190, 220, 199, .16) !important;
+  background: #102318 !important;
+  color: #edf4e9 !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-banner p { color: #c4d5c6 !important; }
+.cresco-app-shell main .sales-workspace .market-summary .market-banner > a {
+  border-color: #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+}
+#market-upload-report-button,
+#market-upload-report-button * {
+  color: #192b39 !important;
+}
+#market-upload-report-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  border-radius: 8px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+#market-upload-report-button:hover {
+  border-color: #9caf9b !important;
+  background: #e7ece4 !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-presets button:not(.active) {
+  border: 1px solid rgba(190, 220, 199, .14);
+  background: #173126 !important;
+  color: #dce8dd !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-presets button.active {
+  border: 1px solid #087a67;
+  background: #087a67 !important;
+  color: #ffffff !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-dates label { color: #c4d5c6 !important; }
+.cresco-app-shell main .sales-workspace .market-summary .market-dates :is(input, select) {
+  border-color: #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary :is(.market-tile, .market-note) {
+  border-color: rgba(190, 220, 199, .14) !important;
+  background: rgba(7, 16, 12, .42) !important;
+  color: #dce8dd !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-metric {
+  border: 1px solid rgba(190, 220, 199, .16) !important;
+  border-radius: 24px;
+  background: #102318 !important;
+  color: #edf4e9 !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-metric > div,
+.cresco-app-shell main .sales-workspace .market-summary .market-metric > strong,
+.cresco-app-shell main .sales-workspace .market-summary .market-metric p { color: #dce8dd !important; }
+.cresco-app-shell main .sales-workspace .market-summary .market-metric .market-calculate {
+  border: 0 !important;
+  background: transparent !important;
+  color: #9dd9c3 !important;
+  text-align: left;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-metric i { background: rgba(7, 16, 12, .5); color: #9dd9c3; }
+.cresco-app-shell main .sales-workspace .market-summary .market-bar { background: rgba(190, 220, 199, .12) !important; }
+.cresco-app-shell main .sales-workspace .market-summary .market-table th {
+  border-color: rgba(190, 220, 199, .14) !important;
+  background: rgba(7, 16, 12, .58) !important;
+  color: #dce8dd !important;
+}
+.cresco-app-shell main .sales-workspace .market-summary .market-table td { border-color: rgba(190, 220, 199, .14) !important; }
+.cresco-app-shell main .sales-workspace .market-summary .market-table tbody tr:hover { background: rgba(190, 220, 199, .08) !important; }
+.cresco-app-shell main .sales-workspace .market-summary a[class*="bg-surface-container-lowest"] {
+  border-color: #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+}
+.cresco-app-shell main .sales-workspace .sales-section button[class*="bg-primary"] { color: #ffffff !important; }
+.cresco-app-shell main .sales-workspace .sales-section .text-\[\#24526f\]:not([class*="bg-"]),
+.cresco-app-shell main .sales-workspace .sales-section .text-\[\#003352\]:not([class*="bg-"]) { color: #dce8dd !important; }
+.cresco-app-shell main .sales-workspace .sales-tabs button:not([aria-pressed="true"]) {
+  border-color: rgba(190, 220, 199, .12);
+  background: #173126 !important;
+  color: #dce8dd !important;
+}
+.cresco-app-shell main .sales-workspace .sales-tabs button[aria-pressed="true"] {
+  border-color: #087a67 !important;
+  background: #087a67 !important;
+  color: #ffffff !important;
+}
+.cresco-app-shell main .sales-workspace .sales-report-metric {
+  border-color: rgba(190, 220, 199, .14) !important;
+  border-radius: 12px;
+  background: rgba(7, 16, 12, .42) !important;
+}
 
 .calculator-workspace { color: #edf4e9; }
 .calculator-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; }
