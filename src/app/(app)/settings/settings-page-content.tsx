@@ -155,7 +155,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
 
       <div className="settings-workspace">
         {section ? <Link className="settings-back-link" href="/settings">← All settings</Link> : null}
-        <main className="settings-workspace-content">
+        <main className={`settings-workspace-content ${section === "audit-history" ? "settings-audit-fullscreen" : ""}`}>
 
           {!section ? <Card>
             <CardHeader title="Settings pages" description="Choose a section to view or update its settings." />
@@ -316,11 +316,11 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                 <CardHeader
                   title="Subscriptions"
                   description="No billing, checkout or webhook flow is included in this build."
-                  action={<Badge tone="neutral">Static card</Badge>}
+                  action={<Badge className="settings-account-badge" tone="neutral">Static card</Badge>}
                 />
                 <div className="p-5">
                   <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-low p-5 text-center">
-                    <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-[#d7eaff] text-[#003352]">
+                    <span className="settings-subscription-icon mx-auto flex size-11 items-center justify-center rounded-full">
                       <Sparkles className="size-5" aria-hidden />
                     </span>
                     <h3 className="mt-2 font-display text-[18px] font-semibold text-on-surface">
@@ -347,14 +347,14 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                   description={state.workspace.isDemo
                     ? "Explore the available role views. Live access is governed by membership and database RLS."
                     : "Your role comes from Supabase workspace membership and is enforced by database RLS."}
-                  action={<Badge tone="secondary">{state.workspace.isDemo ? "3 workspace roles" : "Workspace role"}</Badge>}
+                  action={<Badge className="settings-account-badge" tone="secondary">{state.workspace.isDemo ? "3 workspace roles" : "Workspace role"}</Badge>}
                 />
                 <div className={`grid gap-3 p-4 ${state.workspace.isDemo ? "sm:grid-cols-2" : ""}`}>
                   {(state.workspace.isDemo ? Object.keys(ROLE_LABELS) as Role[] : [state.role]).map((role) => (
                     <div
                       key={role}
                       className={`rounded-xl border p-3 ${state.role === role
-                        ? "border-primary-container bg-[#edf6ff]"
+                        ? "settings-role-active border-primary-container"
                         : "border-outline-variant bg-surface-container-lowest"
                         }`}
                     >
@@ -371,7 +371,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                           )}
                           {ROLE_LABELS[role]}
                         </span>
-                        {state.role === role ? <Badge tone="primary">Active</Badge> : null}
+                        {state.role === role ? <Badge className="settings-active-badge" tone="primary">Active</Badge> : null}
                       </div>
                       <p className="mt-1 text-[11px] leading-4 text-on-surface-variant">
                         {ROLE_DESCRIPTIONS[role]}
@@ -406,7 +406,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                 <div
                   tabIndex={0}
                   aria-label="Scrollable audit log"
-                  className="max-h-[420px] overflow-auto border-y border-outline-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  className="settings-audit-log overflow-auto border-y border-outline-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                 >
                   <table className="w-full min-w-[620px] text-left text-[12px]">
                     <thead className="sticky top-0 bg-surface-container-low text-[10px] uppercase tracking-[0.3px] text-on-surface-variant">
@@ -440,7 +440,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                     </tbody>
                   </table>
                 </div>
-                {state.audit.length > 10 ? <p className="border-t border-outline-variant bg-surface-container-low px-4 py-2 text-[11px] text-on-surface-variant">Scroll within this table to review older activity.</p> : null}
+                {state.audit.length > 10 ? <p className="settings-audit-scroll-note border-t border-outline-variant px-4 py-2 text-[11px] text-on-surface-variant">Scroll within this table to review older activity.</p> : null}
               </Card>
             </div> : null}
 

@@ -353,7 +353,8 @@ export default function ImportsPage() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading || !canManageImports}
-              className={primaryButtonClass}
+              className={`${primaryButtonClass} cursor-pointer`}
+              style={{ cursor: isUploading || !canManageImports ? "not-allowed" : "pointer" }}
             >
               {isUploading ? "Reading file…" : "Choose file"}
             </button>

@@ -264,7 +264,7 @@ export default function ProductsPage() {
         <div className="products-pagination"><span>Showing {pageRows.length} of {filteredRows.length} products{filteredRows.length !== rows.length ? ` · ${rows.length} total` : ""}</span><div className="flex gap-2"><button className={secondaryButtonClass} disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button className={secondaryButtonClass} disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div></div>
       </Card>
 
-      <Modal open={!!movementRow} title={`Stock movements · ${movementRow?.product.name ?? ""}`} description="Recorded quantities and stock adjustments for this product." onClose={() => setMovementProductId(null)}>
+      <Modal open={!!movementRow} title={`Stock movements · ${movementRow?.product.name ?? ""}`} description="Recorded quantities and stock adjustments for this product." onClose={() => setMovementProductId(null)} panelClassName="products-app-modal">
         {movementRow ? <div className="space-y-3 text-sm">
           <p>SKU {movementRow.product.sku} · On hand <strong>{movementRow.current}</strong></p>
           <p>Bought {movementRow.purchased} · Gross sold {movementRow.sold} · Returned {movementRow.returned} · Net sold {movementRow.netSold} · Adjusted {movementRow.adjusted}</p>
@@ -282,7 +282,7 @@ export default function ProductsPage() {
         {state.inventoryAdjustments.length > 0 ? <div className="flex flex-col gap-3 border-t border-outline-variant p-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="w-full sm:max-w-md">
             <Label htmlFor="adjustment-search">Search movements</Label>
-            <div className="relative mt-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant" aria-hidden /><Input id="adjustment-search" value={adjustmentSearch} onChange={(event) => setAdjustmentSearch(event.target.value)} placeholder="Product, reason or notes" className="pl-9" /></div>
+          <div className="relative mt-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant" aria-hidden /><Input id="adjustment-search" value={adjustmentSearch} onChange={(event) => setAdjustmentSearch(event.target.value)} placeholder="Product, reason or notes" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 pl-9 text-[14px] text-on-surface shadow-none outline-none transition-colors placeholder:text-outline hover:border-outline focus:border-primary-container" /></div>
           </div>
           <div className="w-full sm:w-48"><Label htmlFor="adjustment-direction">Movement type</Label><select id="adjustment-direction" value={adjustmentDirection} onChange={(event) => setAdjustmentDirection(event.target.value as typeof adjustmentDirection)} className="mt-1 h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm"><option value="all">All movements</option><option value="added">Stock added</option><option value="removed">Stock removed</option></select></div>
         </div> : null}
@@ -426,7 +426,7 @@ function StockAdjustmentModal({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
 
-  return <Modal open={open} title={openingStock ? "Opening stock" : "Adjust stock"} description="Record opening stock or a physical correction. Purchases and sales should be recorded in their own registers." onClose={onClose}>
+  return <Modal open={open} title={openingStock ? "Opening stock" : "Adjust stock"} description="Record opening stock or a physical correction. Purchases and sales should be recorded in their own registers." onClose={onClose} panelClassName="products-app-modal">
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       setError("");
@@ -494,7 +494,7 @@ function ProductModal({
   const [error, setError] = useState("");
 
   return (
-    <Modal open={open} title={product ? "Edit product" : "Add product"} description="Enter the product master details used by your ledger. Historical invoice lines keep their original values." onClose={onClose}>
+    <Modal open={open} title={product ? "Edit product" : "Add product"} description="Enter the product master details used by your ledger. Historical invoice lines keep their original values." onClose={onClose} panelClassName="products-app-modal">
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         setError("");
@@ -514,19 +514,15 @@ function ProductModal({
         setPurchasePrice("0"); setSellingPrice("0"); setMinStock(String(initialMinStock));
       }}>
         {error ? <p className="rounded-lg bg-red-500/10 p-3 text-[12px] text-red-600" role="alert">{error}</p> : null}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2">
           <div><Label htmlFor="product-sku">SKU</Label><Input id="product-sku" value={sku} onChange={(event) => setSku(event.target.value)} required /></div>
           <div><Label htmlFor="product-category">Category</Label><select id="product-category" value={category} onChange={(event) => setCategory(event.target.value as ProductCategory)} className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm">{[...new Set<ProductCategory>([...PRODUCT_CATEGORIES, ...(product ? [product.category] : [])])].map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-        </div>
-        <div><Label htmlFor="product-name">Product name</Label><Input id="product-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
-        <div className="grid grid-cols-2 gap-3">
+          <div className="sm:col-span-2"><Label htmlFor="product-name">Product name</Label><Input id="product-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
           <div><Label htmlFor="product-hsn">HSN</Label><Input id="product-hsn" value={hsn} onChange={(event) => setHsn(event.target.value)} required /></div>
           <div><Label htmlFor="product-gst">Default GST rate (%)</Label><Input id="product-gst" type="number" min="0" max="100" step="0.01" value={gstRate} onChange={(event) => setGstRate(event.target.value)} required /></div>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
           <div><Label htmlFor="product-buy">Default buy price before GST (₹)</Label><Input id="product-buy" type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} required /></div>
           <div><Label htmlFor="product-sell">Sell price (₹)</Label><Input id="product-sell" type="number" min="0" step="0.01" value={sellingPrice} onChange={(event) => setSellingPrice(event.target.value)} required /></div>
-          <div><Label htmlFor="product-min-stock">Min stock</Label><Input id="product-min-stock" type="number" min="0" step="0.001" value={minStock} onChange={(event) => setMinStock(event.target.value)} required /></div>
+          <div className="sm:col-span-1"><Label htmlFor="product-min-stock">Min stock</Label><Input id="product-min-stock" type="number" min="0" step="0.001" value={minStock} onChange={(event) => setMinStock(event.target.value)} required /></div>
         </div>
         <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
           <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>

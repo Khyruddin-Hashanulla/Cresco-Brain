@@ -9,17 +9,35 @@ export default function LandingEffects() {
     const frame = root?.querySelector<HTMLElement>("[data-hero-frame]");
     const tabs = Array.from(root?.querySelectorAll<HTMLButtonElement>("[data-story-tab]") ?? []);
     const panels = Array.from(root?.querySelectorAll<HTMLElement>("[data-story-panel]") ?? []);
+    const zoomSections = Array.from(root?.querySelectorAll<HTMLElement>(".landing-section, .landing-final, .landing-footer") ?? []);
     if (!root) return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const compact = window.matchMedia("(max-width: 767px)");
     let frameTick = 0;
+    const updateZoomSections = () => {
+      if (reducedMotion.matches || compact.matches) {
+        zoomSections.forEach((section) => section.style.setProperty("--section-scroll-scale", "1"));
+        return;
+      }
+      const viewportCenter = window.innerHeight / 2;
+      zoomSections.forEach((section) => {
+        const rect = section.getBoundingClientRect();
+        const sectionCenter = rect.top + rect.height / 2;
+        const travel = Math.max(1, (window.innerHeight + rect.height) / 2);
+        const distance = Math.min(1, Math.abs(sectionCenter - viewportCenter) / travel);
+        const scale = 1 - distance * 0.1;
+        section.style.setProperty("--section-scroll-scale", scale.toFixed(4));
+      });
+    };
     const updateFrame = () => {
-      if (!rail || !frame || reducedMotion.matches || compact.matches) return;
-      const rect = rail.getBoundingClientRect();
-      const range = Math.max(1, rail.offsetHeight - window.innerHeight);
-      const progress = Math.max(0, Math.min(1, -rect.top / range));
-      frame.style.setProperty("--hero-progress", String(progress));
+      if (rail && frame && !reducedMotion.matches && !compact.matches) {
+        const rect = rail.getBoundingClientRect();
+        const range = Math.max(1, rail.offsetHeight - window.innerHeight);
+        const progress = Math.max(0, Math.min(1, -rect.top / range));
+        frame.style.setProperty("--hero-progress", String(progress));
+      }
+      updateZoomSections();
     };
     const onScroll = () => {
       if (frameTick) return;
@@ -69,6 +87,7 @@ export default function LandingEffects() {
     const syncMotion = () => {
       if (reducedMotion.matches || compact.matches) frame?.style.setProperty("--hero-progress", "1");
       else updateFrame();
+      updateZoomSections();
     };
     reducedMotion.addEventListener("change", syncMotion);
     compact.addEventListener("change", syncMotion);

@@ -208,10 +208,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="cresco-app-shell min-h-screen lg:flex">
       <aside className={cn("cresco-app-sidebar hidden shrink-0 flex-col justify-between overflow-y-auto text-white lg:sticky lg:top-0 lg:flex lg:h-svh lg:self-start", sidebarCollapsed ? "w-16" : "w-60")}>
         <div>
-          <div className="flex items-center gap-3 border-b border-white/15 px-4 py-4">
+          <Link href="/" aria-label="Home page" className="flex items-center gap-3 border-b border-white/15 px-4 py-4 text-white transition-colors hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary">
             <span className="cresco-app-mark flex size-9 shrink-0 items-center justify-center rounded-lg text-white"><WalletCards className="size-5" aria-hidden /></span>
             {!sidebarCollapsed ? <span className="font-display text-base font-bold">Cresco Brain</span> : null}
-          </div>
+          </Link>
           <nav className="space-y-4 px-3 py-4" aria-label="Main navigation">
             {[
               { title: "", paths: ["/dashboard"] },
@@ -244,15 +244,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div> : null}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-        <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface-container-lowest/95 px-4 py-3 backdrop-blur lg:px-8">
+        <header className="cresco-topbar sticky top-0 z-30 border-b border-outline-variant px-4 py-3 lg:px-8">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <button type="button" onClick={() => setSidebarCollapsed(value => !value)} className="hidden size-9 items-center justify-center rounded-lg border border-outline-variant bg-white text-[#345064] lg:flex" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
                 {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
               </button>
-              <div className="flex size-8 items-center justify-center rounded-lg bg-primary font-display text-[15px] font-bold text-on-primary lg:hidden">
+              <Link href="/" aria-label="Home page" className="flex size-8 items-center justify-center rounded-lg bg-primary font-display text-[15px] font-bold text-on-primary lg:hidden">
                 C
-              </div>
+              </Link>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h1 className="truncate font-display text-[18px] font-semibold leading-6 text-on-surface">

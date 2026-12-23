@@ -252,7 +252,7 @@ function ExpenseModal({ onClose, onSave, isDemo, initialDate, expense }: {
   const [error, setError] = useState("");
 
   return <Modal open onClose={onClose} title={expense ? "Edit expense" : isDemo ? "Add a demo expense" : "Record an expense"}
-    description="Enter the cost once. Choose how it was paid to keep cash accurate.">
+    description="Enter the cost once. Choose how it was paid to keep cash accurate." panelClassName="expenses-app-modal">
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       const saved = onSave({
@@ -313,7 +313,7 @@ function ExpensePaymentModal({ expense, onClose, onSave }: {
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState<PurchasePaymentMethod>("Cash");
   const [error, setError] = useState("");
-  return <Modal open onClose={onClose} title="Record expense payment" description={`${expense.type} · ${formatINR(expense.amount)}`}>
+  return <Modal open onClose={onClose} title="Record expense payment" description={`${expense.type} · ${formatINR(expense.amount)}`} panelClassName="expenses-app-modal">
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (!onSave(date, method)) setError("Payment could not be recorded. Check the date and expense status.");

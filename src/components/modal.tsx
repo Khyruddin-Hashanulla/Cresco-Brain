@@ -36,7 +36,7 @@ export function Modal({
 
   if (!open) return null;
   const isActionsDialog = panelClassName === "sales-actions-modal";
-  const isThemedWorkspaceDialog = panelClassName === "sales-app-modal" || panelClassName === "purchase-app-modal" || isActionsDialog;
+  const isThemedWorkspaceDialog = panelClassName === "sales-app-modal" || panelClassName === "purchase-app-modal" || panelClassName === "products-app-modal" || panelClassName === "expenses-app-modal" || isActionsDialog;
 
   return (
     <div

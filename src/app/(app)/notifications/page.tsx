@@ -51,7 +51,7 @@ export default function NotificationsPage() {
   const unreadCount = notifications.filter((notification) => !notification.read_at).length;
 
   return (
-    <div className="space-y-5">
+    <div className="notifications-workspace space-y-5">
       <PageHeader eyebrow="Your account" title="Notifications" description="Important updates from Cresco and your account." actions={unreadCount ? <Badge tone="primary">{unreadCount} unread</Badge> : undefined} />
       {error ? <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}</div> : null}
       {isDemoMode() ? <Card className="p-6 text-sm leading-6 text-on-surface-variant">Notifications are available for signed-in customer accounts when Supabase is configured.</Card> : null}
