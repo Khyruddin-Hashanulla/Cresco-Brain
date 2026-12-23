@@ -1179,7 +1179,7 @@ function OrderRefundModal({ order, initialDate, onClose, onSave }: {
   const [date, setDate] = useState(order?.refundDate ?? initialDate);
   const [amount, setAmount] = useState(String(order?.refundAmount ?? round2(total)));
   const [error, setError] = useState("");
-  return <Modal open onClose={onClose} title="Record order refund" description={`Order ${order?.orderReference ?? ""} · enter the amount actually refunded.`}>
+  return <Modal open onClose={onClose} title="Record order refund" description={`Order ${order?.orderReference ?? ""} · enter the amount actually refunded.`} panelClassName="sales-app-modal">
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (!onSave(date, Number(amount))) setError("Check the refund date and amount. The amount must be positive and within the order value.");
@@ -1251,6 +1251,7 @@ function LifecycleStatusModal({
       onClose={onClose}
       title={`Record ${labels[status].toLowerCase()}`}
       description={orderCount > 1 ? `Apply this date to ${orderCount} selected orders.` : `Update order ${order?.orderReference ?? ""} and record the event date.`}
+      panelClassName="sales-app-modal"
     >
       <form className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
@@ -1314,7 +1315,7 @@ function OrderActionsMenu({
 
   return <>
     <button type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>Actions</button>
-    <Modal open={open} onClose={() => setOpen(false)} title={`Order ${order.orderReference}`} description={`${order.status.replaceAll("_", " ")} · ${order.platform}`}>
+    <Modal open={open} onClose={() => setOpen(false)} title={`Order ${order.orderReference}`} description={`${order.status.replaceAll("_", " ")} · ${order.platform}`} panelClassName="sales-actions-modal">
       <div className="grid gap-2">
         {actions.map((action) => <button key={action.status} type="button" className={secondaryButtonClass} onClick={() => { setOpen(false); onStatus(action.status); }}>{action.label}</button>)}
         {onRefund ? <button type="button" className={secondaryButtonClass} onClick={() => { setOpen(false); onRefund(); }}>{order.refundDate ? "Update recorded refund" : "Record refund"}</button> : null}

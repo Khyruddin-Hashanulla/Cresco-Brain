@@ -558,12 +558,12 @@ export default function PurchasesPage() {
           .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
         const due = purchaseOutstanding(state, purchase);
         return (
-          <Modal open title={`Bill details · ${purchase.invoiceNo}`} description={`${supplier?.name ?? "Supplier"} · Bill dated ${formatDate(purchase.date)}`} onClose={() => setDetailsPurchaseId(null)} wide>
+          <Modal open title={`Bill details · ${purchase.invoiceNo}`} description={`${supplier?.name ?? "Supplier"} · Bill dated ${formatDate(purchase.date)}`} onClose={() => setDetailsPurchaseId(null)} wide panelClassName="purchase-app-modal">
             <div className="grid gap-3 sm:grid-cols-4">
               <PaymentMetric label="Bill total" value={formatINR(purchaseTotal(purchase))} />
               <PaymentMetric label="Total paid" value={formatINR(purchasePaid(state, purchase))} />
               <PaymentMetric label="Outstanding" value={formatINR(due)} />
-              <div><p className="text-[11px] text-on-surface-variant">Status</p><Badge tone={due === 0 ? "success" : "warning"}>{purchaseBillStatusLabel(state, purchase)}</Badge></div>
+              <div className="purchase-detail-metric"><p className="text-[11px] text-on-surface-variant">Status</p><Badge tone={due === 0 ? "success" : "warning"}>{purchaseBillStatusLabel(state, purchase)}</Badge></div>
             </div>
             <div className="mt-5 space-y-2">
               <h3 className="font-semibold">Products and tax</h3>
@@ -728,6 +728,7 @@ function PurchaseModal({
           ? "Record the supplier bill, products received, and any initial payment."
           : "Record the supplier bill, products received, input GST, and an optional initial payment."
       }
+      panelClassName="purchase-app-modal"
     >
       <form
         className="space-y-4"
@@ -888,13 +889,14 @@ function PurchaseModal({
               Add line
             </button>
           </div>
-          <div className="divide-y divide-outline-variant">
+          <div className="purchase-line-list">
             {lines.map((line, index) => {
               const numbers = lineNumbers[index];
               return (
-                <div key={line.key} className="grid gap-2 p-3 sm:grid-cols-[1fr_76px_105px_145px_76px_auto]">
-                  <div>
-                    <label className={labelClass} htmlFor={`line-product-${line.key}`}>Product</label>
+                <article key={line.key} className="purchase-line-card">
+                  <div className="purchase-line-product">
+                    <div className="min-w-0 flex-1">
+                    <label className={`${labelClass} purchase-line-label`} htmlFor={`line-product-${line.key}`}>Product</label>
                     <select
                       id={`line-product-${line.key}`}
                       className={inputClass}
@@ -916,9 +918,27 @@ function PurchaseModal({
                         </option>
                       ))}
                     </select>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Remove line"
+                      title="Remove line"
+                      className={`${secondaryButtonClass} purchase-line-remove`}
+                      disabled={lines.length === 1}
+                      onClick={() =>
+                        setLines((current) =>
+                          current.length === 1
+                            ? current
+                            : current.filter((item) => item.key !== line.key),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
                   </div>
+                  <div className="purchase-line-fields">
                   <div>
-                    <label className={labelClass} htmlFor={`line-qty-${line.key}`}>Qty</label>
+                    <label className={`${labelClass} purchase-line-label`} htmlFor={`line-qty-${line.key}`}>Qty</label>
                     <input
                       id={`line-qty-${line.key}`}
                       type="number"
@@ -931,7 +951,7 @@ function PurchaseModal({
                     />
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor={`line-cost-${line.key}`}>{line.gstTreatment === "included" ? "Unit price incl. GST (₹)" : "Unit price before GST (₹)"}</label>
+                    <label className={`${labelClass} purchase-line-label`} htmlFor={`line-cost-${line.key}`}>{line.gstTreatment === "included" ? "Unit price incl. GST (₹)" : "Unit price before GST (₹)"}</label>
                     <input
                       id={`line-cost-${line.key}`}
                       type="number"
@@ -944,7 +964,7 @@ function PurchaseModal({
                     />
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor={`line-price-mode-${line.key}`}>GST treatment</label>
+                    <label className={`${labelClass} purchase-line-label`} htmlFor={`line-price-mode-${line.key}`}>GST treatment</label>
                     <select id={`line-price-mode-${line.key}`} className={inputClass} value={line.gstTreatment} onChange={(event) => {
                       const gstTreatment = event.target.value as LineDraft["gstTreatment"];
                       updateLine(line.key, { gstTreatment, ...(gstTreatment === "none" ? { gstRate: "0" } : {}) });
@@ -955,7 +975,7 @@ function PurchaseModal({
                     </select>
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor={`line-gst-${line.key}`}>GST %</label>
+                    <label className={`${labelClass} purchase-line-label`} htmlFor={`line-gst-${line.key}`}>GST %</label>
                     <input
                       id={`line-gst-${line.key}`}
                       type="number"
@@ -969,31 +989,13 @@ function PurchaseModal({
                       disabled={line.gstTreatment === "none"}
                     />
                   </div>
-                  <div className="flex items-end justify-between gap-2 sm:flex-col sm:items-end">
-                    <p className="text-[11px] text-on-surface-variant sm:text-right">
-                      Taxable {formatINR(numbers.taxable)}
-                      <br />
-                      GST {formatINR(numbers.gstAmount)}
-                      <br />
-                      <span className="font-bold text-on-surface">Bill {formatINR(numbers.total)}</span>
-                    </p>
-                    <button
-                      type="button"
-                      aria-label="Remove line"
-                      className={secondaryButtonClass}
-                      disabled={lines.length === 1}
-                      onClick={() =>
-                        setLines((current) =>
-                          current.length === 1
-                            ? current
-                            : current.filter((item) => item.key !== line.key),
-                        )
-                      }
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                    </button>
                   </div>
-                </div>
+                  <div className="purchase-line-summary">
+                    <p><span>Taxable</span><strong>{formatINR(numbers.taxable)}</strong></p>
+                    <p><span>GST</span><strong>{formatINR(numbers.gstAmount)}</strong></p>
+                    <p className="purchase-line-total"><span>Line total</span><strong>{formatINR(numbers.total)}</strong></p>
+                  </div>
+                </article>
               );
             })}
           </div>
@@ -1070,7 +1072,7 @@ function PurchaseModal({
 
 function PaymentMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-surface-container-low p-3">
+    <div className="purchase-detail-metric rounded-lg bg-surface-container-low p-3">
       <p className="text-[11px] text-on-surface-variant">{label}</p>
       <p className="mt-1 font-display text-[15px] font-semibold tabular-nums text-on-surface">{value}</p>
     </div>
@@ -1080,7 +1082,7 @@ function PaymentMetric({ label, value }: { label: string; value: string }) {
 function PurchaseReferenceModal({ open, purchaseLabel, onClose, onSave }: { open: boolean; purchaseLabel: string; onClose: () => void; onSave: (invoiceNo: string) => boolean }) {
   const [invoiceNo, setInvoiceNo] = useState("");
   const [error, setError] = useState("");
-  return <Modal open={open} title="Add supplier bill reference" description={`${purchaseLabel} · Replace the temporary reference with the supplier invoice number.`} onClose={onClose}>
+  return <Modal open={open} title="Add supplier bill reference" description={`${purchaseLabel} · Replace the temporary reference with the supplier invoice number.`} onClose={onClose} panelClassName="purchase-app-modal">
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       const value = invoiceNo.trim();
@@ -1120,7 +1122,7 @@ function RecordPaymentModal({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   return (
-    <Modal open={open} title={`Record payment · ${billNumber}`} description={`Outstanding balance: ${formatINR(outstanding)}`} onClose={onClose}>
+    <Modal open={open} title={`Record payment · ${billNumber}`} description={`Outstanding balance: ${formatINR(outstanding)}`} onClose={onClose} panelClassName="purchase-app-modal">
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         const parsedAmount = Number(amount);

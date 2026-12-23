@@ -538,6 +538,186 @@
   color: #eaf3eb !important;
 }
 .sales-app-modal button[class*="bg-primary"] { background: #087a67 !important; color: #ffffff !important; }
+.sales-actions-modal {
+  border-color: rgba(190, 220, 199, .24) !important;
+  background: #244832 !important;
+  background-image: none !important;
+  opacity: 1 !important;
+  color: #f3f8f2 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.sales-actions-modal > div:first-child,
+.sales-actions-modal .sales-actions-modal-content {
+  border-color: rgba(190, 220, 199, .2) !important;
+  background: #244832 !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+.sales-actions-modal h2 { color: #f3f8f2 !important; }
+.sales-actions-modal p { color: #e0ebe1 !important; }
+.sales-actions-modal button { color: #f3f8f2 !important; }
+.sales-actions-modal button[class*="bg-surface-container-lowest"] {
+  border: 1px solid rgba(190, 220, 199, .26) !important;
+  background: #204231 !important;
+}
+.sales-actions-modal button:hover { background-color: #28513b !important; }
+
+/* Purchases uses the same solid green surfaces as Dashboard and Sales. */
+.cresco-app-shell main .purchase-workspace > :is(section, div) > section,
+.cresco-app-shell main .purchase-workspace .purchase-register > section {
+  border-color: rgba(190, 220, 199, .16) !important;
+  border-radius: 20px;
+  background: #102318 !important;
+  color: #dce8dd !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .14), inset 0 1px 0 rgba(221, 244, 225, .05) !important;
+}
+.cresco-app-shell main .purchase-workspace > div:first-child h1 { color: #f3f8f2 !important; }
+.cresco-app-shell main .purchase-workspace > div:first-child p,
+.cresco-app-shell main .purchase-workspace .purchase-register > section > div:first-child { color: #c4d5c6 !important; }
+.cresco-app-shell main .purchase-workspace .purchase-tabs {
+  border-color: rgba(190, 220, 199, .16) !important;
+}
+.cresco-app-shell main .purchase-workspace .purchase-tabs button {
+  color: #c4d5c6 !important;
+}
+.cresco-app-shell main .purchase-workspace .purchase-tabs button[aria-pressed="true"] {
+  border-bottom-color: #9dd9c3 !important;
+  color: #f3f8f2 !important;
+}
+.cresco-app-shell main .purchase-workspace .purchase-filters {
+  border-color: rgba(190, 220, 199, .14) !important;
+  background: rgba(7, 16, 12, .32) !important;
+}
+.cresco-app-shell main .purchase-workspace .purchase-filters label,
+.cresco-app-shell main .purchase-workspace .purchase-cell-detail { color: #b9cbbb !important; }
+.cresco-app-shell main .purchase-workspace .purchase-filters :is(input, select) {
+  border-color: #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+}
+.cresco-app-shell main .purchase-workspace .purchase-table thead {
+  background: rgba(7, 16, 12, .58) !important;
+  color: #dce8dd !important;
+}
+.cresco-app-shell main .purchase-workspace .purchase-table tbody tr { border-color: rgba(190, 220, 199, .14) !important; }
+.cresco-app-shell main .purchase-workspace .purchase-table tbody tr:hover { background: rgba(190, 220, 199, .08) !important; }
+.cresco-app-shell main .purchase-workspace .purchase-pagination {
+  border-color: rgba(190, 220, 199, .16) !important;
+  background: #102318 !important;
+  color: #c4d5c6 !important;
+  margin-top: 12px;
+  padding: 16px 20px;
+  border-radius: 16px;
+}
+.cresco-app-shell main .purchase-workspace .purchase-workspace-card,
+.cresco-app-shell main .purchase-workspace [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+  border-color: rgba(190, 220, 199, .14) !important;
+  background: #173126 !important;
+  color: #dce8dd !important;
+}
+.purchase-app-modal {
+  border-color: rgba(190, 220, 199, .2) !important;
+  border-radius: 16px !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.purchase-app-modal::-webkit-scrollbar { display: none; }
+.purchase-app-modal > div:first-child {
+  border-color: rgba(190, 220, 199, .16) !important;
+  background: #102318 !important;
+}
+.purchase-app-modal > div:first-child :is(h2, p) { color: #dce8dd !important; }
+.purchase-app-modal > div:first-child h2 { color: #f3f8f2 !important; }
+.purchase-app-modal > div:first-child button { color: #cfe3d2 !important; background: transparent !important; }
+.purchase-app-modal label,
+.purchase-app-modal form p { color: #c4d5c6 !important; }
+.purchase-app-modal input,
+.purchase-app-modal select,
+.purchase-app-modal textarea {
+  border-color: #c6d2c3 !important;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+}
+.purchase-app-modal form [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+  border-color: rgba(190, 220, 199, .14) !important;
+  background: #173126 !important;
+  color: #dce8dd !important;
+}
+.purchase-app-modal .purchase-detail-metric {
+  display: flex;
+  min-height: 88px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgba(190, 220, 199, .14) !important;
+  border-radius: 10px;
+  background: #173126 !important;
+  padding: 14px !important;
+  box-shadow: inset 0 1px 0 rgba(221, 244, 225, .04);
+}
+.purchase-app-modal .purchase-detail-metric > :first-child { color: #c4d5c6 !important; }
+.purchase-app-modal .purchase-detail-metric > p:nth-child(2) { color: #f3f8f2 !important; }
+.purchase-app-modal .rounded-lg.border.border-outline-variant { border-color: rgba(190, 220, 199, .18) !important; }
+.purchase-app-modal button[class*="bg-surface-container-lowest"] {
+  border: 1px solid rgba(190, 220, 199, .2) !important;
+  background: #173126 !important;
+  color: #eaf3eb !important;
+}
+.purchase-app-modal button[class*="bg-primary"] { background: #087a67 !important; color: #ffffff !important; }
+.purchase-app-modal .purchase-line-list { display: grid; gap: 12px; padding: 12px; }
+.purchase-app-modal .purchase-line-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(190, 220, 199, .18);
+  border-radius: 12px;
+  background: rgba(7, 16, 12, .28);
+}
+.purchase-app-modal .purchase-line-product { display: flex; align-items: flex-end; gap: 12px; }
+.purchase-app-modal .purchase-line-product > div { min-width: 0; }
+.purchase-app-modal .purchase-line-remove { flex: 0 0 auto; min-height: 42px; }
+.purchase-app-modal .purchase-line-label {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  margin-bottom: 7px;
+  line-height: 1.25;
+}
+.purchase-app-modal .purchase-line-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.purchase-app-modal .purchase-line-fields > div { min-width: 0; }
+.purchase-app-modal .purchase-line-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(190, 220, 199, .14);
+  border-radius: 0 0 8px 8px;
+  background: rgba(221, 244, 225, .035);
+  color: #c4d5c6;
+  font-size: 12px;
+}
+.purchase-app-modal .purchase-line-summary p { display: flex; gap: 7px; align-items: baseline; }
+.purchase-app-modal .purchase-line-summary strong { color: #edf4e9; font-weight: 650; }
+.purchase-app-modal .purchase-line-summary .purchase-line-total { margin-left: auto; color: #edf4e9; }
+@media (min-width: 720px) {
+  .purchase-app-modal .purchase-line-fields { grid-template-columns: .65fr 1.05fr 1.2fr .65fr; }
+}
+@media (max-width: 480px) {
+  .purchase-app-modal .purchase-line-list { gap: 10px; padding: 10px; }
+  .purchase-app-modal .purchase-line-card { padding: 11px; }
+  .purchase-app-modal .purchase-line-fields { gap: 10px; }
+  .purchase-app-modal .purchase-line-summary { gap: 8px 14px; }
+  .purchase-app-modal .purchase-line-summary .purchase-line-total { margin-left: 0; width: 100%; }
+}
 .cresco-app-shell main .sales-workspace .sales-summary .text-success,
 .cresco-app-shell main .sales-workspace .sales-section table tbody td strong[class*="text-[#147342]"] { color: #9edbb1 !important; }
 .cresco-app-shell main .sales-workspace .sales-summary .text-warning { color: #e6bd91 !important; }

@@ -35,7 +35,8 @@ export function Modal({
   }, [open, onClose]);
 
   if (!open) return null;
-  const isSalesDialog = panelClassName === "sales-app-modal";
+  const isActionsDialog = panelClassName === "sales-actions-modal";
+  const isThemedWorkspaceDialog = panelClassName === "sales-app-modal" || panelClassName === "purchase-app-modal" || isActionsDialog;
 
   return (
     <div
@@ -53,8 +54,10 @@ export function Modal({
           wide ? "sm:max-w-3xl" : "sm:max-w-lg",
           panelClassName,
         )}
-        style={isSalesDialog ? {
-          backgroundColor: "#102318",
+        style={isThemedWorkspaceDialog ? {
+          backgroundColor: isActionsDialog ? "#244832" : "#102318",
+          opacity: 1,
+          backgroundImage: "none",
           borderColor: "rgba(190, 220, 199, .2)",
           color: "#edf4e9",
           backdropFilter: "none",
@@ -62,8 +65,11 @@ export function Modal({
         } : undefined}
       >
         <div
-          className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-outline-variant bg-surface-container-lowest px-5 py-4"
-          style={isSalesDialog ? { backgroundColor: "#102318", borderColor: "rgba(190, 220, 199, .16)" } : undefined}
+          className={cn(
+            "flex items-start justify-between gap-3 border-b border-outline-variant px-5 py-4",
+            isThemedWorkspaceDialog ? "" : "bg-surface-container-lowest",
+          )}
+          style={isThemedWorkspaceDialog ? { backgroundColor: isActionsDialog ? "#244832" : "#102318", opacity: 1, backgroundImage: "none", borderColor: "rgba(190, 220, 199, .16)" } : undefined}
         >
           <div>
             <h2 className="font-display text-[16px] font-semibold text-on-surface">
@@ -79,13 +85,13 @@ export function Modal({
             type="button"
             onClick={onClose}
             className="flex size-8 shrink-0 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-low"
-            style={isSalesDialog ? { color: "#cfe3d2", backgroundColor: "transparent" } : undefined}
+            style={isThemedWorkspaceDialog ? { color: "#cfe3d2", backgroundColor: "transparent" } : undefined}
             aria-label="Close dialog"
           >
             <X className="size-4" aria-hidden />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className={isActionsDialog ? "sales-actions-modal-content p-5" : "p-5"} style={isActionsDialog ? { backgroundColor: "#244832", opacity: 1, backgroundImage: "none" } : undefined}>{children}</div>
       </div>
     </div>
   );
