@@ -14,7 +14,7 @@ export default function CaPackComingSoon() {
         <p className="mx-auto mt-3 max-w-lg text-sm leading-6">
           We’re testing the GST summaries, reconciliations, and CA handoff reports to make sure they’re ready for your business. Please check back soon.
         </p>
-        <Link href="/dashboard" className="mt-7 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#087c76] px-4 text-sm font-bold text-white transition hover:bg-[#066c67]">
+        <Link href="/dashboard" className="mt-7 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#b9f06a] px-4 text-sm font-bold text-black transition hover:bg-[#d0f99a]">
           Back to dashboard <ArrowRight className="size-4" aria-hidden />
         </Link>
       </Card>

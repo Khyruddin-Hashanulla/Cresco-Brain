@@ -211,7 +211,7 @@ export default function ProductsPage() {
       {notice ? <div className="rounded-xl border border-success-container bg-success-container px-4 py-3 text-[12px] text-on-success-container" role="status">{notice}</div> : null}
       {!adjustmentsAvailable ? <div className="rounded-xl border border-warning-container bg-warning-container/40 px-4 py-3 text-[12px] leading-5 text-on-warning-container">Stock adjustments are temporarily disabled until database migration 0008 is applied. Purchases and sales remain available.</div> : null}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Inventory summary">
+      <section className="product-stats grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Inventory summary">
         <StatCard label="Total products" value={`${rows.length} SKUs`} detail={`${activeRows.filter((r) => r.status === "In stock").length} in stock · ${activeRows.filter((r) => r.status === "Low stock").length} low · ${activeRows.filter((r) => r.status === "Out of stock").length} out · ${totalUnits} units on hand`} icon={Package} tone="primary" />
         <StatCard label="Inventory value" value={formatINR(stockValue)} detail="Recorded acquisition cost · GST treatment needs CA review" icon={CircleDollarSign} tone="neutral" />
         <StatCard label="Low-stock products" value={`${activeRows.filter((r) => r.status === "Low stock").length} products`} detail="At or below minimum stock level" icon={AlertTriangle} tone="warning" />

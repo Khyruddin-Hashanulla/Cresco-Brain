@@ -71,7 +71,7 @@ export function DashboardOverview({ state, month, metrics, marketplace }: {
           {canProfit ? <div><p className="text-xs text-[#526578]">Estimated operating profit</p><strong className="text-[#087c76]">{formatINR(metrics.managementProfit)}</strong></div> : null}
         </div>
         <div className="mt-4 flex justify-end gap-4 text-xs font-semibold text-[#526578]">
-          <span><i className="mr-1 inline-block size-2.5 rounded-full bg-[#087a67]" /> Net sales</span>
+          <span><i className="mr-1 inline-block size-2.5 rounded-full bg-[#b9f06a]" /> Net sales</span>
           {canProfit ? <span><i className="mr-1 inline-block size-2.5 rounded-full bg-[#087c76]" /> Est. profit</span> : null}
         </div>
         <svg viewBox="0 0 440 170" className="mt-2 w-full" role="img" aria-label="Six month sales and estimated profit chart">
@@ -82,7 +82,7 @@ export function DashboardOverview({ state, month, metrics, marketplace }: {
           <line x1="38" x2="436" y1={baseline} y2={baseline} stroke="#a9b9c5" />
           {points.map((p, i) => <g key={p.key}>
             <title>{`${formatMonth(p.key)} · Sales ${formatINR(p.sales)}${canProfit ? ` · Estimated profit ${formatINR(p.profit)}` : ""}`}</title>
-            {bar(p.sales, 48 + i * 65, "#087a67")}
+            {bar(p.sales, 48 + i * 65, "#b9f06a")}
             {canProfit ? bar(p.profit, 65 + i * 65, "#087c76") : null}
             <text x={63 + i * 65} y="162" textAnchor="middle" fontSize="9" fill="#526578">{new Date(p.key + "-01T12:00:00Z").toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" })}</text>
           </g>)}
@@ -121,7 +121,7 @@ export function DashboardOverview({ state, month, metrics, marketplace }: {
 
 export function DashboardActions({ state }: { state: DemoState }) {
   return <div className="flex flex-wrap gap-2">
-    {can(state.role, "manage:sales") ? <Link href="/sales#record-sale" className="rounded-lg bg-[#087a67] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#066653]">+ Record sale</Link> : null}
+    {can(state.role, "manage:sales") ? <Link href="/sales#record-sale" className="rounded-lg bg-[#b9f06a] px-4 py-2.5 text-sm font-bold text-black hover:bg-[#d0f99a]">+ Record sale</Link> : null}
     {can(state.role, "manage:purchases") ? <Link href="/purchases#add-purchase" className="rounded-lg border border-[#dce3e9] bg-white px-4 py-2.5 text-sm font-semibold text-[#192b39]"><Package className="mr-1 inline size-4" /> Add purchase</Link> : null}
     {can(state.role, "manage:expenses") ? <Link href="/expenses#add-expense" className="rounded-lg border border-[#dce3e9] bg-white px-4 py-2.5 text-sm font-semibold text-[#192b39]">+ Add expense</Link> : null}
   </div>;

@@ -177,7 +177,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
               <CardHeader
                 title={showMarketplace && !showDefaults ? "Marketplace preferences" : "Default configuration"}
                 description={showMarketplace && !showDefaults ? "Choose the main selling channel and its tax and commission assumptions." : "Pricing rates and costs fill blank calculator inputs. The minimum stock default pre-fills new products and can be changed per product."}
-                action={<Badge tone="primary">Product pricing</Badge>}
+                action={<Badge tone="primary" className="settings-info-tag">Product pricing</Badge>}
               />
               <form onSubmit={savePricingDefaults} className="space-y-6 p-5">
                 {showMarketplace ? <><div id="marketplace-preferences" className="grid scroll-mt-6 gap-4 sm:grid-cols-2">
@@ -227,7 +227,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                 <CardHeader
                   title="Business profile"
                   description={state.workspace.isDemo ? "Confirmed identity for the Q3 pack. Read-only in the demo." : "Business identity stored in your Supabase workspace."}
-                  action={<Badge tone="primary">GSTIN captured</Badge>}
+                  action={<Badge tone="primary" className="settings-info-tag">GSTIN captured</Badge>}
                 />
                 <div className="grid gap-4 p-5 sm:grid-cols-2">
                   <Field label="Trade name" value={state.workspace.tradeName} />

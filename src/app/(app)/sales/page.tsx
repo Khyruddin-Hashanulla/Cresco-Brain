@@ -350,7 +350,7 @@ export default function SalesPage() {
               return <Fragment key={order.id}><tr className={cn("border-t border-[#dce3e9]", selectedOrders.includes(order.id) && "bg-[#edf5f7]")}>
                 <td>{canManage ? <input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
                   onChange={event => setSelectedOrders(current => event.target.checked ? [...new Set([...current, order.id])] : current.filter(id => id !== order.id))} /> : "—"}</td>
-                <td><button type="button" className="font-mono font-semibold text-[#143449] hover:underline" aria-expanded={expandedOrder === order.id}
+                <td><button type="button" className="sales-order-id appearance-none border-0 bg-transparent p-0 font-mono font-semibold text-[#b9f06a] hover:underline" aria-expanded={expandedOrder === order.id}
                   onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{order.orderReference}</button>
                   <span className="sales-cell-detail">{formatDate(order.orderDate)}</span></td>
                 <td><span className="font-semibold">{product?.name ?? "Product unavailable"}</span>
@@ -367,7 +367,7 @@ export default function SalesPage() {
                   <span className="sales-cell-detail">Return / cancelled</span></> : <>
                   <span>{due ? "Awaiting payout" : "Not recorded"}</span><span className="sales-cell-detail">{due ? `Expected ${formatDate(due)}` : "No payout date"}</span>
                 </>}</td>
-                <td><button type="button" className={secondaryButtonClass} aria-expanded={expandedOrder === order.id}
+                <td><button type="button" className={`${secondaryButtonClass} sales-order-action !bg-[#b9f06a] !text-black`} aria-expanded={expandedOrder === order.id}
                   onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{expandedOrder === order.id ? "Close" : "Details"}</button></td>
               </tr>{expandedOrder === order.id ? <tr><td colSpan={7} className="p-0">
                 <OrderRegisterDetail state={state} order={order} />
@@ -384,7 +384,7 @@ export default function SalesPage() {
           </table>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#dce3e9] bg-[#f2f5f8] px-4 py-3 text-sm text-[#526578]">
             <span>Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, visibleOrders.length)} of {visibleOrders.length} orders</span>
-            <div className="flex gap-2">
+            <div className="sales-order-pagination flex gap-2">
               <button type="button" className={secondaryButtonClass} disabled={currentPage === 0} onClick={() => setOrderPage(currentPage - 1)}>Previous</button>
               <button type="button" className={secondaryButtonClass} disabled={currentPage >= lastPage} onClick={() => setOrderPage(currentPage + 1)}>Next</button>
             </div>
@@ -414,7 +414,7 @@ export default function SalesPage() {
           title="Sales documents"
           description="Every row is a document. A credit note is not a negative invoice hidden inside October."
           action={
-            <div className="flex max-w-full flex-wrap overflow-x-auto scrollbar-none rounded-lg border border-outline-variant bg-surface-container-low p-0.5">
+            <div className="sales-document-filters flex max-w-full flex-wrap gap-1 overflow-x-auto scrollbar-none rounded-lg border border-outline-variant bg-surface-container-low p-1">
               {(
                 [
                   ["all", "All"],
@@ -425,12 +425,13 @@ export default function SalesPage() {
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={filter === value}
                   onClick={() => {
                       setFilter(value);
                       setSalesTab(value === "invoice" ? "invoices" : value === "credit_note" ? "credit_notes" : "documents");
                     }}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors",
+                    "rounded-md px-3 py-2 text-[12px] font-bold transition-colors",
                     filter === value
                       ? "bg-surface-container-lowest text-on-surface shadow-sm"
                       : "text-on-surface-variant hover:text-on-surface",
@@ -1314,7 +1315,7 @@ function OrderActionsMenu({
   }
 
   return <>
-    <button type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>Actions</button>
+    <button type="button" className={`${secondaryButtonClass} sales-order-action !bg-[#b9f06a] !text-black`} onClick={() => setOpen(true)}>Actions</button>
     <Modal open={open} onClose={() => setOpen(false)} title={`Order ${order.orderReference}`} description={`${order.status.replaceAll("_", " ")} · ${order.platform}`} panelClassName="sales-actions-modal">
       <div className="grid gap-2">
         {actions.map((action) => <button key={action.status} type="button" className={secondaryButtonClass} onClick={() => { setOpen(false); onStatus(action.status); }}>{action.label}</button>)}

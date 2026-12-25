@@ -112,7 +112,7 @@ export function StatCard({
         <span className="text-[12px] leading-[18px] text-on-surface-variant">
           {label}
         </span>
-        <span className="flex size-8 items-center justify-center rounded-lg bg-surface-container-low text-primary">
+        <span className="stat-card-icon flex size-8 items-center justify-center rounded-lg bg-surface-container-low text-primary">
           <Icon className="size-4" aria-hidden />
         </span>
       </div>
@@ -263,10 +263,10 @@ export const labelClass =
   "mb-1.5 block text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant";
 
 export const primaryButtonClass =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-bold text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-bold text-black transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50";
 
 export const secondaryButtonClass =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 text-[14px] font-bold text-on-surface transition-colors hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#a3d94f] bg-primary px-4 text-[14px] font-bold text-black transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50";
 
 export const dangerButtonClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-error-container bg-error-container px-4 text-[14px] font-bold text-on-error-container transition-colors hover:bg-[#ffc9c4]";

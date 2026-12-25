@@ -228,7 +228,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   return <Link key={item.href} href={item.href} title={sidebarCollapsed ? item.label : undefined}
                     aria-label={sidebarCollapsed ? item.label : undefined} aria-current={isNavActive(item.href) ? "page" : undefined}
                     className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors",
-                      isNavActive(item.href) ? "bg-[#087c76] text-white" : "text-[#e1eaf0] hover:bg-white/10")}>
+                      isNavActive(item.href) ? "bg-[#b9f06a] text-black" : "text-[#e1eaf0] hover:bg-white/10")}>
                     <Icon className="size-4 shrink-0" aria-hidden />{!sidebarCollapsed ? item.label : null}
                   </Link>;
                 })}</div>

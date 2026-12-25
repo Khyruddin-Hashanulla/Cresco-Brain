@@ -140,10 +140,24 @@ export default function CalculatorPage() {
     </div> : null}
     {!validPrice ? <p role="alert" className="calculator-warning">Check the selling price and commission rate. These inputs do not produce a valid price estimate.</p> : null}
 
+    <section className="calculator-mrp-sticky" aria-label="Suggested MRP">
+      <div>
+        <h2>Suggested MRP</h2>
+        <p className="calculator-suggested" aria-live="polite"><TrendingUp className="size-5" aria-hidden /> {validPrice ? formatINR(suggestedGross) : "Unavailable"}</p>
+        <p className="text-xs text-on-surface-variant">GST-inclusive price based on the target profit.</p>
+      </div>
+      {validPrice ? <button type="button" className={secondaryButtonClass} onClick={() => setSellingPrice(suggestedGross.toFixed(2))}>Use suggested price</button> : null}
+    </section>
+    <section className="calculator-metrics" aria-label="Pricing results">
+      <Metric label="Expected profit" value={validPrice ? formatINR(profit) : "Unavailable"} tone={profit >= 0 ? "success" : "error"} detail="Per unit" />
+      <Metric label="Profit margin" value={validPrice ? formatPercent(margin) : "—"} detail="Of revenue excluding GST" />
+      <Metric label="Break-even price" value={validPrice ? formatINR(breakEvenGross) : "—"} detail="GST-inclusive" />
+    </section>
     <div className="calculator-layout">
       <Card>
         <CardHeader title="1. Product & cost inputs" description="Results update as you change the inputs." />
         <div className="calculator-inputs">
+          <h3 className="calculator-subheading">Product and selling price</h3>
           <div>
             <label className={labelClass} htmlFor="calc-product">Product selection</label>
             <select id="calc-product" className={inputClass} value={productId} onChange={event => {
@@ -177,6 +191,7 @@ export default function CalculatorPage() {
             </div>
           </div>
 
+          <h3 className="calculator-subheading">Sales tax and operating costs</h3>
           <NumberField id="calc-gst" label="Sales GST (%)" value={gstRate} onChange={setGstRate} placeholder={`Default: ${gstValue}%`} />
           <NumberField id="calc-packaging" label="Packaging (₹)" value={packaging} onChange={setPackaging} placeholder={`Default: ₹${packagingValue}`} />
           <NumberField id="calc-transport" label="Transport (₹)" value={transport} onChange={setTransport} placeholder={`Default: ₹${transportValue}`} />
@@ -189,6 +204,7 @@ export default function CalculatorPage() {
               <NumberField id="calc-fixed" label="Fixed / closing fee (₹)" value={fixedFee} onChange={setFixedFee} placeholder="Default: ₹0" />
             </div>
           </div>
+          <h3 className="calculator-subheading">Returns and profit target</h3>
           <NumberField id="calc-return" label="Expected return rate (%)" value={returnLoss} onChange={setReturnLoss} placeholder={`Default: ${returnLossValue}%`} hint={`Return charge: ${formatINR(returnChargeValue)} per return.`} />
           <div><label className={labelClass} htmlFor="calc-target-mode">Profit target type</label>
             <select id="calc-target-mode" className={inputClass} value={targetProfitMode} onChange={event => { setTargetProfitMode(event.target.value as "percent" | "amount"); setTargetProfit(""); }}>
@@ -201,11 +217,14 @@ export default function CalculatorPage() {
       </Card>
 
       <div className="space-y-4">
-        <div className="calculator-metrics">
-          <Metric label="Expected profit" value={validPrice ? formatINR(profit) : "Unavailable"} tone={profit >= 0 ? "success" : "error"} detail="Per unit" />
-          <Metric label="Profit margin" value={validPrice ? formatPercent(margin) : "—"} detail="Of revenue excluding GST" />
-          <Metric label="Break-even price" value={validPrice ? formatINR(breakEvenGross) : "—"} detail="GST-inclusive" />
-        </div>
+        <Card className="calculator-mrp-card">
+          <CardHeader title="Product pricing actions" />
+          <div className="space-y-3 p-4">
+            {validPrice ? <Link href={`/products?add=1&sell=${selectedGross.toFixed(2)}`} className={secondaryButtonClass}>Create product at selected price</Link> : null}
+            <p className="text-xs text-on-surface-variant">Product changes are saved only after confirming the product form.</p>
+            <Line label={`Potential profit on ${stock} units`} value={validPrice ? formatINR(potential) : "—"} strong />
+          </div>
+        </Card>
         <Card>
           <CardHeader title="2. Simple profit breakdown" description="Where the selected selling price goes." />
           <div className="calculator-breakdown">
@@ -216,18 +235,6 @@ export default function CalculatorPage() {
             {breakdown.slice(0, -1).map(item => <Line key={item.label} label={item.label} value={`− ${formatINR(item.value)}`} color={item.color} />)}
             <Line label="Estimated net profit" value={validPrice ? formatINR(profit) : "Unavailable"} strong />
             <p className="text-xs text-on-surface-variant">Profit as a share of customer price {formatPercent(grossMargin)}. Net revenue {formatINR(netRevenue)}.</p>
-          </div>
-        </Card>
-        <Card>
-          <CardHeader title="Suggested MRP" description="GST-inclusive price based on the target profit." />
-          <div className="space-y-3 p-4">
-            <p className="calculator-suggested"><TrendingUp className="size-5" aria-hidden /> {validPrice ? formatINR(suggestedGross) : "Unavailable"}</p>
-            {validPrice ? <div className="flex flex-wrap gap-2">
-              <button type="button" className={secondaryButtonClass} onClick={() => setSellingPrice(suggestedGross.toFixed(2))}>Use suggested price</button>
-              <Link href={`/products?add=1&sell=${selectedGross.toFixed(2)}`} className={secondaryButtonClass}>Create product at selected price</Link>
-            </div> : null}
-            <p className="text-xs text-on-surface-variant">Product changes are saved only after confirming the product form.</p>
-            <Line label={`Potential profit on ${stock} units`} value={validPrice ? formatINR(potential) : "—"} strong />
           </div>
         </Card>
         <Card>

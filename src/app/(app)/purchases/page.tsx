@@ -253,7 +253,7 @@ export default function PurchasesPage() {
         </div>
       ) : null}
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="purchase-stats grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total purchases" value={formatINR(totalPurchases)} detail={`${allPurchases.length} supplier bills · all dates`} icon={ReceiptText} tone="primary" />
         <StatCard label="Paid to suppliers" value={formatINR(paid)} detail={`${allPurchases.filter(p => purchaseBillStatus(state, p) === "paid").length} bills paid in full`} icon={CheckCircle2} tone="success" />
         <StatCard label="Unpaid / partial bills" value={`${allPurchases.filter(p => purchaseOutstanding(state, p) > 0).length} bills`} detail="Bills with an outstanding balance" icon={Clock3} tone="warning" />
