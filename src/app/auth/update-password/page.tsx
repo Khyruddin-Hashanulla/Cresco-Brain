@@ -136,7 +136,7 @@ export default function UpdatePasswordPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f4f7fa] px-4 py-10 text-[#192b39]">
+    <main className="account-theme flex min-h-screen items-center justify-center bg-[#f4f7fa] px-4 py-10 text-[#192b39]">
       <div className="w-full max-w-sm">
         <Link href="/" className="mb-4 inline-flex items-center gap-2.5 text-sm font-bold text-[#192b39]">
           <span className="flex size-7 items-center justify-center rounded-md bg-[#087c76] text-white"><WalletCards className="size-4" aria-hidden /></span>

@@ -66,7 +66,7 @@ export default function SignupPage() {
   };
 
   return (
-    <main className="min-h-svh bg-[#f4f7fa] text-[#192b39]">
+    <main className="account-theme min-h-svh bg-[#f4f7fa] text-[#192b39]">
       <div className="grid min-h-svh w-full bg-white lg:grid-cols-[.88fr_1.12fr]">
         <section className="flex flex-col justify-between bg-[#143449] px-6 py-7 text-white sm:px-10 sm:py-9 lg:px-12 lg:py-10">
           <div className="flex items-center justify-between gap-4">

@@ -161,7 +161,7 @@ export default function AcceptInvitePage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#e9eef2] p-3 text-[#192b39] sm:p-5 lg:p-7">
+    <main className="account-theme min-h-screen bg-[#e9eef2] p-3 text-[#192b39] sm:p-5 lg:p-7">
       <div className="mx-auto grid min-h-[calc(100svh-1.5rem)] max-w-[1440px] overflow-hidden rounded-2xl border border-[#dce3e9] bg-white shadow-[0_20px_65px_-40px_rgba(20,52,73,.4)] sm:min-h-[calc(100svh-2.5rem)] lg:min-h-[calc(100svh-3.5rem)] lg:grid-cols-[.88fr_1.12fr]">
         <section className="flex flex-col justify-between bg-[#143449] px-6 py-7 text-white sm:px-10 sm:py-9 lg:px-12 lg:py-10">
           <Link href="/" className="inline-flex items-center gap-2.5 self-start rounded-md text-sm font-bold text-white hover:text-[#b9e9df]">

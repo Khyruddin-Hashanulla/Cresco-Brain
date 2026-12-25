@@ -210,7 +210,7 @@ export default function OnboardingPage() {
   if (checking) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8f6] text-sm text-[#61746b]">Preparing your business profile…</main>;
 
   return (
-    <main className="min-h-screen bg-[#f3f6f9] text-[#19232e]">
+    <main className="account-theme min-h-screen bg-[#f3f6f9] text-[#19232e]">
       <header className="border-b border-[#dce5ef] bg-white">
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="Cresco Brain home" className="inline-flex items-center gap-3 text-lg font-bold tracking-tight text-[#19232e]">

@@ -6298,3 +6298,58 @@ html:has(.landing) {
   background-color: #d0f99a !important;
   color: #000000 !important;
 }
+
+.account-theme,
+.account-theme > div[class*="grid"],
+.account-theme section,
+.account-theme header,
+.account-theme section[class*="bg-white"] {
+  background: #102318 !important;
+  color: #edf4e9 !important;
+}
+.account-theme {
+  background: linear-gradient(135deg, #07100c, #172b1b) !important;
+}
+.account-theme :is(h1, h2, h3, label),
+.account-theme :is(h1, h2, h3, label)[class*="text-"] {
+  color: #f3f8f2 !important;
+}
+.account-theme :is(p, li, div, span)[class*="text-[#526"],
+.account-theme :is(p, li, div, span)[class*="text-[#617"] {
+  color: #c4d5c6 !important;
+}
+.account-theme a[class*="text-[#087c76]"],
+.account-theme a span[class*="text-[#087c76]"] {
+  color: #b9f06a !important;
+}
+.account-theme button[type="submit"] {
+  background: #b9f06a !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+}
+.account-theme button[type="submit"]:not(:disabled):hover {
+  background: #d0f99a !important;
+}
+.account-theme span[class*="bg-[#087c76]"]:has(> svg) {
+  background: #07100c !important;
+  color: #b9f06a !important;
+  border-radius: 10px !important;
+}
+.account-theme span[class*="bg-[#087c76]"]:has(> svg) > svg {
+  color: #b9f06a !important;
+  stroke: #b9f06a !important;
+}
+.account-theme :is(input, select, textarea) {
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+  border-color: #c6d2c3 !important;
+}
+.account-theme > div[class*="grid"] > section + section {
+  border-top: 1px solid #536b4b !important;
+}
+@media (min-width: 1024px) {
+  .account-theme > div[class*="grid"] > section + section {
+    border-top: 0 !important;
+    border-left: 2px solid #536b4b !important;
+  }
+}
