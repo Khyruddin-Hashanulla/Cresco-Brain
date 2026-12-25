@@ -1,0 +1,943 @@
+@layer light-theme {
+    html[data-theme="light"] .cresco-app-shell {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-sidebar {
+        background: #f9fbf6 !important
+    }
+    html[data-theme="light"] .cresco-app-shell .cresco-topbar {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell .cresco-topbar h1 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell .cresco-topbar p {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell .cresco-topbar button {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell .cresco-topbar button svg {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell .cresco-topbar [role="listbox"] {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .cresco-page-title,
+html[data-theme="light"] .cresco-app-shell main > .space-y-5 > div:first-child > div > h1,
+html[data-theme="light"] .cresco-app-shell main > .space-y-5 > div:first-child > h1 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .cresco-page-description,
+html[data-theme="light"] .cresco-app-shell main > .space-y-5 > div:first-child > div > p {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main > .space-y-5 > div:first-child > div > label {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-period-controls label,
+html[data-theme="light"] .cresco-app-shell main .sales-period-controls > span {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  :is(section, div, article)[class*="bg-white"]
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    p,
+    span,
+    small,
+    label,
+    dt,
+    dd,
+    td,
+    th,
+    strong,
+    a,
+    div:not([class*="bg-"])
+  ):not(button):not(button *):not(input):not(select):not(textarea):not(
+    [class*="success"]
+  ):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not(
+    [class*="bg-"]
+  ),
+html[data-theme="light"] .cresco-app-shell
+  main
+  :is(section, div, article)[class*="bg-surface"]
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    p,
+    span,
+    small,
+    label,
+    dt,
+    dd,
+    td,
+    th,
+    strong,
+    a,
+    div:not([class*="bg-"])
+  ):not(button):not(button *):not(input):not(select):not(textarea):not(
+    [class*="success"]
+  ):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not(
+    [class*="bg-"]
+  ),
+html[data-theme="light"] .cresco-app-shell
+  main
+  :is(section, div, article)[class*="bg-[#f2f5f8]"]
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    p,
+    span,
+    small,
+    label,
+    dt,
+    dd,
+    td,
+    th,
+    strong,
+    a,
+    div:not([class*="bg-"])
+  ):not(button):not(button *):not(input):not(select):not(textarea):not(
+    [class*="success"]
+  ):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not(
+    [class*="bg-"]
+  ),
+html[data-theme="light"] .cresco-app-shell
+  main
+  :is(section, div, article)[class*="bg-[#f3f6f8]"]
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    p,
+    span,
+    small,
+    label,
+    dt,
+    dd,
+    td,
+    th,
+    strong,
+    a,
+    div:not([class*="bg-"])
+  ):not(button):not(button *):not(input):not(select):not(textarea):not(
+    [class*="success"]
+  ):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not(
+    [class*="bg-"]
+  ),
+html[data-theme="light"] .cresco-app-shell
+  main
+  :is(
+    .sales-section > section,
+    .sales-summary > section,
+    .purchase-register > section,
+    .expenses-breakdown,
+    .imports-steps,
+    .market-banner,
+    .market-tile,
+    .market-note,
+    .calculator-group,
+    .ca-gst-total,
+    .ca-section-nav,
+    .team-access-workspace
+  )
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    p,
+    span,
+    small,
+    label,
+    dt,
+    dd,
+    td,
+    th,
+    strong,
+    a,
+    div:not([class*="bg-"])
+  ):not(button):not(button *):not(input):not(select):not(textarea):not(
+    [class*="success"]
+  ):not([class*="warning"]):not([class*="error"]):not([class*="status"]):not(
+    [class*="bg-"]
+  ) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  :is(
+    .sales-tabs,
+    .products-filters,
+    .purchase-pagination,
+    .products-pagination,
+    .expenses-pagination
+  ) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-tabs button {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-tabs button[aria-pressed="true"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-presets button:not(.active) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .dashboard-focus-cards .dashboard-focus-card {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .dashboard-focus-cards
+  .dashboard-focus-card
+  :is(h2, h3, p, span, small, summary, strong, td, th, dt, dd, a):not(
+    [class*="bg-"]
+  ) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .dashboard-focus-cards
+  .dashboard-focus-card
+  :is(h2, h3) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .dashboard-focus-cards
+  .dashboard-focus-card
+  [class*="bg-[#f2f5f8]"],
+html[data-theme="light"] .cresco-app-shell
+  main
+  .dashboard-focus-cards
+  .dashboard-focus-card
+  [class*="bg-surface"] {
+        background: #e8efe3 !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .dashboard-focus-cards
+  .dashboard-focus-card
+  a:not([class*="bg-"]) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  :is(.sales-focus-card, .sales-summary > section, .sales-section > section) {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  :is(.sales-focus-card, .sales-summary > section, .sales-section > section)
+  :is(h2, h3, p, span, small, summary, strong, td, th, dt, dd, a, label):not(
+    [class*="bg-"]
+  ):not([class*="sales-status"]) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  :is(.sales-focus-card, .sales-summary > section, .sales-section > section)
+  :is(h2, h3) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  .sales-section
+  > section
+  > div[class*="bg-white"] {
+        background: #e8efe3 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  .sales-section
+  table
+  tbody
+  td
+  button[class*="text-[#143449]"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-document-toggle,
+html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  .sales-section
+  .sales-document-toggle:hover,
+html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  .sales-section
+  .sales-document-toggle:focus-visible {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal > div:first-child {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .sales-app-modal > div:first-child :is(h2, p) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal > div:first-child h2 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal > div:first-child button {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal .sales-modal-summary,
+html[data-theme="light"] .sales-app-modal form > p.rounded-lg,
+html[data-theme="light"] .sales-app-modal
+  [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal .sales-modal-summary span {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-app-modal label,
+html[data-theme="light"] .sales-app-modal form p {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .sales-app-modal button[class*="bg-surface-container-lowest"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-actions-modal {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-actions-modal > div:first-child,
+html[data-theme="light"] .sales-actions-modal .sales-actions-modal-content {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .sales-actions-modal h2 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-actions-modal p {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .sales-actions-modal button {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace > :is(section, div) > section,
+html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-register > section {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace > div:first-child h1 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace > div:first-child p,
+html[data-theme="light"] .cresco-app-shell
+  main
+  .purchase-workspace
+  .purchase-register
+  > section
+  > div:first-child {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-tabs button {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .purchase-workspace
+  .purchase-tabs
+  button[aria-pressed="true"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-filters {
+        background: #e8efe3 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-filters label,
+html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-cell-detail {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-pagination {
+        background: #ffffff !important;
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .purchase-workspace .purchase-workspace-card,
+html[data-theme="light"] .cresco-app-shell
+  main
+  .purchase-workspace
+  [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal > div:first-child {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .purchase-app-modal > div:first-child :is(h2, p) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal > div:first-child h2 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal > div:first-child button {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal label,
+html[data-theme="light"] .purchase-app-modal form p {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .purchase-app-modal
+  form
+  [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-detail-metric {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-detail-metric > :first-child {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-detail-metric > p:nth-child(2) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal button[class*="bg-surface-container-lowest"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-line-card {
+        background: #e8efe3 !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-line-summary {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-line-summary strong {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-line-summary .purchase-line-total {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace :is(section.rounded-xl.border) {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace :is(h2, h3) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .products-workspace
+  :is(
+    .products-detail,
+    p.text-on-surface-variant,
+    span.text-on-surface-variant
+  ) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-filters {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .products-workspace
+  .products-filters
+  > label:not(.products-search) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-table tbody tr {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-table tbody tr:hover {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-table tbody td {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-table .products-detail {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .products-workspace .products-pagination {
+        background: #ffffff !important;
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .products-app-modal {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .products-app-modal > div:first-child {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .products-app-modal h2 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .products-app-modal p,
+html[data-theme="light"] .products-app-modal label {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .products-app-modal
+  [class*="bg-surface-container-low"]:not(input):not(select):not(button) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .products-app-modal button[class*="bg-surface-container-lowest"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace :is(section.rounded-xl.border) {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace :is(h2, h3) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-breakdown {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .expenses-workspace
+  .expenses-breakdown
+  :is(span, strong) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .expenses-workspace
+  .expenses-breakdown
+  .text-on-surface-variant {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-filters {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-filters > label {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-table tbody tr {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-table tbody tr:hover {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-table td {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-detail {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .expenses-workspace .expenses-pagination {
+        background: #ffffff !important;
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .expenses-app-modal {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .expenses-app-modal > div:first-child {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .expenses-app-modal h2 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .expenses-app-modal p,
+html[data-theme="light"] .expenses-app-modal label {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .expenses-app-modal button[class*="bg-surface-container-lowest"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace :is(section.rounded-xl.border) {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace :is(h2, h3) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-metric p {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-metric strong {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .imports-workspace
+  [class*="border-[#cfe3ff]"]
+  :is(h2, p) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace [class*="border-[#cfe3ff]"] h2 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-steps {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-step {
+        background: #e9f0e5 !important;
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-step span {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-step.current {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-toolbar {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-table thead,
+html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-table thead th {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-table tbody tr {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-table tbody tr:hover {
+        background: #e9f0e5 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .imports-workspace .imports-table td {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .imports-workspace
+  button[class*="bg-surface-container-lowest"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-order-actions {
+        background: #e8efe3 !important
+    }
+    html[data-theme="light"] body:has(.cresco-app-shell) {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-banner,
+html[data-theme="light"] .cresco-app-shell
+  main
+  .market-summary
+  section[class*="bg-surface-container-lowest"] {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-banner p {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-dates label {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary :is(.market-tile, .market-note) {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-metric {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-metric > div,
+html[data-theme="light"] .cresco-app-shell main .market-summary .market-metric > strong,
+html[data-theme="light"] .cresco-app-shell main .market-summary .market-metric p {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-metric .market-calculate {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .market-summary .market-table th {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  .sales-section
+  .text-\[\#24526f\]:not([class*="bg-"]),
+html[data-theme="light"] .cresco-app-shell
+  main
+  .sales-workspace
+  .sales-section
+  .text-\[\#003352\]:not([class*="bg-"]) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-report-metric {
+        background: #e8efe3 !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .calculator-workspace
+  :is(section, div)[class*="bg-surface-container-lowest"],
+html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-metric {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace :is(h2, h3, label) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-group {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-hint,
+html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-metric :is(p, span) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-tip,
+html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-tip * {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-warning {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-line {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-line b,
+html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-line.strong {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .calculator-workspace .calculator-suggested {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .calculator-mrp-sticky {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .ca-coming-soon {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .ca-coming-soon h1 {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .ca-coming-soon > p:not(.ca-coming-soon-status) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .ca-coming-soon-status {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .settings-workspace
+  :is(section[class*="bg-surface-container-lowest"], .settings-section-nav) {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace :is(h2, h3, h4, label) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .settings-workspace
+  :is(p, small, .text-on-surface-variant) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-overview-row {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-overview-row small {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-overview-row b {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace table td {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace [class*="bg-primary/5"],
+html[data-theme="light"] .cresco-app-shell main .settings-workspace [class*="bg-primary/10"],
+html[data-theme="light"] .cresco-app-shell main .settings-workspace [class*="bg-surface-container-low"] {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .settings-workspace
+  [class*="bg-primary/5"]
+  :is(p, span, strong),
+html[data-theme="light"] .cresco-app-shell
+  main
+  .settings-workspace
+  [class*="bg-primary/10"]
+  :is(p, span, strong) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace [class*="text-primary"] {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .settings-workspace
+  [class*="bg-surface-container-low"]
+  :is(p, span) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-section-nav a {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-role-active {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-role-active > div > span {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-role-active > p {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .settings-audit-scroll-note {
+        background: #e9f0e5 !important;
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .settings-workspace .settings-overview-row:hover,
+html[data-theme="light"] .cresco-app-shell
+  main
+  .settings-workspace
+  .settings-overview-row:focus-visible {
+        background: #ffffff !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-access-intro,
+html[data-theme="light"] .cresco-app-shell main .team-access-page .team-role-card,
+html[data-theme="light"] .cresco-app-shell main .team-access-page .team-access-demo-note,
+html[data-theme="light"] .cresco-app-shell main .team-access-page .team-directory > section {
+        background: #ffffff !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page :is(h2, h3) {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell
+  main
+  .team-access-page
+  :is(
+    .team-access-intro p,
+    .team-role-description,
+    .team-access-demo-note > p,
+    .team-access-footnote
+  ) {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-access-workspace {
+        background: #e9f0e5 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-role-description svg {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-members-table thead {
+        background: #e8efe3 !important;
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-members-table td {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-invite-status {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-members-table td strong {
+        color: #24392b !important
+    }
+    html[data-theme="light"] .cresco-app-shell main .team-access-page .team-members-table td small {
+        color: #435b48 !important
+    }
+    html[data-theme="light"] .team-access-page {
+        color: #24392b !important
+    }
+}
+
+@layer light-theme {
+  html[data-theme="light"] .account-theme {
+    background: #f2f5ef !important;
+    color: #17271d !important;
+  }
+  html[data-theme="light"] .account-theme section[class*="bg-[#143449]"] {
+    background: #e6efdf !important;
+    color: #17271d !important;
+  }
+  html[data-theme="light"] .account-theme section[class*="bg-[#143449]"] :is(p, li, h1, h2, a, ul) {
+    color: #304935 !important;
+  }
+  html[data-theme="light"] .account-theme section[class*="bg-[#143449]"] [class*="bg-white/5"] {
+    background: #f5f8f1 !important;
+    border-color: #c6d5bf !important;
+  }
+  html[data-theme="light"] .account-theme span[class*="bg-[#087c76]"],
+  html[data-theme="light"] .account-theme button[type="submit"] {
+    background: #b9f06a !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+  }
+  html[data-theme="light"] .account-theme button[type="submit"] * {
+    color: #000000 !important;
+  }
+  html[data-theme="light"] .account-theme [class*="text-[#087c76]"] {
+    color: #355b25 !important;
+  }
+  html[data-theme="light"] .account-theme span[class*="bg-[#087c76]"] {
+    color: #000000 !important;
+  }
+  html[data-theme="light"] :is(.sales-app-modal, .purchase-app-modal, .products-app-modal, .expenses-app-modal, .sales-actions-modal) {
+    color: #24392b !important;
+    border-color: #ccd8c6 !important;
+  }
+}
+
+@layer light-theme {
+  html[data-theme="light"] .cresco-app-shell .purchase-workspace .purchase-ca-handoff {
+    background: #ffffff !important;
+    border-color: #ccd8c6 !important;
+    color: #17271d !important;
+  }
+  html[data-theme="light"] .cresco-app-shell .purchase-workspace .purchase-ca-handoff .purchase-ca-handoff-tile {
+    background: #f2f6ee !important;
+    border-color: #ccd8c6 !important;
+    color: #17271d !important;
+  }
+  html[data-theme="light"] .cresco-app-shell .purchase-workspace .purchase-ca-handoff .purchase-ca-handoff-tile[data-needs-reference="true"] {
+    background: #fff3d6 !important;
+    border-color: #e3c78b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell .purchase-workspace .purchase-ca-handoff :is(h2, p) {
+    color: #24392b !important;
+  }
+}

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./light-surfaces.css";
 import { DemoProvider } from "@/components/demo-provider";
+import { PublicThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = {
   title: "Cresco Brain",
@@ -13,9 +15,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className="h-full antialiased"
+      suppressHydrationWarning
     >
+      <head><script dangerouslySetInnerHTML={{ __html: `try{document.documentElement.dataset.theme=localStorage.getItem('cresco-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}` }} /></head>
       <body className="min-h-full bg-background font-body text-on-surface">
-        <DemoProvider>{children}</DemoProvider>
+        <DemoProvider>{children}<PublicThemeToggle /></DemoProvider>
       </body>
     </html>
   );

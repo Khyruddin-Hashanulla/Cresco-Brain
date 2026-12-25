@@ -34,6 +34,7 @@ import type { Role } from "@/lib/types";
 import { useDemo } from "@/components/demo-provider";
 import { Badge, primaryButtonClass } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 type NavItem = {
   href: string;
@@ -269,6 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              <ThemeToggle />
               <div className="relative hidden sm:block">
                 {state.workspace.isDemo ? <>
                   <button

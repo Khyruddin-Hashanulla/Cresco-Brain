@@ -504,14 +504,14 @@ export default function PurchasesPage() {
             </div>
           </Card>
         ) : (
-          <Card className="h-full">
+          <Card className="purchase-ca-handoff h-full">
             <CardHeader title="CA handoff" description="Purchase records and payment references for input tax credit review." />
             <div className="grid gap-3 p-5 sm:grid-cols-2">
-              <div className="rounded-lg border border-outline-variant bg-surface-container-low/50 p-4">
+              <div className="purchase-ca-handoff-tile rounded-lg border border-outline-variant bg-surface-container-low/50 p-4">
                 <p className="text-xs font-semibold text-on-surface-variant">Supplier bills in this register</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{allPurchases.length}</p>
               </div>
-              <div className={`rounded-lg border p-4 ${billsMissingReference ? "border-warning-container bg-warning-container/40" : "border-outline-variant bg-surface-container-low/50"}`}>
+              <div data-needs-reference={Boolean(billsMissingReference)} className={`purchase-ca-handoff-tile rounded-lg border p-4 ${billsMissingReference ? "border-warning-container bg-warning-container/40" : "border-outline-variant bg-surface-container-low/50"}`}>
                 <p className="text-xs font-semibold text-on-surface-variant">Bills needing reference</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-on-surface">{billsMissingReference}</p>
               </div>
