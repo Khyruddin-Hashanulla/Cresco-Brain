@@ -1,8 +1,16 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight, FlaskConical } from "lucide-react";
-import { Card } from "@/components/ui";
+import { useDemo } from "@/components/demo-provider";
+import { AccessDenied, Card } from "@/components/ui";
+import { can, ROLE_LABELS } from "@/lib/permissions";
 
 export default function CaPackComingSoon() {
+  const { state } = useDemo();
+  if (!can(state.role, "view:ca")) {
+    return <div className="px-4 py-10"><AccessDenied role={ROLE_LABELS[state.role]} /></div>;
+  }
   return (
     <div className="flex min-h-[min(70vh,720px)] items-center justify-center px-4 py-10">
       <Card className="ca-coming-soon w-full max-w-2xl p-7 text-center sm:p-10">

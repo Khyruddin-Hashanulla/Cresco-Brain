@@ -143,7 +143,7 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="cresco-page-header flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="cresco-page-header flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
       <div className="min-w-0">
         {eyebrow ? (
           <p className="mb-1 font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-primary">
@@ -157,7 +157,7 @@ export function PageHeader({
           {description}
         </p>
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
+      {actions ? <div className="flex min-w-0 flex-wrap gap-2 xl:justify-end">{actions}</div> : null}
     </div>
   );
 }
@@ -248,9 +248,9 @@ export function AccessDenied({ role }: { role: string }) {
         This view is restricted
       </h1>
       <p className="mt-2 text-[14px] leading-5 text-on-surface-variant">
-        The current demo role is <strong>{role}</strong>. Switch to the owner or CA
-        role to review this section. Restricted access is part of the permission
-        model, not a missing page.
+        The current demo role is <strong>{role}</strong>. This section is not available
+        for that role. Use the role switcher to choose a role that has access.
+        Restricted access is part of the permission model, not a missing page.
       </p>
     </Card>
   );

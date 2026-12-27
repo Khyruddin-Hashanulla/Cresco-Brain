@@ -361,6 +361,8 @@ export async function loadLiveState(
     orderDate: String(document.order_date ?? document.document_date),
     platform: platform(document.platform),
     customerState: String(document.customer_state ?? ""),
+    buyerType: (document.buyer_type === "b2b" || document.buyer_type === "b2c") ? document.buyer_type : "unknown",
+    buyerGstin: document.buyer_gstin ? String(document.buyer_gstin) : undefined,
     placeOfSupplyCode: String(document.place_of_supply_code ?? ""),
     taxType: String(document.tax_type ?? "igst") as SaleDocument["taxType"],
     status: String(document.status ?? "issued") as SaleDocument["status"],

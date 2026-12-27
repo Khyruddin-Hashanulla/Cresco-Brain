@@ -141,7 +141,7 @@ function roleOptions(): Role[] {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, hydrated, connectionStatus, connectionError, setRole, resetDemo, signOut } = useDemo();
+  const { state, hydrated, connectionStatus, connectionError, persistenceError, setRole, resetDemo, signOut } = useDemo();
   const [moreOpen, setMoreOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -354,6 +354,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {connectionError && connectionStatus === "live" ? (
             <div className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[12px] leading-5 text-red-800" role="alert">
               Supabase could not save the latest change: {connectionError}. Refresh after resolving this error to load the last saved data.
+            </div>
+          ) : null}
+          {persistenceError && connectionStatus === "demo" ? (
+            <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[12px] leading-5 text-amber-900" role="alert">
+              {persistenceError}
             </div>
           ) : null}
           {children}

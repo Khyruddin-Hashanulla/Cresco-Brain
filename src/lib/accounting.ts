@@ -71,6 +71,8 @@ export function splitInclusive(
 export function makeSaleLine(input: {
   id: string;
   product: Product;
+  description?: string;
+  hsn?: string;
   qty: number;
   gross: number;
   lineGross?: number;
@@ -88,8 +90,8 @@ export function makeSaleLine(input: {
   return {
     id: input.id,
     productId: input.product.id,
-    description: input.product.name,
-    hsn: input.product.hsn,
+    description: input.description?.trim() || input.product.name,
+    hsn: input.hsn?.trim() || input.product.hsn,
     qty: input.qty,
     gross: round2(lineGross),
     discount: round2(input.discount || 0),
@@ -247,19 +249,17 @@ function hasLifecycleOrderShipped(order: DemoState["orders"][number]) {
   return order.status !== "ordered" && order.status !== "cancelled" || Boolean(order.shippedDate) || order.events.some((event) => event.status === "shipped");
 }
 
-function hasIssuedOrderInvoice(state: DemoState, order: DemoState["orders"][number]) {
-  return state.saleDocuments.some(
-    (document) =>
-      document.type === "invoice" &&
-      document.status === "issued" &&
-      document.platform === order.platform &&
-      Boolean(order.orderReference.trim()) && document.orderId.trim().toLowerCase() === order.orderReference.trim().toLowerCase(),
-  );
+function orderReferenceKey(platform: string, reference: string) {
+  return JSON.stringify([platform, reference.trim().toLowerCase()]);
 }
 
 export function getMarketplaceSoldUnitsForProduct(state: DemoState, productId: string) {
+  const invoiced = new Set(state.saleDocuments
+    .filter(d => d.type === "invoice" && d.status === "issued" && d.orderId.trim())
+    .map(d => orderReferenceKey(d.platform, d.orderId)));
   return state.orders.reduce((total, order) => {
-    if (order.productId !== productId || !hasLifecycleOrderShipped(order) || hasIssuedOrderInvoice(state, order)) return total;
+    if (order.productId !== productId || !hasLifecycleOrderShipped(order) ||
+      (order.orderReference.trim() && invoiced.has(orderReferenceKey(order.platform, order.orderReference)))) return total;
     return total + order.quantity;
   }, 0);
 }
@@ -309,6 +309,30 @@ export function getStockForProduct(state: DemoState, productId: string) {
     0,
   );
   return purchased - sold - marketplaceSold + adjusted;
+}
+
+function stockBalances(state: DemoState) {
+  const balances = new Map<string, number>();
+  const add = (id: string, quantity: number) => balances.set(id, (balances.get(id) ?? 0) + quantity);
+  for (const purchase of state.purchases) for (const line of purchase.lines) add(line.productId, line.qty);
+  const invoiced = new Set<string>();
+  for (const document of state.saleDocuments) {
+    if (document.status !== "issued") continue;
+    if (document.type === "invoice") {
+      if (document.orderId.trim()) invoiced.add(orderReferenceKey(document.platform, document.orderId));
+      for (const line of document.lines) add(line.productId, -line.qty);
+    } else if (document.stockReturnStatus === "received") {
+      for (const line of document.lines) add(line.productId, line.qty);
+    }
+  }
+  for (const order of state.orders) {
+    if (hasLifecycleOrderShipped(order) &&
+      (!order.orderReference.trim() || !invoiced.has(orderReferenceKey(order.platform, order.orderReference)))) {
+      add(order.productId, -order.quantity);
+    }
+  }
+  for (const adjustment of state.inventoryAdjustments ?? []) add(adjustment.productId, adjustment.quantityDelta);
+  return balances;
 }
 
 export function getAverageRecordedUnitCost(state: DemoState, productId: string, asOfDate?: string) {
@@ -469,14 +493,15 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
   );
   const invoices = documents.filter((document) => document.type === "invoice");
   const marketplace = marketplaceCashReceipts(state, "0001-01-01", through);
-  const invoiceCash = sum(
-    invoices
-      .filter((document) => document.paymentStatus === "paid" && !state.orders.some((order) =>
-        marketplace.covered.has(order.id) || (order.paidDate && isValidIsoDate(order.paidDate) && order.receivedAmount != null)
-          ? document.platform === order.platform && Boolean(document.orderId.trim()) && document.orderId.trim().toLowerCase() === order.orderReference.trim().toLowerCase()
-          : false))
-      .map((document) => documentTotals(document).total),
-  );
+  const receivedReferences = new Set(state.orders
+    .filter(order => marketplace.covered.has(order.id) ||
+      (order.paidDate && isValidIsoDate(order.paidDate) && order.receivedAmount != null))
+    .filter(order => order.orderReference.trim())
+    .map(order => orderReferenceKey(order.platform, order.orderReference)));
+  const invoiceCash = sum(invoices
+    .filter(document => document.paymentStatus === "paid" &&
+      (!document.orderId.trim() || !receivedReferences.has(orderReferenceKey(document.platform, document.orderId))))
+    .map(document => documentTotals(document).total));
   const cashIn = round2(invoiceCash + marketplace.total);
   const documentRefunds = sum(
     state.saleDocuments
@@ -485,15 +510,16 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
       .map((document) => documentTotals(document).total),
   );
   const refunds = round2(documentRefunds + orderRefunds(state, "0001-01-01", through));
-  const cashPurchases = sum(
-    state.purchases
-      .map((purchase) => round2(
-        (isValidIsoDate(purchase.date) && purchase.date <= through ? purchaseLegacyPaid(purchase) : 0) +
-        (state.purchasePayments ?? [])
-          .filter((payment) => payment.purchaseId === purchase.id && payment.status === "posted" && isValidIsoDate(payment.paymentDate) && payment.paymentDate <= through)
-          .reduce((total, payment) => total + payment.amount, 0),
-      )),
-  );
+  const paidByPurchase = new Map<string, number>();
+  for (const payment of state.purchasePayments ?? []) {
+    if (payment.status === "posted" && isValidIsoDate(payment.paymentDate) && payment.paymentDate <= through) {
+      paidByPurchase.set(payment.purchaseId, (paidByPurchase.get(payment.purchaseId) ?? 0) + payment.amount);
+    }
+  }
+  const cashPurchases = sum(state.purchases.map(purchase => round2(
+    (isValidIsoDate(purchase.date) && purchase.date <= through ? purchaseLegacyPaid(purchase) : 0) +
+    (paidByPurchase.get(purchase.id) ?? 0),
+  )));
   const expenses = sum(
     state.expenses
       .filter((expense) => isValidIsoDate(expense.date) && expense.date <= through)
@@ -559,7 +585,7 @@ export function formatMonth(value: string) {
   return date.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
 
-function paidOrderSales(state: DemoState, from: string, to: string) {
+function paidOrderSales(state: DemoState, from: string, to: string, unitCost: (id: string, date?: string) => number) {
   const reference = (value: string) => value.trim().toLowerCase();
   const keyFor = (platform: string, value: string) => `${platform}:${reference(value)}`;
   const issuedDocuments = state.saleDocuments.filter((document) => document.status === "issued");
@@ -573,6 +599,20 @@ function paidOrderSales(state: DemoState, from: string, to: string) {
   const creditNoteIds = new Set(
     issuedDocuments.filter((document) => document.type === "credit_note").map((document) => document.id),
   );
+  const creditsByOriginal = new Map<string, SaleDocument>();
+  const creditsByReference = new Map<string, SaleDocument>();
+  const creditsById = new Map<string, SaleDocument>();
+  const creditIndex = new Map<string, number>();
+  issuedDocuments.forEach((document, index) => {
+    if (document.type !== "credit_note") return;
+    creditIndex.set(document.id, index);
+    creditsById.set(document.id, document);
+    if (document.originalDocumentId && !creditsByOriginal.has(document.originalDocumentId)) {
+      creditsByOriginal.set(document.originalDocumentId, document);
+    }
+    const key = keyFor(document.platform, document.orderId);
+    if (!creditsByReference.has(key)) creditsByReference.set(key, document);
+  });
   const seen = new Set<string>();
   let sales = 0;
   let returns = 0;
@@ -592,9 +632,9 @@ function paidOrderSales(state: DemoState, from: string, to: string) {
     seen.add(key);
     const invoice = invoicesByReference.get(key);
     if (invoice) {
-      const credit = issuedDocuments.find((document) => document.type === "credit_note" &&
-        (document.originalDocumentId === invoice.id || document.id === order.creditNoteId ||
-          keyFor(document.platform, document.orderId) === key));
+      const credit = [creditsByOriginal.get(invoice.id), creditsById.get(order.creditNoteId ?? ""), creditsByReference.get(key)]
+        .filter((document): document is SaleDocument => Boolean(document))
+        .sort((a, b) => (creditIndex.get(a.id) ?? 0) - (creditIndex.get(b.id) ?? 0))[0];
       const returned = order.events.find((event) => event.status === "return_customer" || event.status === "return_rto");
       if (returned && !credit && isDateInPeriod(returned.eventDate, from, to)) {
         const totals = documentTotals(invoice);
@@ -606,7 +646,7 @@ function paidOrderSales(state: DemoState, from: string, to: string) {
       if (order.returnResellable === true && order.returnReceivedDate &&
           isDateInPeriod(order.returnReceivedDate, from, to) && credit?.stockReturnStatus !== "received") {
         restoredCost += invoice.lines.reduce((total, line) =>
-          total + getAverageRecordedUnitCost(state, line.productId, invoice.documentDate) * line.qty, 0);
+          total + unitCost(line.productId, invoice.documentDate) * line.qty, 0);
       }
       continue;
     }
@@ -619,7 +659,7 @@ function paidOrderSales(state: DemoState, from: string, to: string) {
     const product = getProduct(state, order.productId);
     const validRate = product && Number.isFinite(product.gstRate) && product.gstRate >= 0 && product.gstRate <= 1;
     const taxable = validRate ? splitInclusive(orderValue, 0, product.gstRate, "igst").taxable : 0;
-    const cost = product ? getAverageRecordedUnitCost(state, product.id, order.orderDate) * order.quantity : 0;
+    const cost = product ? unitCost(product.id, order.orderDate) * order.quantity : 0;
     if (isDateInPeriod(order.paidDate, from, to)) {
       sales += orderValue;
       orderCount += 1;
@@ -686,7 +726,18 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
   );
 
   const netSales = round2(invoiceTotals.total - creditTotals.total);
-  const paidOrders = paidOrderSales(state, from, to);
+  const productsById = new Map(state.products.map(product => [product.id, product]));
+  const documentsById = new Map(state.saleDocuments.map(document => [document.id, document]));
+  const costCache = new Map<string, number>();
+  const unitCost = (id: string, date?: string) => {
+    const key = JSON.stringify([id, date ?? ""]);
+    const cached = costCache.get(key);
+    if (cached != null) return cached;
+    const cost = getAverageRecordedUnitCost(state, id, date);
+    costCache.set(key, cost);
+    return cost;
+  };
+  const paidOrders = paidOrderSales(state, from, to, unitCost);
   const netTaxable = round2(invoiceTotals.taxable - creditTotals.taxable);
   const netTax = round2(invoiceTotals.tax - creditTotals.tax);
 
@@ -710,16 +761,16 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
   const estimatedCogs = round2(sum(
     invoices.flatMap((document) =>
       document.lines.map((line) => {
-        const product = getProduct(state, line.productId);
-        return (product ? getAverageRecordedUnitCost(state, product.id, document.documentDate) : 0) * line.qty;
+        const product = productsById.get(line.productId);
+        return (product ? unitCost(product.id, document.documentDate) : 0) * line.qty;
       }),
     ),
   ) - sum(
     receivedCredits.flatMap((document) => {
-      const originalDate = state.saleDocuments.find((original) => original.id === document.originalDocumentId)?.documentDate ?? document.documentDate;
+      const originalDate = documentsById.get(document.originalDocumentId ?? "")?.documentDate ?? document.documentDate;
       return document.lines.map((line) => {
-          const product = getProduct(state, line.productId);
-          return (product ? getAverageRecordedUnitCost(state, product.id, originalDate) : 0) * line.qty;
+          const product = productsById.get(line.productId);
+          return (product ? unitCost(product.id, originalDate) : 0) * line.qty;
         });
     }),
   ));
@@ -728,16 +779,17 @@ export function computeDashboard(state: DemoState, from: string, to: string) {
   const managementProfit = round2(managementTaxable - managementCogs - paidOrders.rtoWriteoffs - expenses);
 
   const activeProducts = state.products.filter((product) => product.status === "active");
+  const balances = stockBalances(state);
 
   const lowStock = activeProducts
     .map((product) => {
-      const current = getStockForProduct(state, product.id);
+      const current = (balances.get(product.id) ?? 0);
       return { product, current, status: productStockStatus(product, current) };
     })
     .filter((item) => item.status !== "In stock");
 
   const stockValue = sum(
-    activeProducts.map((product) => getStockForProduct(state, product.id) * getAverageRecordedUnitCost(state, product.id)),
+    activeProducts.map((product) => (balances.get(product.id) ?? 0) * unitCost(product.id)),
   );
 
   return {

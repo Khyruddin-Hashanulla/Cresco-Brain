@@ -22,7 +22,9 @@ export function hasSupabaseEnv() {
 
 export function isDemoMode() {
   const flag = process.env.NEXT_PUBLIC_DEMO_MODE?.trim().toLowerCase();
-  return flag !== "false" || !hasSupabaseEnv();
+  if (flag === "true") return true;
+  if (flag === "false") return false;
+  return !hasSupabaseEnv();
 }
 
 export function getSiteUrl() {

@@ -240,11 +240,11 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                   <Field label="Platform support" value="Contact your Cresco administrator" />
                 </div>
                 {state.workspace.isDemo ? <div className="border-t border-outline-variant px-5 py-3">
-                  <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3 py-2 text-[11px] leading-4 text-on-warning-container">
+                  {state.workspace.capital !== 13000 ? <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3 py-2 text-[11px] leading-4 text-on-warning-container">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                     Capital is {formatINR(state.workspace.capital)} here, but the workbook shows
                     ₹13,000 opening cash. Reconcile before importing real books.
-                  </div>
+                  </div> : null}
                   {canManage ? (
                     <form
                       className="mt-3 space-y-2"

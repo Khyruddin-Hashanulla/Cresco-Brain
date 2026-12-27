@@ -1,7 +1,10 @@
+import { validateBuyer } from "./buyer-classification.ts";
 import { isValidIsoDate } from "./accounting.ts";
 import type { DemoState, LifecycleOrder, Platform, SaleDocument, StockReturnStatus, TaxType } from "./types";
 
 export type NewSaleInput = {
+  buyerType?: import("./types").BuyerType;
+  buyerGstin?: string;
   productId: string;
   qty: number;
   gross: number;
@@ -26,6 +29,8 @@ export function validateNewSale(
   input: NewSaleInput,
   state: Pick<DemoState, "products" | "saleDocuments" | "orders">,
 ): string | null {
+  const buyerError = validateBuyer(input.buyerType, input.buyerGstin);
+  if (buyerError) return buyerError;
   if (!input.documentNumber.trim() || input.documentNumber.trim().length > 160) {
     return "Enter the invoice number shown on the actual invoice.";
   }

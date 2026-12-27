@@ -1357,6 +1357,8 @@ function SaleModal({
   const [taxPercent, setTaxPercent] = useState(String(Number(((initialProduct?.gstRate || 0) * 100).toFixed(4))));
   const [platform, setPlatform] = useState<Platform>(initialOrder?.platform ?? "Meesho");
   const [customerState, setCustomerState] = useState(initialOrder?.customerState ?? "");
+  const [buyerType, setBuyerType] = useState<import("@/lib/types").BuyerType>("unknown");
+  const [buyerGstin, setBuyerGstin] = useState("");
   const [placeCode, setPlaceCode] = useState(initialOrder?.placeOfSupplyCode ?? "");
   const [documentDate, setDocumentDate] = useState(initialDate);
   const [documentNumber, setDocumentNumber] = useState("");
@@ -1413,7 +1415,7 @@ function SaleModal({
         event.preventDefault();
         const result = onSave({
           orderId, productId, qty: Number(qty), gross: Number(gross), discount: Number(discount),
-          hsn, taxRate: Number(taxPercent) / 100, platform, customerState, placeOfSupplyCode: placeCode, taxType, documentDate, documentNumber, paymentStatus,
+          hsn, taxRate: Number(taxPercent) / 100, platform, customerState, buyerType, buyerGstin, placeOfSupplyCode: placeCode, taxType, documentDate, documentNumber, paymentStatus,
         });
         if (result) setError(result);
       }}>
@@ -1521,6 +1523,17 @@ function SaleModal({
               </select>
             </>}
           </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><label className={labelClass} htmlFor="sale-buyer-type">Buyer classification</label>
+            <select id="sale-buyer-type" className={inputClass} value={buyerType} onChange={event => { setBuyerType(event.target.value as typeof buyerType); setBuyerGstin(""); }}>
+              <option value="unknown">Not yet classified</option><option value="b2c">B2C</option><option value="b2b">B2B</option>
+            </select>
+          </div>
+          {buyerType === "b2b" ? <div><label className={labelClass} htmlFor="sale-buyer-gstin">Buyer GSTIN</label>
+            <input id="sale-buyer-gstin" className={inputClass} value={buyerGstin} required maxLength={15}
+              onChange={event => setBuyerGstin(event.target.value.toUpperCase())} />
+          </div> : null}
         </div>
         {isMarketplacePlatform(platform) ? <p className="text-xs text-on-surface-variant">Record actual marketplace payouts in Marketplace orders. Linking an invoice does not record a payout.</p> : null}
         {selected && preview && /^\d{2}$/.test(placeCode.trim()) ? <div className="rounded-lg border border-outline-variant bg-surface-container-low p-3 text-sm">

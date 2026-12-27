@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { CaPackSection, CaPeriodMode } from "@/lib/ca-pack-period";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -45,11 +46,10 @@ import { Gstr1DocumentSeries } from "@/components/gstr1-document-series";
 import { Gstr1B2csDraft } from "@/components/gstr1-b2cs-draft";
 import { Gstr1MarketplaceReview } from "@/components/gstr1-marketplace-review";
 import { buildCaWorkingPaper } from "@/lib/ca-working-paper";
+import { businessReadiness } from "@/lib/business-readiness";
+import { BuyerReview } from "@/components/buyer-review";
 import { CaCloseWorkflow } from "@/components/ca-close-workflow";
 
-export type CaPackSection = "overview" | "gst-summary" | "sales-documents" | "purchase-gst" | "reconciliation" | "filing-review" | "exports";
-
-export type CaPeriodMode = "month" | "quarter" | "year" | "custom";
 
 export default function CaPackView({ section, initialMode = "month", initialFrom = "", initialTo = "" }: {
   section: CaPackSection;
@@ -58,6 +58,7 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
   initialTo?: string;
 }) {
   const { state, recordAudit } = useDemo();
+  const [documentPage, setDocumentPage] = useState(0);
   const [periodMode, setPeriodMode] = useState<CaPeriodMode>(initialMode);
   const [selectedMonth, setSelectedMonth] = useState(initialFrom.slice(0, 7));
   const [selectedQuarter, setSelectedQuarter] = useState(initialFrom.slice(0, 7));
@@ -135,16 +136,25 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
   const documents = [...dashboard.documents].sort((a, b) =>
     b.documentDate.localeCompare(a.documentDate),
   );
-  const rowsNeedingMapping = state.importRows.filter((row) => row.status === "needs_review").length;
-  const purchasesMissingEvidence = state.purchases.filter((purchase) =>
+  const documentPageSize = 50;
+  const lastDocumentPage = Math.max(0, Math.ceil(documents.length / documentPageSize) - 1);
+  const currentDocumentPage = Math.min(documentPage, lastDocumentPage);
+  const visibleDocuments = documents.slice(currentDocumentPage * documentPageSize, (currentDocumentPage + 1) * documentPageSize);
+  const periodPurchases = state.purchases.filter(p => p.date >= from && p.date <= to);
+  const periodExpenses = state.expenses.filter(e => e.date >= from && e.date <= to);
+  const rowsNeedingMapping = state.importRows.filter(row => {
+    const date = row.documentDate ?? row.orderDate;
+    return row.status === "needs_review" && Boolean(date && date >= from && date <= to);
+  }).length;
+  const purchasesMissingEvidence = periodPurchases.filter((purchase) =>
     !purchase.invoiceNo.trim() || purchase.invoiceNo.trim().toLowerCase() === "nil" ||
     !state.suppliers.some((supplier) => supplier.id === purchase.supplierId && supplier.name.trim()),
   ).length;
-  const taxTreatmentMismatchCount = state.saleDocuments.filter((document) =>
+  const taxTreatmentMismatchCount = documents.filter((document) =>
     document.status === "issued" && document.taxType !== "exempt" &&
     document.taxType !== (document.placeOfSupplyCode.trim().padStart(2, "0") === state.workspace.stateCode.trim().padStart(2, "0") ? "cgst_sgst" : "igst"),
   ).length;
-  const documentsMissingPlaceOfSupply = state.saleDocuments.filter((document) =>
+  const documentsMissingPlaceOfSupply = documents.filter((document) =>
     document.status === "issued" && document.taxType !== "exempt" && !document.placeOfSupplyCode.trim(),
   ).length;
   const lifecycleOrders = state.orders.filter(order => order.orderDate >= from && order.orderDate <= to);
@@ -155,7 +165,8 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
 
   const periodKey = `${from}__${to}`;
   const workingPaper = buildCaWorkingPaper(state, from, to);
-  const reviewCount = workingPaper.issues.length;
+  const exceptions = businessReadiness(state, from, to);
+  const reviewCount = workingPaper.issues.length + exceptions.length;
   const outputGst = round2(dashboard.netTax);
   const inputGstMismatch = recordedPurchaseGst > 0;
   const exportWorkingPaper = () => {
@@ -172,11 +183,12 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
       [],
       ["Review items"],
       ...workingPaper.issues.map(issue => [issue]),
+      ...exceptions.map(issue => [issue.title, issue.detail]),
       [],
       ["Monthly output summary"],
-      ["Period", "Invoices", "Credit notes", "Taxable", "CGST", "SGST", "IGST", "Total tax"],
+      ["Period", "Invoices", "Credit notes", "Taxable", "CGST", "SGST", "IGST", "Total tax", "Net total"],
       ...gst.monthly.map(row => [row.period, row.invoices, row.creditNotes, row.taxable,
-        row.cgst, row.sgst, row.igst, round2(row.cgst + row.sgst + row.igst)]),
+        row.cgst, row.sgst, row.igst, round2(row.cgst + row.sgst + row.igst), row.total]),
       [],
       ["Source register"],
       ...workingPaper.rows,
@@ -221,12 +233,12 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
             <button type="button" key={mode} aria-pressed={periodMode === mode} onClick={() => setPeriodMode(mode)}>{label}</button>)}
         </div>
         <div className="ca-period-selects">
-          {periodMode === "month" ? <label>Month<select value={month} onChange={(event) => setSelectedMonth(event.target.value)}>{[...availableMonths].reverse().map((option) => <option key={option} value={option}>{formatMonth(option)}</option>)}</select></label> : null}
+          {periodMode === "month" ? <label>Month<input type="month" value={month} onChange={(event) => { if (monthBounds(event.target.value)) setSelectedMonth(event.target.value); }} /></label> : null}
           {periodMode === "quarter" ? <label>Quarter<select value={quarterStart} onChange={(event) => setSelectedQuarter(event.target.value)}>{quarterOptions.map((option) => <option key={option} value={option}>{financialQuarterBounds(option)?.label ?? option}</option>)}</select></label> : null}
           {periodMode === "year" ? <label>Financial year<select value={yearStart} onChange={(event) => setSelectedYear(event.target.value)}>{yearOptions.map((option) => <option key={option} value={option}>FY{option}-{String(Number(option) + 1).slice(-2)}</option>)}</select></label> : null}
           {periodMode === "custom" ? <>
-            <label>From month<select value={fromMonth} onChange={(event) => { const next = event.target.value; setCustomFromMonth(next); if (next > toMonth) setCustomToMonth(next); }}>{availableMonths.map((option) => <option key={option} value={option}>{formatMonth(option)}</option>)}</select></label>
-            <label>To month<select value={toMonth} onChange={(event) => { const next = event.target.value; setCustomToMonth(next); if (next < fromMonth) setCustomFromMonth(next); }}>{[...availableMonths].reverse().map((option) => <option key={option} value={option}>{formatMonth(option)}</option>)}</select></label>
+            <label>From month<input type="month" value={fromMonth} onChange={(event) => { const next = event.target.value; if (!monthBounds(next)) return; setCustomFromMonth(next); if (next > toMonth) setCustomToMonth(next); }} /></label>
+            <label>To month<input type="month" value={toMonth} onChange={(event) => { const next = event.target.value; if (!monthBounds(next)) return; setCustomToMonth(next); if (next < fromMonth) setCustomFromMonth(next); }} /></label>
           </> : null}
           <span>{formatDate(from)} – {formatDate(to)}</span>
         </div>
@@ -336,11 +348,11 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
           tone="warning"
         />
         <StatCard
-          label={state.workspace.isDemo ? "Open review items" : "Rows needing mapping"}
-          value={state.workspace.isDemo ? "7" : String(rowsNeedingMapping)}
-          detail={state.workspace.isDemo ? "Blocking a filing-ready pack" : "Imported rows that still need review"}
+          label="Rows needing mapping"
+          value={String(rowsNeedingMapping)}
+          detail="Imported rows that still need review"
           icon={AlertTriangle}
-          tone={state.workspace.isDemo || rowsNeedingMapping > 0 ? "warning" : "success"}
+          tone={rowsNeedingMapping > 0 ? "warning" : "success"}
         />
         </div>
       </section> : null}
@@ -367,82 +379,49 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
         </div>
       </section></> : null}
 
+      {section === "reconciliation" || section === "filing-review" ? <BuyerReview state={state} from={from} to={to} /> : null}
+
+      {section === "filing-review" ? <Card>
+          <CardHeader title="Business exceptions" description="Review these period-specific checks against original records. Cash is cumulative through the period end." />
+          {exceptions.length === 0 ? <p className="p-4 text-sm text-on-surface-variant">No exceptions detected by these checks. CA review is still required.</p> :
+            <div className="divide-y divide-outline-variant">{exceptions.map(issue =>
+              <div key={issue.key} className="flex flex-wrap items-start gap-3 p-4">
+                <Badge tone="warning">{issue.priority === "high" ? "High priority" : "Review"}</Badge>
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-on-surface">{issue.title}</p>
+                  <p className="mt-1 text-xs text-on-surface-variant">{issue.detail}</p></div>
+                <Link href={issue.href} className="text-xs font-semibold text-primary-container underline">Open records</Link>
+              </div>)}</div>}
+        </Card> : null}
+
       {section === "filing-review" ? <Card>
           <CardHeader
             title="Readiness checklist"
             description="A draft pack is not a filing. Each item is either provided or explicitly marked open."
           />
           <div className="divide-y divide-outline-variant">
-            {state.workspace.isDemo ? <>
-            <ChecklistItem
-              status="open"
-              title="October opening stock and purchase bills"
-              detail="Not in the workbook. COGS for October remains an estimate."
-            />
-            <ChecklistItem
-              status="open"
-              title="Meesho settlement and bank remittance · CA review"
-              detail="Payout, commission, TCS and bank charges require reconciliation."
-            />
-            <ChecklistItem
-              status="open"
-              title="Capital reconciliation"
-              detail="Owner says ₹26,000; workbook opening cash is ₹13,000."
-            />
-            <ChecklistItem
-              status="open"
-              title="GST registration vs statutory quarter"
-              detail="Registration effective date (15 Oct 2026) is separate from Q3 Oct–Dec statutory quarter. Do not imply quarter begins on 15 October."
-            />
-            <ChecklistItem
-              status="open"
-              title="HSN mismatch on issued invoices"
-              detail="Electric Grinder invoices use 761510; master is 850940."
-            />
-            <ChecklistItem
-              status="open"
-              title="November credit notes in October folder"
-              detail="Four credit notes dated 5, 6 and 10 November must move to November."
-            />
-            <ChecklistItem
-              status="open"
-              title="November Meesho rows are provisional"
-              detail="Two workbook rows lack GST and settlement detail."
-            />
-            <ChecklistItem
-              status="done"
-              title="GST-inclusive tax extraction"
-              detail="Tax is extracted from the document total, not added on top."
-            />
-            <ChecklistItem
-              status="done"
-              title="Credit notes linked by document date"
-              detail="Period follows the credit-note date, not the invoice date."
-            />
-            </> : <>
               <ChecklistItem
-                status={state.saleDocuments.length > 0 ? "done" : "open"}
+                status={documents.length > 0 ? "done" : "open"}
                 title="Sales documents recorded"
-                detail={`${state.saleDocuments.length} invoices and credit notes are available in this workspace. Reconcile them with platform statements.`}
+                detail={`${documents.length} issued invoices and credit notes are available for this period. Reconcile them with platform statements.`}
               />
               <ChecklistItem
-                status={state.purchases.length > 0 && purchasesMissingEvidence === 0 ? "done" : "open"}
+                status={periodPurchases.length > 0 && purchasesMissingEvidence === 0 ? "done" : "open"}
                 title="Purchase bills recorded"
-                detail={state.purchases.length === 0
-                  ? "No purchase bills are recorded yet. Add each bill with supplier and invoice number, then retain the original document."
+                detail={periodPurchases.length === 0
+                  ? "No purchase bills are recorded for this period. Add each bill with supplier and invoice number, then retain the original document."
                   : purchasesMissingEvidence > 0
-                    ? `${purchasesMissingEvidence} of ${state.purchases.length} purchase bills lack a valid supplier or invoice number. They need supporting documents and CA review.`
-                    : `${state.purchases.length} purchase bills have supplier and invoice references. Confirm original documents and eligible input tax credit with your CA.`}
+                    ? `${purchasesMissingEvidence} of ${periodPurchases.length} purchase bills lack a valid supplier or invoice number. They need supporting documents and CA review.`
+                    : `${periodPurchases.length} purchase bills have supplier and invoice references. Confirm original documents and eligible input tax credit with your CA.`}
               />
               <ChecklistItem
-                status={state.expenses.length > 0 ? "done" : "open"}
+                status={periodExpenses.length > 0 ? "done" : "open"}
                 title="Business expenses recorded"
-                detail={`${state.expenses.length} expenses are available for this workspace. Check supporting receipts and payment records.`}
+                detail={`${periodExpenses.length} expenses are recorded for this period. Check supporting receipts and payment records.`}
               />
               <ChecklistItem
                 status={rowsNeedingMapping === 0 ? "done" : "open"}
                 title="Imported rows mapped"
-                detail={rowsNeedingMapping === 0 ? "No imported rows are awaiting product mapping." : `${rowsNeedingMapping} imported rows need product mapping.`}
+                detail={rowsNeedingMapping === 0 ? "No dated import rows in this period are awaiting product mapping." : `${rowsNeedingMapping} imported rows need product mapping.`}
               />
               <ChecklistItem
                 status="open"
@@ -461,11 +440,16 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
                 title="Marketplace settlement reconciliation"
                 detail="Reconcile Meesho settlement statements and bank remittances with the recorded sales."
               />
-            </>}
           </div>
         </Card> : null}
 
       {section === "gst-summary" ? <Card>
+          <CardHeader title="Output GST for selected period" description="Issued invoices less credit notes, grouped by document date. Amounts are for CA review." />
+          <div className="grid gap-4 p-5 sm:grid-cols-3">
+            <StatCard label="Invoices incl. GST" value={formatINR(dashboard.invoicesTotal)} detail={`${dashboard.invoiceCount} issued invoices`} icon={FileText} tone="primary" />
+            <StatCard label="Credit notes incl. GST" value={formatINR(dashboard.creditNotesTotal)} detail={`${dashboard.creditNoteCount} issued credit notes`} icon={FileText} tone="warning" />
+            <StatCard label="Net output GST" value={formatINR(dashboard.netTax)} detail={`Net taxable value ${formatINR(dashboard.netTaxable)}`} icon={ShieldCheck} tone="neutral" />
+          </div>
           <CardHeader
             title="GST summary by month"
             description="Net of credit notes. Periods follow document dates."
@@ -610,7 +594,7 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {documents.map((document) => {
+              {visibleDocuments.map((document) => {
                 const totals = documentTotals(document);
                 return (
                   <tr key={document.id} className="hover:bg-surface-container-low/60">
@@ -643,13 +627,21 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
             </tbody>
           </table>
         </div>
+        {lastDocumentPage > 0 ? <div className="flex items-center justify-end gap-3 p-3">
+          <button type="button" className={secondaryButtonClass} disabled={currentDocumentPage === 0} onClick={() => setDocumentPage(currentDocumentPage - 1)}>Previous</button>
+          <span className="text-xs">Page {currentDocumentPage + 1} of {lastDocumentPage + 1}</span>
+          <button type="button" className={secondaryButtonClass} disabled={currentDocumentPage === lastDocumentPage} onClick={() => setDocumentPage(currentDocumentPage + 1)}>Next</button>
+        </div> : null}
       </Card></div> : null}
 
       {section === "exports" ? <div id="ca-exports" className="scroll-mt-6"><Card className="border-warning-container bg-warning-container/40">
         <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start">
           <LockKeyhole className="mt-0.5 size-4 shrink-0 text-on-warning-container" aria-hidden />
           <div>
-            <h2 className="font-display text-[16px] font-semibold text-on-warning-container">
+            <button type="button" className={primaryButtonClass} onClick={exportWorkingPaper}>
+              Download working paper CSV
+            </button>
+            <h2 className="mt-4 font-display text-[16px] font-semibold text-on-warning-container">
               Review notes for the CA
             </h2>
             <ul className="mt-2 space-y-1 text-[12px] leading-5 text-on-warning-container">
@@ -658,8 +650,7 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
                 document totals. Purchase input tax credit is not modeled here.
               </li>
               <li>
-                Customer GSTIN, B2B flag and per-line HSN rate are not captured on sales
-                documents yet, so B2B and HSN-rated reporting is incomplete.
+                Buyer classification may be missing on legacy documents. Review the buyer register and line HSN rates with your CA.
               </li>
               <li>
                 Credit notes follow their own document date and stay in their own period.

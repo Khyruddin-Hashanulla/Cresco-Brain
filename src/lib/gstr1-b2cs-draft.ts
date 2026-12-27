@@ -17,7 +17,7 @@ export function buildGstr1B2csDraft(state: DemoState, month: string, confirmed: 
   for (const doc of docs) {
     const label = doc.documentNumber;
     const totals = documentTotals(doc);
-    if (doc.status !== "issued" || doc.type !== "invoice" || isMarketplacePlatform(doc.platform) ||
+    if (doc.buyerType === "b2b" || doc.buyerGstin || doc.status !== "issued" || doc.type !== "invoice" || isMarketplacePlatform(doc.platform) ||
       doc.taxType === "exempt" || doc.charges.length || !doc.lines.length) {
       issues.push(`${label}: requires another GSTR-1 section or manual review.`);
       continue;

@@ -24,6 +24,7 @@ import {
   computeDashboard,
   latestActivityMonth,
   marketplaceCashReceipts,
+  makeSaleLine,
 } from "../src/lib/accounting.ts";
 import { toCsv } from "../src/lib/csv.ts";
 import { classifyImportRows, parseMeeshoFile } from "../src/lib/meesho-import.ts";
@@ -192,6 +193,25 @@ test("inclusive extraction never adds tax on top", () => {
   assert.equal(split.taxable, 422.88);
   assert.equal(split.tax, 76.12);
   assert.equal(split.total, 499);
+});
+
+test("sale lines preserve raw marketplace description and HSN overrides", () => {
+  const item = { ...product("P01", 0.18, "850940"), name: "Electric Grinder" };
+  const raw = makeSaleLine({
+    id: "line-raw", product: item, description: "  Raw marketplace title  ", hsn: " 761510 ",
+    qty: 1, gross: 118, taxType: "igst",
+  });
+  assert.equal(raw.description, "Raw marketplace title");
+  assert.equal(raw.hsn, "761510");
+  assert.equal(raw.productId, "P01");
+  assert.equal(raw.taxable, 100);
+  assert.equal(raw.total, 118);
+  const fallback = makeSaleLine({
+    id: "line-fallback", product: item, description: "   ", hsn: "",
+    qty: 1, gross: 118, taxType: "igst",
+  });
+  assert.equal(fallback.description, "Electric Grinder");
+  assert.equal(fallback.hsn, "850940");
 });
 
 test("Meesho order parse is repeatable, idempotent by file hash, and allow-lists data", () => {

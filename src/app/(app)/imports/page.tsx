@@ -198,6 +198,7 @@ export default function ImportsPage() {
   const [uploadMessage, setUploadMessage] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [rowFilter, setRowFilter] = useState<"all" | ImportStatus>("all");
+  const [registerPage, setRegisterPage] = useState(0);
   const canManageImports = can(state.role, "manage:imports");
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -216,8 +217,10 @@ export default function ImportsPage() {
     try {
       const result = await parseImportFile(file, state.products);
       if (result.rows.length > 0) {
-        stageImportRows(result.rows);
-        setUploadMessage(`${result.rows.length} valid row(s) added to the review queue.`);
+        const added = stageImportRows(result.rows);
+        setUploadMessage(added > 0
+          ? `${added} valid row(s) added to the review queue.${added < result.rows.length ? ` ${result.rows.length - added} duplicate row(s) skipped.` : ""}`
+          : "No new rows added; all valid rows are already in the import register.");
       }
       setUploadErrors(result.errors);
       if (result.rows.length === 0 && result.errors.length === 0) {
@@ -237,6 +240,10 @@ export default function ImportsPage() {
   const importedCount = state.importRows.filter((row) => row.status === "imported").length;
   const ignoredCount = state.importRows.filter((row) => row.status === "ignored").length;
   const visibleRows = state.importRows.filter((row) => rowFilter === "all" || row.status === rowFilter);
+  const registerPageSize = 50;
+  const lastRegisterPage = Math.max(0, Math.ceil(visibleRows.length / registerPageSize) - 1);
+  const currentRegisterPage = Math.min(registerPage, lastRegisterPage);
+  const registerRows = visibleRows.slice(currentRegisterPage * registerPageSize, (currentRegisterPage + 1) * registerPageSize);
 
   const importSampleRows = useCallback(() => {
     const sampleRows: ImportRow[] = [
@@ -286,8 +293,10 @@ export default function ImportsPage() {
       },
     ];
 
-    stageImportRows(sampleRows);
-    setUploadMessage("Sample rows staged for review. Review and post them in a separate step.");
+    const added = stageImportRows(sampleRows);
+    setUploadMessage(added > 0
+      ? `${added} sample row(s) staged for review. Review and post them in a separate step.`
+      : "Sample rows are already in the import register; no duplicates were added.");
   }, [stageImportRows]);
 
   if (!can(state.role, "view:imports")) {
@@ -394,7 +403,7 @@ export default function ImportsPage() {
               </button>
             }
           />
-          <div className="imports-toolbar"><label>Show rows <select value={rowFilter} onChange={(event) => setRowFilter(event.target.value as "all" | ImportStatus)}><option value="all">All statuses</option><option value="needs_review">Needs review</option><option value="ready">Ready</option><option value="imported">Posted</option><option value="ignored">Ignored</option></select></label><span>{visibleRows.length} of {state.importRows.length} rows</span></div>
+          <div className="imports-toolbar"><label>Show rows <select value={rowFilter} onChange={(event) => { setRowFilter(event.target.value as "all" | ImportStatus); setRegisterPage(0); }}><option value="all">All statuses</option><option value="needs_review">Needs review</option><option value="ready">Ready</option><option value="imported">Posted</option><option value="ignored">Ignored</option></select></label><span>{visibleRows.length ? currentRegisterPage * registerPageSize + 1 : 0}–{Math.min((currentRegisterPage + 1) * registerPageSize, visibleRows.length)} of {visibleRows.length} matching rows</span></div>
           <div className="overflow-x-auto">
             <table className="imports-table">
               <thead>
@@ -410,7 +419,7 @@ export default function ImportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row) => (
+                {registerRows.map((row) => (
                   <tr key={row.id} className="border-b border-outline-variant align-top">
                     <td className="p-2">{row.platformOrderId}<br /><Badge>{row.platform}</Badge></td>
                     <td className="p-2">{row.platformSku}<br />{row.description}<br />HSN {row.hsn || "—"}</td>
@@ -459,16 +468,21 @@ export default function ImportsPage() {
               </tbody>
             </table>
           </div>
+          {lastRegisterPage > 0 ? <div className="flex items-center justify-end gap-3 p-3">
+            <button type="button" className={secondaryButtonClass} disabled={currentRegisterPage === 0} onClick={() => setRegisterPage(currentRegisterPage - 1)}>Previous</button>
+            <span className="text-xs">Page {currentRegisterPage + 1} of {lastRegisterPage + 1}</span>
+            <button type="button" className={secondaryButtonClass} disabled={currentRegisterPage === lastRegisterPage} onClick={() => setRegisterPage(currentRegisterPage + 1)}>Next</button>
+          </div> : null}
         </Card>
       ) : null}
 
-      {state.workspace.isDemo ? <div id="import-history" className="scroll-mt-20"><Card><CardHeader title="Previous import results" description="Posted and ignored rows remain available in the register." /><div className="flex flex-wrap gap-2 p-4">{(["imported", "ignored"] as const).map((status) => <button key={status} type="button" className={secondaryButtonClass} onClick={(event) => { setRowFilter(status); scrollToImportSection(event, "import-register"); }}>View {status === "imported" ? "posted" : "ignored"} rows</button>)}</div></Card></div> : null}
+      {state.workspace.isDemo ? <div id="import-history" className="scroll-mt-20"><Card><CardHeader title="Previous import results" description="Posted and ignored rows remain available in the register." /><div className="flex flex-wrap gap-2 p-4">{(["imported", "ignored"] as const).map((status) => <button key={status} type="button" className={secondaryButtonClass} onClick={(event) => { setRowFilter(status); setRegisterPage(0); scrollToImportSection(event, "import-register"); }}>View {status === "imported" ? "posted" : "ignored"} rows</button>)}</div></Card></div> : null}
       <Card>
         <CardHeader
           title="Post reviewed rows"
           description={state.workspace.isDemo
-            ? "Rows are added to the demo ledger once. Duplicate platform order IDs are skipped during staging."
-            : "Rows are saved to Supabase. Duplicate platform order IDs are skipped during staging."}
+            ? "Rows are added to the demo ledger once. Duplicate platform order/SKU rows are skipped during staging."
+            : "Rows are saved to Supabase. Duplicate platform order/SKU rows are skipped during staging."}
           action={
             <button
               type="button"

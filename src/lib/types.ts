@@ -278,6 +278,8 @@ export interface SaleCharge {
   total: number;
 }
 
+export type BuyerType = "b2b" | "b2c" | "unknown";
+
 export interface SaleDocument {
   id: string;
   type: DocumentType;
@@ -287,6 +289,8 @@ export interface SaleDocument {
   orderDate: string;
   platform: Platform;
   customerState: string;
+  buyerType?: BuyerType;
+  buyerGstin?: string;
   placeOfSupplyCode: string;
   taxType: TaxType;
   status: DocumentStatus;

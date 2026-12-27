@@ -83,6 +83,7 @@ type DemoStore = {
   hydrated: boolean;
   connectionStatus: "loading" | "demo" | "live" | "signed_out" | "pending_invitation" | "needs_workspace" | "error";
   connectionError: string;
+  persistenceError: string;
   signOut: () => Promise<boolean>;
   setRole: (role: Role) => void;
   createProduct: (input: NewProductInput) => boolean;
@@ -112,7 +113,7 @@ type DemoStore = {
   ignoreImportRow: (rowId: string) => void;
   postReadyImports: () => number;
   resetDemo: () => void;
-  stageImportRows: (rows: ImportRow[]) => void;
+  stageImportRows: (rows: ImportRow[]) => number;
   setCapital: (amount: number, note?: string) => void;
   updateWorkspaceConfiguration: (filingFrequency: "monthly" | "quarterly", periodStart: string) => boolean;
   saveCaPeriodWorkflow: (periodKey: string, workflow: CaPeriodWorkflow) => boolean;
@@ -139,8 +140,22 @@ function newRecordId(prefix: string) {
   return isDemoMode() ? `${prefix}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}` : crypto.randomUUID();
 }
 
+function normalizedImportKeyPart(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function importRowKey(row: Pick<ImportRow, "platform" | "platformOrderId" | "platformSku">) {
+  return `${row.platform}:${normalizedImportKeyPart(row.platformOrderId)}:${normalizedImportKeyPart(row.platformSku)}`;
+}
+
+function issuedInvoiceOrderKey(document: Pick<SaleDocument, "platform" | "orderId">) {
+  return `${document.platform}:${normalizedImportKeyPart(document.orderId)}`;
+}
+
 function currentDocumentOrderExists(documents: SaleDocument[], row: ImportRow) {
-  return documents.some((document) => document.notes === `Imported from staging row ${row.id}.`);
+  return documents.some((document) => document.notes === `Imported from staging row ${row.id}.` ||
+    (document.type === "invoice" && document.status === "issued" &&
+      issuedInvoiceOrderKey(document) === `${row.platform}:${normalizedImportKeyPart(row.platformOrderId)}`));
 }
 
 function taxTreatmentForPlaceOfSupply(placeCode: string, workspaceCode: string) {
@@ -202,8 +217,16 @@ function loadFromLocalStorage(): DemoState | null {
 function saveToLocalStorage(state: DemoState) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Local demo still works in memory if storage is unavailable.
+    return "";
+  } catch (error) {
+    const quota = error instanceof DOMException && (
+      error.name === "QuotaExceededError" ||
+      error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+      error.code === 22
+    );
+    return quota
+      ? "Demo browser storage is full. Changes are kept in memory only and will be lost on reload. Export a backup from Settings before reloading."
+      : "Demo browser storage could not save changes. Changes are kept in memory only and will be lost on reload. Export a backup from Settings before reloading.";
   }
 }
 
@@ -212,6 +235,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DemoState>(() => isDemoMode() ? cloneSeed() : emptyLiveState());
   const [connectionStatus, setConnectionStatus] = useState<DemoStore["connectionStatus"]>("loading");
   const [connectionError, setConnectionError] = useState("");
+  const [persistenceError, setPersistenceError] = useState("");
   const stateRef = useRef(state);
   const supabaseRef = useRef<SupabaseClient | null>(null);
   const persistedStateRef = useRef<DemoState | null>(null);
@@ -438,7 +462,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated || !isDemoMode() || connectionStatus !== "demo") return;
-    saveToLocalStorage(state);
+    const error = saveToLocalStorage(state);
+    queueMicrotask(() => setPersistenceError(error));
   }, [hydrated, state, connectionStatus]);
 
   useEffect(() => {
@@ -655,6 +680,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       orderId: input.orderId.trim(),
       platform: input.platform,
       customerState: input.customerState.trim(),
+      buyerType: input.buyerType ?? "unknown",
+      buyerGstin: input.buyerType === "b2b" ? input.buyerGstin?.trim().toUpperCase() : undefined,
       placeOfSupplyCode: input.placeOfSupplyCode.trim(),
       taxType,
       status: "issued",
@@ -1214,7 +1241,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, [updateStore]);
 
   const stageImportRows = useCallback((rows: ImportRow[]) => {
-    if (rows.length === 0) return;
+    if (rows.length === 0) return 0;
 
     const batchId = isDemoMode() ? rows[0].batchId : crypto.randomUUID();
     const stagedRows = isDemoMode()
@@ -1231,18 +1258,18 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
             : undefined,
         }));
 
+    let addedCount = 0;
     updateStore((current) => {
       if (isReadOnly(current.role)) return current;
-      const existingOrderKeys = new Set(
-        current.importRows.map((row) => `${row.platform}:${row.platformOrderId}:${row.sourceLineNo ?? row.platformSku}:${row.platformSku}`),
-      );
+      const existingOrderKeys = new Set(current.importRows.map(importRowKey));
       const uniqueRows = stagedRows.filter((row) => {
-        const key = `${row.platform}:${row.platformOrderId}:${row.sourceLineNo ?? row.platformSku}:${row.platformSku}`;
+        const key = importRowKey(row);
         if (existingOrderKeys.has(key)) return false;
         existingOrderKeys.add(key);
         return true;
       });
 
+      addedCount = uniqueRows.length;
       if (uniqueRows.length === 0) return current;
       return {
         ...current,
@@ -1254,6 +1281,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         ),
       };
     });
+    return addedCount;
   }, [updateStore]);
 
   const postReadyImports = useCallback(() => {
@@ -1271,17 +1299,22 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     updateStore((current) => {
       if (isReadOnly(current.role)) return current;
       const existing = new Set(current.saleDocuments.map((document) => document.id));
+      const existingOrderKeys = new Set(current.saleDocuments
+        .filter((document) => document.type === "invoice" && document.status === "issued")
+        .map(issuedInvoiceOrderKey));
       const documents: SaleDocument[] = [];
       const postedRowIds: string[] = [];
 
       for (const row of current.importRows) {
         if (row.status !== "ready" || !row.mappedProductId) continue;
         if (!row.documentDate || !isValidIsoDate(row.documentDate)) continue;
-        if (current.saleDocuments.some((document) => document.notes === `Imported from staging row ${row.id}.`)) continue;
+        if (currentDocumentOrderExists(current.saleDocuments, row)) continue;
         const documentId = isDemoMode() ? `doc_imp_${row.id}` : newRecordId("document");
         if (existing.has(documentId)) continue;
         const product = current.products.find((item) => item.id === row.mappedProductId);
         if (!product) continue;
+        const orderKey = `${row.platform}:${normalizedImportKeyPart(row.platformOrderId)}`;
+        if (existingOrderKeys.has(orderKey)) continue;
 
         const customerState = row.customerState?.trim() || current.workspace.state;
         const placeOfSupplyCode = row.placeOfSupplyCode?.trim() || current.workspace.stateCode;
@@ -1309,6 +1342,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
             makeSaleLine({
               id: newRecordId("line"),
               product,
+              description: row.description,
+              hsn: row.hsn,
               qty: row.qty,
               gross: row.qty > 0 ? row.gross / row.qty : row.gross,
               lineGross: row.gross,
@@ -1320,6 +1355,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         });
         postedRowIds.push(row.id);
         existing.add(documentId);
+        existingOrderKeys.add(orderKey);
       }
 
       if (documents.length === 0) return current;
@@ -1489,6 +1525,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       orderId: original.orderId,
       platform: original.platform,
       customerState: original.customerState,
+      buyerType: original.buyerType ?? "unknown",
+      buyerGstin: original.buyerGstin,
       placeOfSupplyCode: original.placeOfSupplyCode,
       taxType: original.taxType,
       status: "issued",
@@ -1566,7 +1604,12 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemo = useCallback(() => {
     if (!isDemoMode()) return;
-    window.localStorage.removeItem(STORAGE_KEY);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // The save effect will surface the storage failure after the reset.
+    }
+    setPersistenceError("");
     const seed = cloneSeed();
     stateRef.current = seed;
     setState(seed);
@@ -1610,6 +1653,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       connectionStatus,
       connectionError,
+      persistenceError,
       signOut,
       setRole,
       createProduct,
@@ -1659,6 +1703,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       connectionStatus,
       connectionError,
+      persistenceError,
       signOut,
       setRole,
       createProduct,
