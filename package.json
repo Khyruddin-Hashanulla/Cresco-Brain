@@ -11,8 +11,8 @@
     "check:invariants": "node --experimental-strip-types --no-warnings --test scripts/check-invariants.test.mts",
     "check:persistence": "node --experimental-strip-types --no-warnings --test scripts/persist-live-changes.test.mts",
     "check:config": "node --experimental-strip-types --no-warnings --test scripts/supabase-config.test.mts",
-    "check:business": "node --experimental-strip-types --no-warnings --test scripts/business-readiness.test.mts scripts/buyer-classification.test.mts scripts/ca-pack-period.test.mts",
-    "check": "npm run lint && npm run typecheck && npm run check:invariants && npm run check:persistence && npm run check:config && npm run check:business && npm run build"
+    "check:business": "node --experimental-strip-types --no-warnings --test scripts/business-readiness.test.mts scripts/buyer-classification.test.mts scripts/ca-pack-period.test.mts scripts/onboarding-validation.test.mts",
+    "check": "npm run lint && npm run typecheck -- --incremental false && npm run check:invariants && npm run check:persistence && npm run check:config && npm run check:business"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

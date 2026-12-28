@@ -40,6 +40,7 @@ type PricingDefaultsForm = {
   deliveryHomeToHub: string;
   transportCost: string;
   packagingCost: string;
+  adsCost: string;
   targetProfitPercent: string;
   openingCash: string;
   minStock: string;
@@ -60,6 +61,7 @@ function pricingFormFrom(defaults?: PricingDefaults, profilePlatform?: SellingPl
     deliveryHomeToHub: defaults?.deliveryHomeToHub == null ? "" : String(defaults.deliveryHomeToHub),
     transportCost: defaults?.transportCost == null ? "" : String(defaults.transportCost),
     packagingCost: defaults?.packagingCost == null ? "" : String(defaults.packagingCost),
+    adsCost: defaults?.adsCost == null ? "" : String(defaults.adsCost),
     targetProfitPercent: defaults?.targetProfitPercent == null ? "" : String(defaults.targetProfitPercent),
     openingCash: defaults?.openingCash == null ? "" : String(defaults.openingCash),
     minStock: defaults?.minStock == null ? "" : String(defaults.minStock),
@@ -114,7 +116,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
   const savePricingDefaults = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const percentageFields = [pricingForm.gstPercent, pricingForm.returnLossPercent, pricingForm.targetProfitPercent, ...SELLING_PLATFORMS.map((platform) => pricingForm.commissions[platform])];
-    const amountFields = [pricingForm.returnChargePerProduct, pricingForm.deliveryHomeToHub, pricingForm.transportCost, pricingForm.packagingCost, pricingForm.openingCash, pricingForm.minStock];
+    const amountFields = [pricingForm.returnChargePerProduct, pricingForm.deliveryHomeToHub, pricingForm.transportCost, pricingForm.packagingCost, pricingForm.adsCost, pricingForm.openingCash, pricingForm.minStock];
     if (percentageFields.some((value) => value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)) || amountFields.some((value) => value.trim() !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0))) {
       setNotice("Enter percentages from 0 to 100 and non-negative cost amounts.");
       return;
@@ -128,6 +130,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
       deliveryHomeToHub: optionalNumber(pricingForm.deliveryHomeToHub),
       transportCost: optionalNumber(pricingForm.transportCost),
       packagingCost: optionalNumber(pricingForm.packagingCost),
+      adsCost: optionalNumber(pricingForm.adsCost),
       targetProfitPercent: optionalNumber(pricingForm.targetProfitPercent),
       openingCash: optionalNumber(pricingForm.openingCash),
       minStock: optionalNumber(pricingForm.minStock),
@@ -210,6 +213,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                     <div><Label htmlFor="default-delivery">Delivery boy: home to hub (₹)</Label><Input id="default-delivery" type="number" min="0" step="0.01" placeholder="Enter delivery cost per product" value={pricingForm.deliveryHomeToHub} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, deliveryHomeToHub: event.target.value })} /></div>
                     <div><Label htmlFor="default-transport">Transport cost (₹)</Label><Input id="default-transport" type="number" min="0" step="0.01" placeholder="Enter transport cost per product" value={pricingForm.transportCost} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, transportCost: event.target.value })} /></div>
                     <div><Label htmlFor="default-packaging">Packaging cost (₹)</Label><Input id="default-packaging" type="number" min="0" step="0.01" placeholder="Enter packaging cost per product" value={pricingForm.packagingCost} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, packagingCost: event.target.value })} /></div>
+                    <div><Label htmlFor="default-ads-cost">Ads cost per unit (₹)</Label><Input id="default-ads-cost" type="number" min="0" step="0.01" placeholder="Enter average ads cost per unit" value={pricingForm.adsCost} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, adsCost: event.target.value })} /></div>
                     <div><Label htmlFor="default-profit">Target profit (%)</Label><Input id="default-profit" type="number" min="0" max="100" step="0.01" placeholder="Enter target profit percentage" value={pricingForm.targetProfitPercent} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, targetProfitPercent: event.target.value })} /></div>
                     <div><Label htmlFor="default-opening-cash">Opening cash (₹)</Label><Input id="default-opening-cash" type="number" min="0" step="0.01" placeholder="Enter opening cash" value={pricingForm.openingCash} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, openingCash: event.target.value })} /></div>
                     <div><Label htmlFor="default-min-stock">Default minimum stock (units)</Label><Input id="default-min-stock" type="number" min="0" step="1" placeholder="For example, 5 units" value={pricingForm.minStock} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, minStock: event.target.value })} /><p className="mt-1 text-[11px] text-on-surface-variant">Pre-filled when you add a product. You can still adjust it for individual products.</p></div>

@@ -36,6 +36,7 @@ export default function CalculatorPage() {
   const [packaging, setPackaging] = useState("");
   const [transport, setTransport] = useState("");
   const [delivery, setDelivery] = useState("");
+  const [adsCost, setAdsCost] = useState("");
   const [commission, setCommission] = useState("");
   const [returnLoss, setReturnLoss] = useState("");
   const [gstRate, setGstRate] = useState("");
@@ -54,6 +55,7 @@ export default function CalculatorPage() {
     setPurchaseGstRate(String((firstProduct?.gstRate ?? 0) * 100));
     setSellingPrice("");
     setFixedFee("");
+    setAdsCost("");
   }
 
   if (!can(state.role, "view:calculator")) {
@@ -67,6 +69,7 @@ export default function CalculatorPage() {
   const packagingValue = effective(packaging, defaults?.packagingCost);
   const transportValue = effective(transport, defaults?.transportCost);
   const deliveryValue = effective(delivery, defaults?.deliveryHomeToHub);
+  const adsCostValue = effective(adsCost, defaults?.adsCost);
   const commissionValue = effective(commission, selectedCommissionDefault);
   const returnLossValue = effective(returnLoss, defaults?.returnLossPercent);
   const gstValue = effective(gstRate, defaults?.gstPercent ?? (product ? product.gstRate * 100 : 0));
@@ -81,7 +84,7 @@ export default function CalculatorPage() {
   const supplierBillTotal = round2(purchaseGstTreatment === "added" ? purchaseTaxable + inputGst : enteredPurchasePrice);
   const targetValue = effective(targetProfit, targetProfitMode === "percent" ? defaults?.targetProfitPercent : 0);
   const fixedFeeValue = effective(fixedFee, 0);
-  const cost = purchaseTaxable + packagingValue + transportValue + deliveryValue;
+  const cost = purchaseTaxable + packagingValue + transportValue + deliveryValue + adsCostValue;
   const expectedReturnRate = returnLossValue / 100;
   const returnChargeValue = defaults?.returnChargePerProduct ?? 0;
   const expectedReturnCost = returnChargeValue * expectedReturnRate;
@@ -110,7 +113,7 @@ export default function CalculatorPage() {
     setPurchaseGstTreatment("none");
     setPurchaseGstRate(String((product?.gstRate ?? 0) * 100));
     setPlatform(defaults?.platform ?? state.workspace.sellingPlatform ?? "Meesho");
-    setPackaging(""); setTransport(""); setDelivery(""); setCommission("");
+    setPackaging(""); setTransport(""); setDelivery(""); setAdsCost(""); setCommission("");
     setReturnLoss(""); setGstRate(""); setTargetProfit(""); setTargetProfitMode("percent");
     setSellingPrice(""); setFixedFee("");
   }
@@ -118,6 +121,7 @@ export default function CalculatorPage() {
   const breakdown = [
     { label: "Taxable purchase cost", value: purchaseTaxable, color: "#143449" },
     { label: "Packaging, transport & delivery", value: packagingValue + transportValue + deliveryValue, color: "#47677e" },
+    { label: "Ads cost", value: adsCostValue, color: "#7252a3" },
     { label: "Marketplace commission", value: commissionAmount, color: "#68859b" },
     { label: "Fixed / closing fee", value: fixedFeeValue, color: "#879bad" },
     { label: "Expected return cost", value: expectedReturnCost, color: "#bb650f" },
@@ -196,6 +200,7 @@ export default function CalculatorPage() {
           <NumberField id="calc-packaging" label="Packaging (₹)" value={packaging} onChange={setPackaging} placeholder={`Default: ₹${packagingValue}`} />
           <NumberField id="calc-transport" label="Transport (₹)" value={transport} onChange={setTransport} placeholder={`Default: ₹${transportValue}`} />
           <NumberField id="calc-delivery" label="Home to hub delivery (₹)" value={delivery} onChange={setDelivery} placeholder={`Default: ₹${deliveryValue}`} />
+          <NumberField id="calc-ads-cost" label="Ads cost per unit (₹)" value={adsCost} onChange={setAdsCost} placeholder={`Default: ₹${adsCostValue}`} hint="Average advertising cost allocated to one product unit." />
 
           <div className="calculator-group">
             <h3>Marketplace deductions</h3>

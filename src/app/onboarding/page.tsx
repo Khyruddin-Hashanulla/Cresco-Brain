@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
 import { signedInDestination } from "@/lib/auth-destination";
+import { parseGstinRegistration, parseOwnerCapital } from "@/lib/onboarding-validation";
 
 const platforms = ["Meesho", "Amazon", "Flipkart", "Shopify", "Own website", "Other"];
 const categories = ["Home & Kitchen", "Fashion & Apparel", "Electronics", "Beauty & Personal Care", "Grocery", "Other"];
@@ -63,7 +64,7 @@ function errorMessage(error: unknown) {
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ mobile: "", businessStartedOn: "", platform: "", category: "", monthlyOrderVolume: "", state: "", website: "" });
+  const [form, setForm] = useState({ mobile: "", businessStartedOn: "", platform: "", category: "", monthlyOrderVolume: "", state: "", website: "", hasGstin: "", gstin: "", ownerCapital: "" });
   const [businessName, setBusinessName] = useState("your business");
   const [error, setError] = useState(() => isDemoMode() ? "Business profile setup needs a live Supabase account. Configure Supabase to continue." : "");
   const [loading, setLoading] = useState(false);
@@ -115,6 +116,17 @@ export default function OnboardingPage() {
       setError("Business starting date cannot be in the future.");
       return;
     }
+    const registration = parseGstinRegistration(form.hasGstin, form.gstin, stateCodes[form.state] ?? "");
+    if (registration.error) {
+      setError(registration.error);
+      return;
+    }
+    const ownerCapital = parseOwnerCapital(form.ownerCapital);
+    if (ownerCapital === null) {
+      setError("Enter a valid non-negative owner capital amount.");
+      return;
+    }
+    const gstin = registration.gstin ?? "";
     const digits = form.mobile.replace(/\D/g, "");
     if (digits.length < 10 || digits.length > 15) {
       setError("Enter a valid mobile number, including the country code if needed.");
@@ -159,11 +171,11 @@ export default function OnboardingPage() {
           p_name: name,
           p_legal_name: name,
           p_trade_name: name,
-          p_gstin: null,
+          p_gstin: gstin || null,
           p_state: form.state,
           p_state_code: stateCodes[form.state],
           p_period_start: today,
-          p_capital: 0,
+          p_capital: ownerCapital,
         });
         if (workspaceError) throw workspaceError;
         workspaceId = data as string;
@@ -181,6 +193,8 @@ export default function OnboardingPage() {
       const { error: saveError } = await supabase.from("workspaces").update({
         state: form.state,
         state_code: stateCodes[form.state],
+        gstin: gstin || null,
+        capital: ownerCapital,
         mobile_number: digits,
         business_started_on: form.businessStartedOn,
         selling_platform: form.platform,
@@ -202,7 +216,7 @@ export default function OnboardingPage() {
   };
 
   const setupProgress = [
-    { label: "Business profile", detail: "Business & GST", complete: Boolean(businessName.trim() && businessName !== "your business" && form.state) },
+    { label: "Business profile", detail: "Business & GST", complete: Boolean(businessName.trim() && businessName !== "your business" && form.state && !parseGstinRegistration(form.hasGstin, form.gstin, stateCodes[form.state] ?? "").error && parseOwnerCapital(form.ownerCapital) !== null) },
     { label: "Contact details", detail: "Mobile & start date", complete: Boolean(form.mobile.replace(/\D/g, "").length >= 10 && form.mobile.replace(/\D/g, "").length <= 15 && form.businessStartedOn) },
     { label: "Sales profile", detail: "Platforms & activity", complete: Boolean(form.platform && form.category && form.monthlyOrderVolume) },
   ];
@@ -245,6 +259,19 @@ export default function OnboardingPage() {
                 <Input id="business-name" value={businessName === "your business" ? "" : businessName} readOnly placeholder="Business name from your account" className="mt-1 h-11 w-full rounded-lg border border-[#dce5ef] bg-[#f8fafc] px-3 text-sm text-[#19232e] shadow-none" />
               </div>
               <div><Label htmlFor="state">Home state</Label><select id="state" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} required><option value="">Select a state</option>{states.map((item) => <option key={item}>{item}</option>)}</select></div>
+              <fieldset className="sm:col-span-2">
+                <legend className="text-sm font-semibold text-[#19232e]">Does your business have a GSTIN?</legend>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {[{ value: "yes", label: "Yes, my business is GST-registered" }, { value: "no", label: "No, my business does not have a GSTIN" }].map((option) => (
+                    <label key={option.value} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#dce5ef] bg-white px-3 text-sm text-[#19232e]">
+                      <input type="radio" name="has-gstin" value={option.value} checked={form.hasGstin === option.value} onChange={() => setForm({ ...form, hasGstin: option.value, gstin: option.value === "no" ? "" : form.gstin })} required />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {form.hasGstin === "yes" ? <div className="sm:col-span-2"><Label htmlFor="gstin">Business GSTIN</Label><Input id="gstin" autoComplete="off" autoCapitalize="characters" maxLength={15} value={form.gstin} onChange={(event) => setForm({ ...form, gstin: event.target.value.toUpperCase() })} placeholder="15-character GSTIN" required /></div> : null}
+              <div><Label htmlFor="owner-capital">Owner capital (₹)</Label><Input id="owner-capital" type="number" min="0" step="0.01" inputMode="decimal" value={form.ownerCapital} onChange={(event) => setForm({ ...form, ownerCapital: event.target.value })} placeholder="Enter opening owner capital" required /><p className="mt-1 text-[11px] leading-4 text-[#687b8a]">Enter the owner’s opening capital contributed to this business.</p></div>
               <div><Label htmlFor="mobile">Mobile number</Label><Input id="mobile" type="tel" autoComplete="tel" inputMode="tel" value={form.mobile} onChange={(event) => setForm({ ...form, mobile: event.target.value })} placeholder="+91 98765 43210" required /></div>
               <div><Label htmlFor="business-start">Business starting date</Label><Input id="business-start" type="date" max={today || undefined} value={form.businessStartedOn} onChange={(event) => setForm({ ...form, businessStartedOn: event.target.value })} required /></div>
               <div><Label htmlFor="platform">Selling platform</Label><select id="platform" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-white px-3 text-sm" value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })} required><option value="">Select a platform</option>{platforms.map((item) => <option key={item}>{item}</option>)}</select></div>

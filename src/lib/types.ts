@@ -59,6 +59,7 @@ export interface PricingDefaults {
   deliveryHomeToHub: number | null;
   transportCost: number | null;
   packagingCost: number | null;
+  adsCost?: number | null;
   targetProfitPercent: number | null;
   openingCash: number | null;
   minStock: number | null;

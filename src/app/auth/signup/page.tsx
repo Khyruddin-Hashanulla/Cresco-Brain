@@ -83,7 +83,7 @@ export default function SignupPage() {
             <p className="mt-3 max-w-md text-sm leading-6 text-[#c4d5de]">Whether you sell offline or on a marketplace, Cresco Brain keeps your orders, stock, and GST organized together.</p>
             <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-4">
               <p className="text-xs font-bold text-white">Guided setup included</p>
-              <p className="mt-1 text-xs leading-5 text-[#c4d5de]">After creating your account, add your business name, GSTIN, and opening cash in the setup flow.</p>
+              <p className="mt-1 text-xs leading-5 text-[#c4d5de]">After creating your account, choose your GSTIN status and enter your owner capital in the setup flow.</p>
             </div>
           </div>
 
