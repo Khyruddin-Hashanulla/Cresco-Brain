@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BellRing, CircleDollarSign, LogOut, RefreshCw, Send, Users, WalletCards } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
+import BrandLogo from "@/components/brand-logo";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Customer = { id: string; email: string | null; full_name: string | null; created_at: string };
@@ -107,6 +108,10 @@ export default function AdminConsole() {
   return (
     <main className="min-h-screen bg-background px-4 py-8 sm:px-7 lg:px-10">
       <div className="mx-auto max-w-7xl space-y-7">
+        <div className="flex items-center gap-3">
+          <BrandLogo variant="light" height={28} />
+          <span className="text-xs font-bold uppercase tracking-[0.16em] text-on-surface-variant">Platform administration</span>
+        </div>
         <PageHeader eyebrow="Cresco platform" title="Admin dashboard" description="Manage customer accounts, review verified subscription data, and send in-app announcements." actions={<><button type="button" onClick={() => { setLoadError(""); setLoading(true); void load(); }} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 text-sm font-bold hover:bg-surface-container-low disabled:opacity-50"><RefreshCw className="size-4" /> Refresh</button><button type="button" onClick={() => void signOut()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 text-sm font-bold hover:bg-surface-container-low"><LogOut className="size-4" /> Sign out</button></>} />
 
         {loadError ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">{loadError}. Apply migration 0003 and confirm this account has the platform Admin role.</div> : null}

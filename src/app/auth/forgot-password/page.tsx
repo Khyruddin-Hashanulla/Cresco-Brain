@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, WalletCards } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import BrandLogo from "@/components/brand-logo";
 import { Card, Input, Label } from "@/components/ui";
 import { createSupabaseImplicitAuthClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
@@ -44,7 +45,7 @@ export default function ForgotPasswordPage() {
     <main className="account-theme flex min-h-screen items-center justify-center bg-[#f4f7fa] px-4 py-10 text-[#192b39]">
       <div className="w-full max-w-sm">
         <Link href="/" className="mb-4 inline-flex items-center gap-2.5 text-sm font-bold text-[#192b39]">
-          <span className="flex size-7 items-center justify-center rounded-md bg-[#087c76] text-white"><WalletCards className="size-4" aria-hidden /></span>
+          <BrandLogo variant="light" compact height={28} />
           Cresco Brain
         </Link>
         <Card className="border-[#dce3e9] bg-white p-5 shadow-[0_8px_28px_-22px_rgba(20,52,73,.35)] sm:p-6">

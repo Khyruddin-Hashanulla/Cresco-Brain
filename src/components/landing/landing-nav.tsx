@@ -7,6 +7,7 @@ import { ArrowRight, Menu, X } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
 import { signedInDestination } from "@/lib/auth-destination";
+import BrandLogo from "@/components/brand-logo";
 
 type Destination = { signedIn: boolean; href: string; ready: boolean };
 const LandingSessionContext = createContext<Destination>({ signedIn: false, href: "/dashboard", ready: false });
@@ -68,7 +69,7 @@ export default function LandingNav() {
     <header className="landing-nav-wrap">
       <div className="landing-nav">
         <Link className="landing-brand" href="/" aria-label="Cresco Brain home">
-          <span className="landing-brand-mark" aria-hidden="true">C</span>
+          <span className="landing-brand-mark" aria-hidden="true"><BrandLogo variant="dark" height={32} /></span>
           <span>Cresco<span className="landing-brand-brain"> Brain</span></span>
         </Link>
         <nav className="landing-nav-links" aria-label="Main navigation">

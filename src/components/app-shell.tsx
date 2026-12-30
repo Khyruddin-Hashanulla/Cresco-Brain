@@ -13,7 +13,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  WalletCards,
   Package,
   RefreshCw,
   Settings,
@@ -30,6 +29,7 @@ import { computeCashPosition, formatINR } from "@/lib/accounting";
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
 import type { Permission } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
+import BrandLogo from "@/components/brand-logo";
 import { useDemo } from "@/components/demo-provider";
 import { Badge, primaryButtonClass } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -202,7 +202,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className={cn("cresco-app-sidebar hidden shrink-0 flex-col justify-between overflow-y-auto text-white lg:sticky lg:top-0 lg:flex lg:h-svh lg:self-start", sidebarCollapsed ? "w-16" : "w-60")}>
         <div>
           <Link href="/" aria-label="Home page" className="flex items-center gap-3 border-b border-white/15 px-4 py-4 text-white transition-colors hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary">
-            <span className="cresco-app-mark flex size-9 shrink-0 items-center justify-center rounded-lg text-white"><WalletCards className="size-5" aria-hidden /></span>
+            <span className="cresco-app-mark flex size-9 shrink-0 items-center justify-center rounded-lg text-white"><BrandLogo compact height={36} /></span>
             {!sidebarCollapsed ? <span className="font-display text-base font-bold">Cresco Brain</span> : null}
           </Link>
           <nav className="space-y-4 px-3 py-4" aria-label="Main navigation">

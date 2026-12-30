@@ -5,10 +5,12 @@ import {
   ArrowDown, ArrowRight, ArrowUpRight, BadgeIndianRupee, Boxes, Check,
   ChevronDown, CircleHelp, ClipboardList, FileCheck2, FileSpreadsheet,
   Package, ReceiptText, RotateCcw, ShieldCheck, ShoppingBag, Store,
-  Truck, Wallet, Waypoints,
+  Truck, Wallet,
 } from "lucide-react";
 import LandingNav, { LandingPrimaryAction, LandingSessionProvider } from "@/components/landing/landing-nav";
 import LandingEffects from "@/components/landing/landing-effects";
+import LandingIntro from "@/components/landing/landing-intro";
+import BrandLogo from "@/components/brand-logo";
 
 export const metadata: Metadata = {
   title: "Cresco Brain — Keep your business in view",
@@ -102,7 +104,7 @@ const faqs = [
 function Brand({ light = false }: { light?: boolean }) {
   return (
     <Link className={`landing-brand${light ? " is-light" : ""}`} href="/" aria-label="Cresco Brain home">
-      <span className="landing-brand-mark" aria-hidden="true"><Waypoints size={18} strokeWidth={2.4} /></span>
+      <span className="landing-brand-mark" aria-hidden="true"><BrandLogo variant={light ? "light" : "dark"} height={32} /></span>
       <span>Cresco<span className="landing-brand-brain"> Brain</span></span>
     </Link>
   );
@@ -129,6 +131,7 @@ function RecordsMockup() {
 
 export default function HomePage() {
   return (
+    <LandingIntro>
     <LandingSessionProvider>
     <main className="landing">
       <LandingEffects />
@@ -163,7 +166,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="landing-process landing-section" aria-labelledby="process-heading"><div className="landing-process-orbit" aria-hidden="true"><svg viewBox="0 0 520 520"><defs><path id="orbit-path" d="M260,260 m-206,0 a206,206 0 1,1 412,0 a206,206 0 1,1 -412,0" /></defs><circle cx="260" cy="260" r="205" /><text><textPath href="#orbit-path">SALES · STOCK · PURCHASES · EXPENSES · SALES · STOCK · PURCHASES · EXPENSES · </textPath></text></svg><span className="landing-orbit-center"><Waypoints size={33} /><small>CRESCO<br />BRAIN</small></span></div><div className="landing-process-inner"><div className="landing-process-heading"><p className="landing-eyebrow">ONE DAY, FOUR CONNECTED RECORDS</p><h2 id="process-heading">From order<br />to <span>paid.</span></h2><p>A useful record has context. Keep the pieces of an everyday transaction close enough to follow.</p><a className="landing-text-link light" href="#how-it-works">Follow the workflow <ArrowRight size={15} /></a></div><div className="landing-process-grid"><article><span className="landing-process-num">01</span><span className="landing-process-icon"><ShoppingBag size={19} /></span><h3>Order placed</h3><p>Record the sale and keep the order details together.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">02</span><span className="landing-process-icon"><Package size={19} /></span><h3>Stock moves</h3><p>See the product and quantity linked to the activity.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">03</span><span className="landing-process-icon"><RotateCcw size={19} /></span><h3>Return recorded</h3><p>Keep a return or credit note with its related sale.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">04</span><span className="landing-process-icon"><BadgeIndianRupee size={19} /></span><h3>Payout reviewed</h3><p>Check payout details and note what needs follow-up.</p></article></div></div></section>
+      <section className="landing-process landing-section" aria-labelledby="process-heading"><div className="landing-process-orbit" aria-hidden="true"><svg viewBox="0 0 520 520"><defs><path id="orbit-path" d="M260,260 m-206,0 a206,206 0 1,1 412,0 a206,206 0 1,1 -412,0" /></defs><circle cx="260" cy="260" r="205" /><text><textPath href="#orbit-path">SALES · STOCK · PURCHASES · EXPENSES · SALES · STOCK · PURCHASES · EXPENSES · </textPath></text></svg><span className="landing-orbit-center"><BrandLogo variant="dark" height={46} /></span></div><div className="landing-process-inner"><div className="landing-process-heading"><p className="landing-eyebrow">ONE DAY, FOUR CONNECTED RECORDS</p><h2 id="process-heading">From order<br />to <span>paid.</span></h2><p>A useful record has context. Keep the pieces of an everyday transaction close enough to follow.</p><a className="landing-text-link light" href="#how-it-works">Follow the workflow <ArrowRight size={15} /></a></div><div className="landing-process-grid"><article><span className="landing-process-num">01</span><span className="landing-process-icon"><ShoppingBag size={19} /></span><h3>Order placed</h3><p>Record the sale and keep the order details together.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">02</span><span className="landing-process-icon"><Package size={19} /></span><h3>Stock moves</h3><p>See the product and quantity linked to the activity.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">03</span><span className="landing-process-icon"><RotateCcw size={19} /></span><h3>Return recorded</h3><p>Keep a return or credit note with its related sale.</p><span className="landing-process-connector">→</span></article><article><span className="landing-process-num">04</span><span className="landing-process-icon"><BadgeIndianRupee size={19} /></span><h3>Payout reviewed</h3><p>Check payout details and note what needs follow-up.</p></article></div></div></section>
 
       <section className="landing-how landing-section" id="how-it-works" aria-labelledby="how-heading"><div className="landing-section-inner"><div className="landing-how-top"><div><p className="landing-eyebrow">A STEADY START</p><h2 id="how-heading">Make space for<br /><span>the work ahead.</span></h2></div><p>Start with the basics. Add more detail as your records and routines take shape.</p></div><div className="landing-how-steps"><article className="landing-how-step" data-reveal><span className="landing-how-num">01</span><span className="landing-how-icon"><ClipboardList size={21} /></span><div><h3>Set up your workspace</h3><p>Add your business profile, location and the selling details that help shape your setup.</p></div><span className="landing-step-arrow"><ArrowRight size={18} /></span></article><article className="landing-how-step" data-reveal><span className="landing-how-num">02</span><span className="landing-how-icon"><ReceiptText size={21} /></span><div><h3>Record the day as it happens</h3><p>Keep sales, purchases, stock and expenses current in the places you work with them.</p></div><span className="landing-step-arrow"><ArrowRight size={18} /></span></article><article className="landing-how-step" data-reveal><span className="landing-how-num">03</span><span className="landing-how-icon"><FileCheck2 size={21} /></span><div><h3>Review and share records</h3><p>Use your workspace views and prepare a CA Pack export for your CA to review.</p></div><span className="landing-step-arrow"><Check size={18} /></span></article></div></div></section>
 
@@ -171,10 +174,11 @@ export default function HomePage() {
 
       <section className="landing-faq landing-section" id="faq" aria-labelledby="faq-heading"><div className="landing-faq-inner"><div className="landing-faq-intro"><p className="landing-eyebrow">GOOD TO KNOW</p><h2 id="faq-heading">Clear answers<br />for the <span>next step.</span></h2><p>See how Cresco fits into your day-to-day records and your CA conversations.</p><div className="landing-faq-aside"><CircleHelp size={18} /><span>Have a question about the product?<br /><a href="mailto:support@crescobrain.com">Talk with our team <ArrowUpRight size={13} /></a></span></div></div><div className="landing-faq-list">{faqs.map(({ question, answer }, index) => <details className="landing-faq-item" key={question} open={index === 0}><summary><span className="landing-faq-index">0{index + 1}</span><span>{question}</span><span className="landing-faq-toggle"><ChevronDown size={17} /></span></summary><p>{answer}</p></details>)}</div></div></section>
 
-        <section className="landing-final" aria-labelledby="final-heading"><div className="landing-final-grid" aria-hidden="true" /><div className="landing-final-content"><span className="landing-final-mark"><Waypoints size={22} /></span><p className="landing-eyebrow">START WITH THE NEXT RECORD</p><h2 id="final-heading">Your business has a lot going on.<br /><span>Keep it in view.</span></h2><p>Set up a workspace around the work you already do, and bring the important records together as you go.</p><div className="landing-final-actions"><LandingPrimaryAction /><a href="#features" className="landing-text-link light">Explore features <ArrowRight size={15} /></a></div></div><span className="landing-final-side-note">CRESCO BRAIN / BUSINESS WORKSPACE</span></section>
+        <section className="landing-final" aria-labelledby="final-heading"><div className="landing-final-grid" aria-hidden="true" /><div className="landing-final-content"><span className="landing-final-mark"><BrandLogo variant="dark" compact height={42} /></span><p className="landing-eyebrow">START WITH THE NEXT RECORD</p><h2 id="final-heading">Your business has a lot going on.<br /><span>Keep it in view.</span></h2><p>Set up a workspace around the work you already do, and bring the important records together as you go.</p><div className="landing-final-actions"><LandingPrimaryAction /><a href="#features" className="landing-text-link light">Explore features <ArrowRight size={15} /></a></div></div><span className="landing-final-side-note">CRESCO BRAIN / BUSINESS WORKSPACE</span></section>
 
       <footer className="landing-footer"><div className="landing-footer-inner"><div><Brand /><p>Everyday business records, in one useful view.</p></div><div className="landing-footer-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a><Link href="/auth/login">Sign in</Link></div><span className="landing-copyright">© 2026 Cresco Brain</span></div><div className="landing-footer-bottom"><span>Made for the work that adds up.</span><span>Sales · Stock · Purchases · Expenses</span></div></footer>
     </main>
     </LandingSessionProvider>
+    </LandingIntro>
   );
 }

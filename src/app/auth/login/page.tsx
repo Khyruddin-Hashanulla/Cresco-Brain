@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, WalletCards } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import BrandLogo from "@/components/brand-logo";
 import { Card, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -81,7 +82,7 @@ export default function LoginPage() {
         <section className="flex flex-col justify-between bg-[#143449] px-6 py-7 text-white sm:px-10 sm:py-9 lg:px-12 lg:py-10">
           <div className="flex items-center justify-between gap-4">
             <Link href="/" className="inline-flex items-center gap-2.5 rounded-md text-sm font-bold text-white hover:text-[#b9e9df]">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-[#087c76]"><WalletCards className="size-[18px]" aria-hidden /></span>
+              <BrandLogo variant="dark" compact height={32} />
               Cresco Brain
             </Link>
             <Link href="/" aria-label="Back to Cresco home" className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><ArrowLeft className="size-4" aria-hidden /></Link>

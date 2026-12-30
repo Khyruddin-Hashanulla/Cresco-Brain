@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Circle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Circle } from "lucide-react";
 import { Card, Input, Label } from "@/components/ui";
+import BrandLogo from "@/components/brand-logo";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
@@ -228,7 +229,7 @@ export default function OnboardingPage() {
       <header className="border-b border-[#dce5ef] bg-white">
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="Cresco Brain home" className="inline-flex items-center gap-3 text-lg font-bold tracking-tight text-[#19232e]">
-            <span className="grid size-10 place-items-center rounded-xl bg-[#087c76] text-white"><BriefcaseBusiness className="size-5" /></span>
+            <BrandLogo variant="light" compact height={40} />
             Cresco Brain
           </Link>
           <span className="text-sm font-semibold text-[#52647a]">Guided business setup</span>

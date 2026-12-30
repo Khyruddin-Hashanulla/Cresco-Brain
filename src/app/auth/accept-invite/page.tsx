@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, ShieldCheck, UserRoundCheck, WalletCards } from "lucide-react";
+import { Building2, ShieldCheck, UserRoundCheck } from "lucide-react";
+import BrandLogo from "@/components/brand-logo";
 import { Card, Input, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -165,7 +166,7 @@ export default function AcceptInvitePage() {
       <div className="mx-auto grid min-h-[calc(100svh-1.5rem)] max-w-[1440px] overflow-hidden rounded-2xl border border-[#dce3e9] bg-white shadow-[0_20px_65px_-40px_rgba(20,52,73,.4)] sm:min-h-[calc(100svh-2.5rem)] lg:min-h-[calc(100svh-3.5rem)] lg:grid-cols-[.88fr_1.12fr]">
         <section className="flex flex-col justify-between bg-[#143449] px-6 py-7 text-white sm:px-10 sm:py-9 lg:px-12 lg:py-10">
           <Link href="/" className="inline-flex items-center gap-2.5 self-start rounded-md text-sm font-bold text-white hover:text-[#b9e9df]">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-[#087c76]"><WalletCards className="size-5" aria-hidden /></span>
+            <BrandLogo variant="dark" compact height={36} />
             Cresco Brain
           </Link>
 
