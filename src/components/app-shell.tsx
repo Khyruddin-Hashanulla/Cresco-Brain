@@ -34,6 +34,8 @@ import { useDemo } from "@/components/demo-provider";
 import { Badge, primaryButtonClass } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isDemoMode } from "@/lib/supabase/config";
 
 type NavItem = {
   href: string;
@@ -137,6 +139,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  useEffect(() => {
+    if (!hydrated || isDemoMode() || connectionStatus !== "live") return;
+    const supabase = createSupabaseBrowserClient();
+    let active = true;
+    const refresh = async () => {
+      const { count, error } = await supabase.from("user_notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+      if (!error && active) setUnreadNotifications(count ?? 0);
+    };
+    void refresh();
+    const interval = window.setInterval(() => { void refresh(); }, 30000);
+    const onFocus = () => { void refresh(); };
+    const onUpdated = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("cresco-notifications-updated", onUpdated);
+    const channel = supabase.channel("customer-notification-badge")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "user_notifications" }, () => { void refresh(); })
+      .subscribe();
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("cresco-notifications-updated", onUpdated);
+      void supabase.removeChannel(channel);
+    };
+  }, [connectionStatus, hydrated]);
 
   useEffect(() => {
     const configured = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -222,7 +251,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label={sidebarCollapsed ? item.label : undefined} aria-current={isNavActive(item.href) ? "page" : undefined}
                     className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors",
                       isNavActive(item.href) ? "bg-[#b9f06a] text-black" : "text-[#e1eaf0] hover:bg-white/10")}>
-                    <Icon className="size-4 shrink-0" aria-hidden />{!sidebarCollapsed ? item.label : null}
+                    <span className="relative flex size-5 shrink-0 items-center justify-center"><Icon className="size-4" aria-hidden />{item.href === "/notifications" && unreadNotifications > 0 ? <span className="absolute -right-2 -top-1 size-2 rounded-full bg-red-500 ring-2 ring-[#07160f]" aria-label={`${unreadNotifications} unread notifications`} /> : null}</span>{!sidebarCollapsed ? <span className="flex min-w-0 flex-1 items-center justify-between gap-2">{item.label}{item.href === "/notifications" && unreadNotifications > 0 ? <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] leading-none text-white">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span> : null}</span> : null}
                   </Link>;
                 })}</div>
               </div>;
@@ -417,13 +446,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-surface-container-low"
                   >
                     <Icon className="size-4 text-primary" aria-hidden />
-                    <span>
+                <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                  <span>
                       <span className="block text-[13px] font-bold text-on-surface">
                         {item.label}
                       </span>
                       <span className="block text-[11px] leading-4 text-on-surface-variant">
                         {item.subtitle}
                       </span>
+                  </span>
+                  {item.href === "/notifications" && unreadNotifications > 0 ? <span className="rounded-full bg-red-500 px-2 py-1 text-[10px] font-bold text-white">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span> : null}
                     </span>
                   </Link>
                 );

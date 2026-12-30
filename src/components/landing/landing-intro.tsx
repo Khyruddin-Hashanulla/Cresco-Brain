@@ -37,19 +37,13 @@ export default function LandingIntro({ children }: { children: ReactNode }) {
           role="status"
           aria-label="Cresco Brain"
         >
-          <div className="landing-intro-carbon" aria-hidden="true" />
+          <div className="landing-intro-grid" aria-hidden="true" />
           <div className="landing-intro-glow" aria-hidden="true" />
           <div className="landing-intro-center">
-            <div className="landing-intro-mark" aria-hidden="true">
-              <span className="landing-intro-ring landing-intro-ring-one" />
-              <span className="landing-intro-ring landing-intro-ring-two" />
-              <span className="landing-intro-ring landing-intro-ring-three" />
+            <div className="landing-intro-logo-frame">
               <BrandLogo variant="dark" fill className="landing-intro-logo" />
-              <i className="landing-intro-node landing-intro-node-one" />
-              <i className="landing-intro-node landing-intro-node-two" />
-              <i className="landing-intro-node landing-intro-node-three" />
             </div>
-            <h1 className="landing-intro-title">Cresco Brain</h1>
+            <h1 className="landing-intro-title"><span>Cresco</span> <span>Brain</span></h1>
             <span className="landing-intro-rule" aria-hidden="true" />
           </div>
           <button className="landing-intro-skip" type="button" onClick={finishIntro}>

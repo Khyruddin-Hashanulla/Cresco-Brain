@@ -74,6 +74,7 @@ export function Badge({
 }) {
   return (
     <span
+      data-tone={tone}
       className={cn(
         "inline-flex w-fit items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-4 tracking-[0.3px]",
         badgeTones[tone],

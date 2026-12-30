@@ -26,13 +26,20 @@ export async function signedInDestination(
       .limit(1)
       .maybeSingle(),
     supabase.from("profiles")
-      .select("platform_role")
+      .select("platform_role,account_status")
       .eq("id", user.id)
       .maybeSingle(),
   ]);
 
+  let profile = profileResult.data;
+  if (profileResult.error) {
+    const legacyProfileResult = await supabase.from("profiles").select("platform_role").eq("id", user.id).maybeSingle();
+    profile = legacyProfileResult.data ? { ...legacyProfileResult.data, account_status: "active" } : null;
+  }
+
+  if (profile?.account_status === "suspended") return "/account-suspended";
   if (invitationResult.data) return "/auth/accept-invite";
-  if (profileResult.data?.platform_role === "admin") return "/admin/panel";
+  if (profile?.platform_role === "admin") return "/admin/panel";
   if (activeResult.data?.role) return roleHome(activeResult.data.role as Role);
   return "/onboarding";
 }
