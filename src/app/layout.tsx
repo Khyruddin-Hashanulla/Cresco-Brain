@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import "./globals.css";
 import "./light-surfaces.css";
 import { DemoProvider } from "@/components/demo-provider";
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head><script dangerouslySetInnerHTML={{ __html: `try{document.documentElement.dataset.theme=localStorage.getItem('cresco-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}` }} /></head>
       <body className="min-h-full bg-background font-body text-on-surface">
-        <DemoProvider>{children}<PublicThemeToggle /></DemoProvider>
+        <DemoProvider>{children}<Suspense fallback={null}><PublicThemeToggle /></Suspense></DemoProvider>
       </body>
     </html>
   );
