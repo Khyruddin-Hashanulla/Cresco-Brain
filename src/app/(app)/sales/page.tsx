@@ -158,7 +158,12 @@ export default function SalesPage() {
   const netTotal = round2(invoiceTotals.total - creditTotals.total);
   const netTax = round2(invoiceTotals.tax - creditTotals.tax);
   const pendingSettlement = invoices
-    .filter((document) => !hasRecordedPayment(document, state))
+    .filter((document) => {
+      if (hasRecordedPayment(document, state)) return false;
+      const order = matchingOrder(state, document.platform, document.orderId);
+      return !order || (!orderHasReturnEvent(order) && order.status !== "cancelled" &&
+        !["return_customer", "return_rto", "return_received", "resellable", "not_resellable"].includes(order.status));
+    })
     .reduce((total, document) => total + documentTotals(document).total, 0);
   const settledSettlement = invoices
     .filter((document) => hasRecordedPayment(document, state))
@@ -975,7 +980,8 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
   const [gst, setGst] = useState("");
   const [error, setError] = useState("");
   const product = products.find((item) => item.id === productId);
-  const total = round2(Math.max(0, (Number(price) || 0) * (Number(quantity) || 0) - (Number(discount) || 0)));
+  const orderCount = bulk ? reference.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean).length : 1;
+  const total = round2(Math.max(0, (Number(price) || 0) * (bulk ? 1 : Number(quantity) || 0) - (Number(discount) || 0)));
   const stateName = INDIA_STATES.find(([code]) => code === stateCode)?.[1] ?? "";
   const previewRate = withInvoice && gst !== "" ? Number(gst) / 100 : product?.gstRate;
   const preview = previewRate != null && Number.isFinite(previewRate) && previewRate >= 0 && previewRate <= 1
@@ -998,8 +1004,16 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
         setError("The pasted list contains duplicate order IDs.");
         return;
       }
+      if (bulk && Number(quantity) !== references.length) {
+        setError(`Total quantity must equal the number of order IDs (${references.length}). Each order ID gets 1 unit.`);
+        return;
+      }
+      if (bulk && product && references.length > stockForProduct(product.id)) {
+        setError(`These orders need ${references.length} units, but only ${stockForProduct(product.id)} are available.`);
+        return;
+      }
       const result = onSave(references.map((orderReference) => ({
-        orderReference, platform, productId, quantity: Number(quantity), grossUnitPrice: Number(price),
+        orderReference, platform, productId, quantity: bulk ? 1 : Number(quantity), grossUnitPrice: Number(price),
         discount: Number(discount), orderDate, customerState: stateName, placeOfSupplyCode: stateCode,
         stage, stageDate, ...(stage === "paid" ? { receivedAmount: received === "" ? undefined : Number(received) } : {}),
         ...(withInvoice && !bulk ? { invoice: { number: invoiceNumber, date: invoiceDate, hsn, taxRate: Number(gst) / 100 } } : {}),
@@ -1028,7 +1042,7 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
             {products.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.sku}</option>)}
           </select>
         </label>
-        <label className="grid gap-1 text-sm font-semibold">Quantity
+        <label className="grid gap-1 text-sm font-semibold">{bulk ? "Total quantity (must match order IDs)" : "Quantity"}
           <input className={inputClass} type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)} />
         </label>
         <label className="grid gap-1 text-sm font-semibold">Price per item (₹, including GST)
@@ -1055,10 +1069,11 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
         </label> : null}
       </div>
       <div className="rounded-lg bg-surface-container-low p-3">
-        <div className="flex justify-between gap-3 text-sm"><span>Order total</span><strong>{formatINR(total)}</strong></div>
+        <div className="flex justify-between gap-3 text-sm"><span>{bulk ? `Total across ${orderCount} orders` : "Order total"}</span><strong>{formatINR(round2(total * orderCount))}</strong></div>
+        {bulk ? <p className="mt-1 text-xs text-on-surface-variant">Enter one unit per order ID: {orderCount} IDs require quantity {orderCount}. Each order will be saved with quantity 1.</p> : null}
         {product ? <p className="mt-1 text-xs text-on-surface-variant">Product GST {formatPercent(product.gstRate)} · HSN {product.hsn}</p> : null}
         {product ? <p className="mt-1 text-xs text-on-surface-variant">Available stock {stockForProduct(product.id)} units</p> : null}
-        {product && !bulk && Number(quantity) > stockForProduct(product.id) ? <p className="mt-1 text-xs text-error">Quantity exceeds available stock. Check your purchase and stock records.</p> : null}
+        {product && (bulk ? orderCount : Number(quantity)) > stockForProduct(product.id) ? <p className="mt-1 text-xs text-error">Requested quantity exceeds available stock. Check your purchase and stock records.</p> : null}
         {product && preview ? <p className="mt-1 text-xs text-on-surface-variant">Estimated taxable value {formatINR(preview.taxable)} · GST {formatINR(preview.tax)}. GST reports use issued invoices.</p> : null}
       </div>
       <details className="rounded-lg border border-outline-variant p-3">
@@ -1075,7 +1090,7 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
           </label>
         </div>
       </details>
-      {bulk ? <p className="text-xs text-on-surface-variant">All pasted IDs use the same product, quantity, price, date and stage. Record payments individually.</p> : null}
+      {bulk ? <p className="text-xs text-on-surface-variant">Each pasted ID becomes a separate one-unit order. Total quantity must match the number of IDs. Product, price, discount, date and stage are shared. Record payments individually.</p> : null}
       {!bulk ? <label className="flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" checked={withInvoice} onChange={(event) => setWithInvoice(event.target.checked)} />
         I have an issued invoice to record
@@ -1220,7 +1235,9 @@ function LifecycleStatusModal({
   onSave: (date: string, amount?: number) => boolean;
 }) {
   const needsAmount = status === "paid" || status === "return_customer" || status === "return_rto";
-  const defaultAmount = status === "paid" ? "" : status === "return_customer" ? String(defaultReturnFee) : "0";
+  const defaultAmount = status === "paid"
+    ? order ? String(round2(Math.max(0, order.grossUnitPrice * order.quantity - order.discount))) : ""
+    : status === "return_customer" ? String(defaultReturnFee) : "0";
   const [date, setDate] = useState(initialDate);
   const [amount, setAmount] = useState(defaultAmount);
   const [error, setError] = useState("");
@@ -1265,7 +1282,7 @@ function LifecycleStatusModal({
         </label>
         {needsAmount ? <label className="grid gap-1 text-xs font-semibold text-on-surface-variant">{status === "paid" ? "Amount received (₹)" : status === "return_rto" ? "RTO shipping fee (₹)" : "Return shipping fee (₹)"}
           <input className={inputClass} type="number" min="0" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
-          <span className="text-[11px] font-normal">{status === "paid" ? "Enter the amount actually received for this order." : "Enter the marketplace return charge (use 0 if there was no charge). This does not record a customer refund."}</span>
+          <span className="text-[11px] font-normal">{status === "paid" ? "Prefilled from the order total. Adjust it if the amount actually received was different." : "Enter the return charge (use 0 if there was no charge). It is automatically recorded as a cash expense. If the marketplace already deducted it from a payout, change the expense to Settlement to avoid counting it twice."}</span>
         </label> : null}
         {error ? <p role="alert" className="rounded-lg border border-error/30 bg-error-container px-3 py-2 text-sm text-on-error-container">{error}</p> : null}
         <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
@@ -1306,19 +1323,18 @@ function OrderActionsMenu({
     actions.push({ status: "return_customer", label: "Customer return" });
     actions.push({ status: "return_rto", label: "RTO" });
   }
-  if (order.status === "paid") {
-    actions.push({ status: "return_customer", label: "Customer return" });
-  }
   if (order.status === "return_received") {
     actions.push({ status: "resellable", label: "Resellable" });
     actions.push({ status: "not_resellable", label: "Not resellable" });
   }
+  if (actions.length === 0 && !onRefund && !canUndoLifecycleOrder(order)) return null;
 
   return <>
     <button type="button" className={`${secondaryButtonClass} sales-order-action !bg-[#b9f06a] !text-black`} onClick={() => setOpen(true)}>Actions</button>
     <Modal open={open} onClose={() => setOpen(false)} title={`Order ${order.orderReference}`} description={`${order.status.replaceAll("_", " ")} · ${order.platform}`} panelClassName="sales-actions-modal">
       <div className="grid gap-2">
         {actions.map((action) => <button key={action.status} type="button" className={secondaryButtonClass} onClick={() => { setOpen(false); onStatus(action.status); }}>{action.label}</button>)}
+        {order.status === "paid" ? <p className="text-sm text-on-surface-variant">Returns and RTO are closed after payout is recorded. Record any later refund or credit note separately.</p> : null}
         {onRefund ? <button type="button" className={secondaryButtonClass} onClick={() => { setOpen(false); onRefund(); }}>{order.refundDate ? "Update recorded refund" : "Record refund"}</button> : null}
         {canUndoLifecycleOrder(order) ? <button type="button" className={secondaryButtonClass} onClick={() => { if (onUndo()) setOpen(false); }}>Undo last change</button> : null}
         {actions.length === 0 && !onRefund && !canUndoLifecycleOrder(order) ? <p className="text-sm text-on-surface-variant">No status actions are available at this stage.</p> : null}
@@ -1359,7 +1375,10 @@ function SaleModal({
   const [customerState, setCustomerState] = useState(initialOrder?.customerState ?? "");
   const [buyerType, setBuyerType] = useState<import("@/lib/types").BuyerType>("unknown");
   const [buyerGstin, setBuyerGstin] = useState("");
-  const [placeCode, setPlaceCode] = useState(initialOrder?.placeOfSupplyCode ?? "");
+  const [placeCode, setPlaceCode] = useState(() => {
+    const savedCode = initialOrder?.placeOfSupplyCode?.trim().padStart(2, "0") ?? "";
+    return INDIA_STATES.find(([code, name]) => code === savedCode || name.toLowerCase() === initialOrder?.customerState.trim().toLowerCase())?.[0] ?? "";
+  });
   const [documentDate, setDocumentDate] = useState(initialDate);
   const [documentNumber, setDocumentNumber] = useState("");
   const [paymentStatus, setPaymentStatus] = useState<"pending" | "paid">(initialOrder?.paidDate ? "paid" : "pending");
@@ -1396,8 +1415,10 @@ function SaleModal({
     setQty(String(order.quantity));
     setGross(String(order.grossUnitPrice));
     setDiscount(String(order.discount));
-    setCustomerState(order.customerState);
-    setPlaceCode(order.placeOfSupplyCode);
+    const savedCode = order.placeOfSupplyCode.trim().padStart(2, "0");
+    const customerPlace = INDIA_STATES.find(([code, name]) => code === savedCode || name.toLowerCase() === order.customerState.trim().toLowerCase());
+    setCustomerState(customerPlace?.[1] ?? order.customerState);
+    setPlaceCode(customerPlace?.[0] ?? "");
     setPaymentStatus(order.paidDate ? "paid" : "pending");
   }
 
@@ -1502,13 +1523,20 @@ function SaleModal({
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className={labelClass} htmlFor="sale-state">Customer state</label>
-            <input id="sale-state" className={inputClass} required value={customerState}
-              onChange={(event) => setCustomerState(event.target.value)} />
+            <select id="sale-state" className={inputClass} required value={placeCode} onChange={(event) => {
+              const code = event.target.value;
+              const selectedState = INDIA_STATES.find(([stateCode]) => stateCode === code);
+              setPlaceCode(code);
+              setCustomerState(selectedState?.[1] ?? "");
+            }}>
+              <option value="">Choose customer state</option>
+              {INDIA_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
           </div>
           <div>
             <label className={labelClass} htmlFor="sale-code">Place-of-supply code</label>
-            <input id="sale-code" className={inputClass} required pattern="[0-9]{2}" maxLength={2} value={placeCode}
-              onChange={(event) => setPlaceCode(event.target.value)} placeholder="e.g. 19" />
+            <input id="sale-code" className={inputClass} required value={placeCode} readOnly placeholder="Selected from state" />
+            <p className="mt-1 text-xs text-on-surface-variant">Filled automatically from the selected state.</p>
           </div>
           <div>
             {isMarketplacePlatform(platform) ? <>

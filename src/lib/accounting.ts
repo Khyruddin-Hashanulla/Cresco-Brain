@@ -311,6 +311,18 @@ export function getStockForProduct(state: DemoState, productId: string) {
   return purchased - sold - marketplaceSold + adjusted;
 }
 
+export function latestPurchaseOrAdjustmentDate(state: DemoState, productId: string) {
+  const dates = [
+    ...state.purchases
+      .filter((purchase) => purchase.lines.some((line) => line.productId === productId))
+      .map((purchase) => purchase.date),
+    ...(state.inventoryAdjustments ?? [])
+      .filter((adjustment) => adjustment.productId === productId)
+      .map((adjustment) => adjustment.date),
+  ].filter(isValidIsoDate);
+  return dates.length ? dates.reduce((latest, date) => date > latest ? date : latest) : null;
+}
+
 function stockBalances(state: DemoState) {
   const balances = new Map<string, number>();
   const add = (id: string, quantity: number) => balances.set(id, (balances.get(id) ?? 0) + quantity);

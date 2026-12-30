@@ -11,6 +11,7 @@ import {
   documentTotals,
   getStockForProduct,
   getAverageRecordedUnitCost,
+  latestPurchaseOrAdjustmentDate,
   isValidIsoDate,
   buildGstSummary,
   purchaseTotal,

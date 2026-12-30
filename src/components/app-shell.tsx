@@ -19,7 +19,6 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Store,
   Truck,
   Upload,
   UserRoundCheck,
@@ -79,13 +78,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: ShoppingBag,
     permission: "view:sales",
     subtitle: "Invoices, credit notes and GST documents",
-  },
-  {
-    href: "/marketplace-summary",
-    label: "Marketplace Summary",
-    icon: Store,
-    permission: "view:sales",
-    subtitle: "Imported Meesho performance and settlement estimates",
   },
   {
     href: "/calculator",
@@ -153,7 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const allowed = useMemo(
-    () => NAV_ITEMS.filter((item) => can(state.role, item.permission) && (item.href !== "/imports" || IMPORTS_ENABLED) && (item.href !== "/marketplace-summary" || state.role === "owner")),
+    () => NAV_ITEMS.filter((item) => can(state.role, item.permission) && (item.href !== "/imports" || IMPORTS_ENABLED)),
     [state.role],
   );
   const isNavActive = (href: string) => pathname === href || (href === "/ca-pack" && pathname.startsWith("/ca-pack/")) || (href === "/settings" && pathname.startsWith("/settings/"));
@@ -217,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {[
               { title: "", paths: ["/dashboard"] },
               { title: "Business", paths: ["/sales", "/purchases", "/products", "/expenses"] },
-              { title: "Tools", paths: ["/imports", "/marketplace-summary", "/calculator", "/ca-pack"] },
+              { title: "Tools", paths: ["/imports", "/calculator", "/ca-pack"] },
               { title: "Workspace", paths: ["/notifications", "/team-access", "/settings"] },
             ].map(group => {
               const items = group.paths.flatMap(path => allowed.filter(item => item.href === path));

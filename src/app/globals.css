@@ -1696,6 +1696,50 @@
     0 8px 24px rgba(0, 0, 0, 0.14),
     inset 0 1px 0 rgba(221, 244, 225, 0.04) !important;
 }
+.cresco-app-shell main .ca-workspace :is(section.rounded-xl.border) {
+  border-color: rgba(190, 220, 199, 0.16) !important;
+  background: #102318 !important;
+  color: #dce8dd !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(221, 244, 225, 0.04) !important;
+}
+.cresco-app-shell main .ca-workspace :is(h2, h3) {
+  color: #f3f8f2;
+}
+.cresco-app-shell main .ca-workspace .ca-period-controls {
+  border-color: rgba(190, 220, 199, 0.2) !important;
+  background: #102318 !important;
+}
+.cresco-app-shell main .ca-workspace .ca-period-controls button:not([aria-pressed="true"]) {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: #dce8dd !important;
+  -webkit-text-fill-color: #dce8dd !important;
+}
+.cresco-app-shell main .ca-workspace .ca-period-controls button:not([aria-pressed="true"]):hover {
+  background: #204231 !important;
+  color: #f3f8f2 !important;
+  -webkit-text-fill-color: #f3f8f2 !important;
+}
+.cresco-app-shell main .ca-workspace .ca-period-controls button[aria-pressed="true"] {
+  border-color: #a3d94f !important;
+  background: #b9f06a !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+}
+.cresco-app-shell main .ca-workspace .ca-period-selects {
+  color: #dce8dd !important;
+}
+.cresco-app-shell main .ca-workspace .ca-period-selects input {
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #c6d2c3 !important;
+  border-radius: 8px;
+  background: #f4f5f0 !important;
+  color: #192b39 !important;
+  color-scheme: light;
+}
 .cresco-app-shell main .products-workspace :is(h2, h3) {
   color: #f3f8f2;
 }
@@ -2526,7 +2570,8 @@ body:has(main.min-h-screen.bg-\[\#f3f6f9\]) main.min-h-screen {
   .sales-workspace
   .sales-section
   button[class*="bg-primary"] {
-  color: #ffffff !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
 }
 .cresco-app-shell
   main
@@ -6272,6 +6317,7 @@ html:has(.landing) {
 }
 .cresco-app-shell main .purchase-workspace .purchase-stats .stat-card-icon,
 .cresco-app-shell main .products-workspace .product-stats .stat-card-icon,
+.cresco-app-shell main .ca-workspace .stat-card-icon,
 .cresco-app-shell main .expenses-workspace [aria-label="Cash summary"] .stat-card-icon {
   background: #07100c !important;
   color: #b9f06a !important;
@@ -6279,6 +6325,7 @@ html:has(.landing) {
 }
 .cresco-app-shell main .purchase-workspace .purchase-stats .stat-card-icon svg,
 .cresco-app-shell main .products-workspace .product-stats .stat-card-icon svg,
+.cresco-app-shell main .ca-workspace .stat-card-icon svg,
 .cresco-app-shell main .expenses-workspace [aria-label="Cash summary"] .stat-card-icon svg {
   color: #b9f06a !important;
   stroke: #b9f06a !important;

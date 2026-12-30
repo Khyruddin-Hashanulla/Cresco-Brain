@@ -37,6 +37,7 @@ import {
   getStockForProduct,
   getMarketplaceSoldUnitsForProduct,
   getAverageRecordedUnitCost,
+  latestPurchaseOrAdjustmentDate,
   productStockStatus,
 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
@@ -110,6 +111,12 @@ export default function ProductsPage() {
       return total + document.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.qty, 0);
     }, 0);
     const returned = creditNoteReturns + returnReceipts.reduce((total, adjustment) => total + adjustment.quantityDelta, 0);
+    const customerResellableReturned = state.orders.reduce((total, order) =>
+      total + (order.productId === product.id && order.events.some((event) => event.status === "return_customer") && order.returnResellable === true && order.returnReceivedDate ? order.quantity : 0), 0);
+    const customerNotResellableReturned = state.orders.reduce((total, order) =>
+      total + (order.productId === product.id && order.events.some((event) => event.status === "return_customer") && order.returnResellable === false && order.returnReceivedDate ? order.quantity : 0), 0);
+    const rtoReturned = state.orders.reduce((total, order) =>
+      total + (order.productId === product.id && order.events.some((event) => event.status === "return_rto") && order.returnReceivedDate ? order.quantity : 0), 0);
     const returnReceiptUnits = returnReceipts.reduce((total, adjustment) => total + adjustment.quantityDelta, 0);
     const adjusted = state.inventoryAdjustments.reduce((total, adjustment) =>
       total + (adjustment.productId === product.id ? adjustment.quantityDelta : 0), 0) - returnReceiptUnits;
@@ -135,6 +142,9 @@ export default function ProductsPage() {
         );
       }, 0) + getMarketplaceSoldUnitsForProduct(state, product.id),
       returned,
+      customerResellableReturned,
+      customerNotResellableReturned,
+      rtoReturned,
       netSold: Math.max(0, state.saleDocuments.reduce((total, document) => {
         if (document.type !== "invoice" || document.status !== "issued") return total;
         return total + document.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.qty, 0);
@@ -220,7 +230,7 @@ export default function ProductsPage() {
       </section>
 
       <Card>
-        <CardHeader title="Product catalog" description="HSN, GST rate and buy price are defaults. Purchase bills record their own GST treatment; stock valuation uses recorded taxable cost." action={<Badge tone="primary">Product master</Badge>} />
+        <CardHeader title="Product catalog" description="HSN, GST rate and buy price are defaults. Purchase bills record their own GST treatment; stock valuation uses recorded taxable cost. Returns are split by condition: resellable returns are restocked, non-resellable returns are not. Net stock out = sold − resellable returns." action={<Badge tone="primary">Product master</Badge>} />
         <div className="products-filters">
           <label className="products-search"><Search size={17} aria-hidden /><input aria-label="Search products" placeholder="Search product name, SKU, or HSN..." value={productSearch} onChange={(event) => { setProductSearch(event.target.value); setPage(1); }} /></label>
           <label>Stock <select value={stockFilter} onChange={(event) => { setStockFilter(event.target.value); setPage(1); }}><option value="all">All levels</option><option>In stock</option><option>Low stock</option><option>Out of stock</option><option value="archived">Archived</option></select></label>
@@ -231,12 +241,12 @@ export default function ProductsPage() {
           <table className="products-table">
             <thead><tr><th>Product & SKU</th><th>Buy / Sell</th><th>Available stock</th><th>Movements</th><th>Value</th><th>Marketplaces</th><th>Actions</th></tr></thead>
             <tbody>
-              {pageRows.length === 0 ? <tr><td colSpan={7}>No products match. Change the filters{canManage ? " or add a product" : ""}.</td></tr> : pageRows.map(({ product, current, status, purchased, sold, netSold, returned, adjusted }) => (
+              {pageRows.length === 0 ? <tr><td colSpan={7}>No products match. Change the filters{canManage ? " or add a product" : ""}.</td></tr> : pageRows.map(({ product, current, status, purchased, sold, netSold, customerResellableReturned, customerNotResellableReturned, rtoReturned, adjusted }) => (
                 <tr key={product.id}>
                   <td><strong>{product.name}</strong><span className="products-detail font-mono">{product.sku} · HSN {product.hsn} · {formatPercent(product.gstRate)} GST</span><span className="products-detail">{product.category}</span></td>
                   <td>{formatINR(product.purchasePrice)} / {formatINR(product.sellingPrice)}<span className="products-detail">Min stock: {product.minStock}</span></td>
                   <td><span className={`products-status ${product.status !== "active" ? "archived" : status === "In stock" ? "in" : status === "Low stock" ? "low" : "out"}`}>{current} · {product.status !== "active" ? "Archived" : status}</span></td>
-                  <td><span className="products-detail">Bought +{purchased} · Sold −{sold}</span><span className="products-detail whitespace-nowrap">Returned +{returned} · Net sold {netSold}</span><span className="products-detail">Adjusted {adjusted > 0 ? "+" : ""}{adjusted}</span></td>
+                  <td><span className="products-detail">Bought +{purchased} · Sold −{sold}</span><span className="products-detail whitespace-nowrap">Customer returns: Resellable {customerResellableReturned} · Not resellable {customerNotResellableReturned}</span><span className="products-detail whitespace-nowrap">RTO returned {rtoReturned}</span><span className="products-detail" title="Net stock out = sold units minus all resellable returns. Non-resellable returns are tracked but not restocked.">Net stock out {netSold} · Adjusted {adjusted > 0 ? "+" : ""}{adjusted}</span></td>
                   <td><strong>{formatINR(current * getAverageRecordedUnitCost(state, product.id))}</strong></td>
                   <td>
                     {product.listings.length ? (
@@ -268,7 +278,7 @@ export default function ProductsPage() {
       <Modal open={!!movementRow} title={`Stock movements · ${movementRow?.product.name ?? ""}`} description="Recorded quantities and stock adjustments for this product." onClose={() => setMovementProductId(null)} panelClassName="products-app-modal">
         {movementRow ? <div className="space-y-3 text-sm">
           <p>SKU {movementRow.product.sku} · On hand <strong>{movementRow.current}</strong></p>
-          <p>Bought {movementRow.purchased} · Gross sold {movementRow.sold} · Returned {movementRow.returned} · Net sold {movementRow.netSold} · Adjusted {movementRow.adjusted}</p>
+          <p>Gross sold {movementRow.sold} · Customer returns: resellable {movementRow.customerResellableReturned}, not resellable {movementRow.customerNotResellableReturned} · RTO returned {movementRow.rtoReturned} · Net stock out {movementRow.netSold} · Adjusted {movementRow.adjusted}</p>
           <h3 className="font-semibold">Stock adjustments</h3>
           {state.inventoryAdjustments.filter((entry) => entry.productId === movementRow.product.id).sort((a, b) => b.date.localeCompare(a.date)).map((entry) => <p key={entry.id} className="border-b border-outline-variant py-2">{formatDate(entry.date)} · {entry.quantityDelta > 0 ? "+" : ""}{entry.quantityDelta} · {displayAdjustmentReason(entry)} · {formatINR(entry.unitCost)}{entry.notes ? ` · ${entry.notes}` : ""}</p>)}
           {!state.inventoryAdjustments.some((entry) => entry.productId === movementRow.product.id) ? <p>No stock adjustments recorded.</p> : null}
@@ -391,6 +401,7 @@ export default function ProductsPage() {
         open={stockModalOpen}
         initialDate={stockAdjustmentDate}
         products={activeRows.map((row) => row.product)}
+        state={state}
         onClose={() => setStockModalOpen(false)}
         onSave={(input) => {
           const saved = recordInventoryAdjustment(input);
@@ -408,6 +419,7 @@ function StockAdjustmentModal({
   openingStock,
   open,
   products,
+  state,
   initialDate,
   onClose,
   onSave,
@@ -415,6 +427,7 @@ function StockAdjustmentModal({
   openingStock: boolean;
   open: boolean;
   products: Product[];
+  state: Parameters<typeof latestPurchaseOrAdjustmentDate>[0];
   initialDate: string;
   onClose: () => void;
   onSave: (input: { productId: string; date: string; quantityDelta: number; unitCost: number; reason: string; notes?: string }) => boolean;
@@ -427,6 +440,8 @@ function StockAdjustmentModal({
   const [reason, setReason] = useState(openingStock ? "Opening stock" : "Physical count correction");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const latestRecordedDate = latestPurchaseOrAdjustmentDate(state, productId);
+  const dateBeforeRecordedMovement = Boolean(latestRecordedDate && date && date < latestRecordedDate);
 
   return <Modal open={open} title={openingStock ? "Opening stock" : "Adjust stock"} description="Record opening stock or a physical correction. Purchases and sales should be recorded in their own registers." onClose={onClose} panelClassName="products-app-modal">
     <form className="space-y-3" onSubmit={(event) => {
@@ -438,6 +453,10 @@ function StockAdjustmentModal({
         setError("Choose a product, enter a quantity greater than zero and a valid cost, and give the adjustment a reason.");
         return;
       }
+      if (dateBeforeRecordedMovement) {
+        setError(`The date cannot be before this product's latest purchase or stock adjustment (${formatDate(latestRecordedDate!)}). Check the effective date.`);
+        return;
+      }
       const quantityDelta = direction === "remove" ? -qty : qty;
       if (!onSave({ productId, date, quantityDelta, unitCost: cost, reason: reason.trim(), notes: notes.trim() || undefined })) {
         setError(direction === "remove" ? "Could not remove that quantity. Check the date, cost, and current stock." : "Could not add that quantity. Check the date and cost.");
@@ -446,7 +465,7 @@ function StockAdjustmentModal({
       {error ? <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800" role="alert">{error}</p> : null}
       <div><Label htmlFor="adjust-product">Product</Label><select id="adjust-product" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={productId} onChange={(event) => setProductId(event.target.value)} required>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}</select></div>
       <div className="grid grid-cols-2 gap-3">
-        <div><Label htmlFor="adjust-date">Effective date</Label><Input id="adjust-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
+        <div><Label htmlFor="adjust-date">Effective date</Label><Input id="adjust-date" type="date" min={latestRecordedDate ?? undefined} value={date} onChange={(event) => { setDate(event.target.value); setError(""); }} required />{latestRecordedDate ? <p className="mt-1 text-[11px] leading-4 text-on-surface-variant">Must be on or after the latest recorded purchase or adjustment: {formatDate(latestRecordedDate)}.</p> : null}</div>
         <div><Label htmlFor="adjust-qty">Quantity</Label><Input id="adjust-qty" type="number" min="0.001" step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} required /></div>
         <div><Label htmlFor="adjust-direction">Stock movement</Label><select id="adjust-direction" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={direction} onChange={(event) => setDirection(event.target.value as "add" | "remove")}><option value="add">Add stock</option><option value="remove">Remove stock</option></select></div>
         <div><Label htmlFor="adjust-cost">Unit cost (₹)</Label><Input id="adjust-cost" type="number" min="0" step="0.01" value={unitCost} onChange={(event) => setUnitCost(event.target.value)} required /></div>
