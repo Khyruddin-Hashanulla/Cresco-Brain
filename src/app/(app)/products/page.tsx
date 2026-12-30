@@ -94,6 +94,7 @@ export default function ProductsPage() {
   }
 
   const defaultMinStock = state.workspace.settings?.pricing_defaults?.minStock ?? 0;
+  const defaultGstRate = state.workspace.settings?.pricing_defaults?.gstPercent ?? 0;
 
   const rows = state.products.map((product) => {
     const current = getStockForProduct(state, product.id);
@@ -363,11 +364,12 @@ export default function ProductsPage() {
       </section>
 
       <ProductModal
-        key={`${editingProduct?.id ?? "new"}-${pendingSellingPrice ?? ""}-${defaultMinStock}-${productModalOpen ? "open" : "closed"}`}
+        key={`${editingProduct?.id ?? "new"}-${pendingSellingPrice ?? ""}-${defaultMinStock}-${defaultGstRate}-${productModalOpen ? "open" : "closed"}`}
         open={productModalOpen}
         product={editingProduct}
         initialSellingPrice={pendingSellingPrice}
         initialMinStock={defaultMinStock}
+        initialGstRate={defaultGstRate}
         onClose={() => {
           setProductModalOpen(false);
           setEditingProduct(null);
@@ -462,6 +464,7 @@ function ProductModal({
   product,
   initialSellingPrice,
   initialMinStock,
+  initialGstRate,
   onClose,
   onSave,
 }: {
@@ -469,6 +472,7 @@ function ProductModal({
   product: Product | null;
   initialSellingPrice?: number | null;
   initialMinStock: number;
+  initialGstRate: number;
   onClose: () => void;
   onSave: (input: {
     sku: string;
@@ -485,7 +489,7 @@ function ProductModal({
   const [name, setName] = useState(product?.name ?? "");
   const [category, setCategory] = useState<ProductCategory>(product?.category ?? "Other");
   const [hsn, setHsn] = useState(product?.hsn ?? "");
-  const [gstRate, setGstRate] = useState(String((product?.gstRate ?? 0) * 100));
+  const [gstRate, setGstRate] = useState(String(product ? product.gstRate * 100 : initialGstRate));
   const [purchasePrice, setPurchasePrice] = useState(String(product?.purchasePrice ?? 0));
   const [sellingPrice, setSellingPrice] = useState(
     String(initialSellingPrice ?? product?.sellingPrice ?? 0),
