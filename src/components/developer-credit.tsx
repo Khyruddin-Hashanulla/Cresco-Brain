@@ -5,7 +5,7 @@ import { ChevronDown, Sparkles } from "lucide-react";
 
 export default function DeveloperCredit() {
   const [collapsed, setCollapsed] = useState(false);
-  const creditRef = useRef<HTMLAsideElement>(null);
+  const creditRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     const element = creditRef.current;
