@@ -1049,7 +1049,11 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
           <input className={inputClass} type="number" min="0" step="0.01" required value={price} onChange={(event) => setPrice(event.target.value)} />
         </label>
         <label className="grid gap-1 text-sm font-semibold">Order date
-          <input className={inputClass} type="date" required max={initialDate} value={orderDate} onChange={(event) => setOrderDate(event.target.value)} />
+          <input className={inputClass} type="date" required max={initialDate} value={orderDate} onChange={(event) => {
+            const nextOrderDate = event.target.value;
+            setOrderDate(nextOrderDate);
+            if (withInvoice) setInvoiceDate(nextOrderDate);
+          }} />
         </label>
         <label className="grid gap-1 text-sm font-semibold">Current stage
           <select className={inputClass} value={stage} onChange={(event) => setStage(event.target.value as SaleStage)}>
@@ -1092,7 +1096,11 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
       </details>
       {bulk ? <p className="text-xs text-on-surface-variant">Each pasted ID becomes a separate one-unit order. Total quantity must match the number of IDs. Product, price, discount, date and stage are shared. Record payments individually.</p> : null}
       {!bulk ? <label className="flex items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" checked={withInvoice} onChange={(event) => setWithInvoice(event.target.checked)} />
+        <input type="checkbox" checked={withInvoice} onChange={(event) => {
+          const checked = event.target.checked;
+          setWithInvoice(checked);
+          if (checked) setInvoiceDate(orderDate);
+        }} />
         I have an issued invoice to record
       </label> : null}
       {withInvoice && !bulk ? <div className="grid gap-3 rounded-lg border border-outline-variant p-3 sm:grid-cols-2">
