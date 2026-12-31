@@ -65,6 +65,10 @@ export default function LandingNav() {
   const [menuOpen, setMenuOpen] = useState(false);
   const actionHref = destination.signedIn ? destination.href : "/auth/signup";
   const actionLabel = destination.signedIn ? "Open workspace" : "Get started";
+  const openOverview = () => {
+    window.dispatchEvent(new Event("cresco:watch-overview"));
+    setMenuOpen(false);
+  };
 
   return (
     <header className="landing-nav-wrap">
@@ -74,7 +78,7 @@ export default function LandingNav() {
           <span>Cresco<span className="landing-brand-brain"> Brain</span></span>
         </Link>
         <nav className="landing-nav-links" aria-label="Main navigation">
-          <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a>
+          <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a><button className="landing-video-nav-link" type="button" onClick={openOverview}>Watch overview</button>
         </nav>
         <div className="landing-nav-actions">
           {destination.ready ? <>
@@ -85,7 +89,7 @@ export default function LandingNav() {
         <button className="landing-menu-toggle" type="button" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} aria-controls="landing-mobile-nav" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? <X size={21} /> : <Menu size={21} />}</button>
       </div>
       <div className={`landing-mobile-nav${menuOpen ? " is-open" : ""}`} id="landing-mobile-nav" hidden={!menuOpen}>
-        <nav aria-label="Mobile navigation" onClick={() => setMenuOpen(false)}><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a>
+        <nav aria-label="Mobile navigation" onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMenuOpen(false); }}><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a><button className="landing-video-nav-link is-mobile" type="button" onClick={openOverview}>Watch overview</button>
           {destination.ready && <><Link href={destination.signedIn ? destination.href : "/auth/login"}>{destination.signedIn ? "Open workspace" : "Sign in"}</Link><Link className="landing-mobile-cta" href={actionHref}>{actionLabel}<ArrowRight size={15} /></Link></>}
           <div className="landing-mobile-theme"><ThemeToggle /></div>
         </nav>
