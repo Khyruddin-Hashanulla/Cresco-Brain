@@ -272,8 +272,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button type="button" onClick={() => setSidebarCollapsed(value => !value)} className="hidden size-9 items-center justify-center rounded-lg border border-outline-variant bg-white text-[#345064] lg:flex" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
                 {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
               </button>
-              <Link href="/" aria-label="Home page" className="flex size-8 items-center justify-center rounded-lg bg-primary font-display text-[15px] font-bold text-on-primary lg:hidden">
-                C
+              <Link href="/" aria-label="Cresco Brain home page" className="cresco-mobile-brand flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg lg:hidden">
+                <BrandLogo compact height={34} />
               </Link>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <ThemeToggle />
+              <div className="hidden lg:block"><ThemeToggle /></div>
               <div className="relative hidden sm:block">
                 {state.workspace.isDemo ? <>
                   <button
@@ -335,7 +335,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ))}
                     </div>
                   ) : null}
-                </> : <div className="inline-flex h-10 items-center gap-2 px-2 text-[12px] font-bold text-on-surface-variant"><ShieldCheck className="size-4 text-primary" aria-hidden />{ROLE_LABELS[state.role]}</div>}
+                </> : <div className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#45664d] bg-[#13291e] px-3 text-[12px] font-bold text-[#e8f2e7] shadow-sm"><ShieldCheck className="size-4 shrink-0 text-[#b9f06a]" aria-hidden /><span className="whitespace-nowrap">{ROLE_LABELS[state.role]}</span></div>}
               </div>
               {pathname !== "/dashboard" && can(state.role, "manage:sales") ? (
                 <Link href="/sales#record-sale" onClick={(event) => {
@@ -460,6 +460,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+            </div>
+            <div className="mt-3 border-t border-outline-variant pt-3">
+              <ThemeToggle />
             </div>
             {state.workspace.isDemo ? <div className="mt-4 border-t border-outline-variant pt-3">
               <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">

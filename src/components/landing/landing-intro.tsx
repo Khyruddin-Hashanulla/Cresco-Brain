@@ -12,8 +12,9 @@ export default function LandingIntro({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const introTimer = window.setTimeout(finishIntro, reducedMotion ? 0 : 2700);
+    // Reduced-motion users still get the intro's static title card; only its
+    // movement is disabled by CSS. Do not dismiss it on the first frame.
+    const introTimer = window.setTimeout(finishIntro, 2700);
     return () => window.clearTimeout(introTimer);
   }, [finishIntro]);
 

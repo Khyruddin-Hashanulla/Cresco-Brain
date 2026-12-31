@@ -44,6 +44,6 @@ export function ThemeToggle({ floating = false }: { floating?: boolean }) {
 
 export function PublicThemeToggle() {
   const pathname = usePathname();
-  return pathname === "/" || pathname.startsWith("/auth/") || pathname === "/onboarding"
+  return pathname.startsWith("/auth/") || pathname === "/onboarding"
     ? <ThemeToggle floating /> : null;
 }

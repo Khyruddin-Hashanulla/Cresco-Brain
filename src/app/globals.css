@@ -52,6 +52,8 @@
 
   html {
     color-scheme: light;
+    background-color: var(--color-background);
+    overscroll-behavior-y: none;
   }
 
   body {
@@ -1183,13 +1185,38 @@ html[data-theme="light"] .notification-item-body time {
   background: linear-gradient(160deg, #07120e, #10231a 58%, #0a1711);
 }
 .cresco-app-sidebar .cresco-app-mark {
+  width: 42px !important;
+  height: 42px !important;
+  flex: 0 0 42px !important;
+  overflow: hidden !important;
+  padding: 5px !important;
   background: #07100c !important;
   color: #b9f06a !important;
-  border-radius: 10px !important;
+  border: 1px solid #b9f06a !important;
+  border-radius: 9px !important;
+}
+.cresco-mobile-brand {
+  border: 1px solid #b9f06a;
+  background: #07160f;
+  box-shadow: none;
+}
+.cresco-mobile-brand img,
+.cresco-mobile-brand svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .cresco-app-sidebar .cresco-app-mark svg {
   color: #b9f06a !important;
   stroke: #b9f06a !important;
+}
+.cresco-app-sidebar .cresco-app-mark img,
+.cresco-app-sidebar .cresco-app-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .cresco-nav-active {
   background: #087a67;
@@ -4143,6 +4170,22 @@ html:has(.landing) {
   color: #102018;
   font-weight: 800;
 }
+.landing-mobile-theme {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.landing-mobile-theme .theme-toggle {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+  border-color: rgba(185, 240, 106, 0.35);
+  background: rgba(185, 240, 106, 0.12);
+  color: #dff7c1;
+}
+.landing-mobile-theme .theme-toggle svg {
+  color: currentColor;
+  stroke: currentColor;
+}
 .landing-hero-rail {
   position: relative;
   height: 164svh;
@@ -5639,20 +5682,33 @@ html:has(.landing) {
 .landing-faq-item {
   border-bottom: 1px solid #cdd7cd;
 }
-.landing-faq-item summary {
+.landing-faq-question {
   display: grid;
   grid-template-columns: 36px 1fr 30px;
   align-items: center;
   gap: 10px;
   min-height: 70px;
+  margin: 0;
+}
+.landing-faq-question > button {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 10px;
+  min-height: 70px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #17251b;
   font-size: 13px;
   font-weight: 650;
-  list-style: none;
+  text-align: left;
   cursor: pointer;
 }
-.landing-faq-item summary::-webkit-details-marker {
-  display: none;
+.landing-faq-question > button:focus-visible {
+  outline: 2px solid #719071;
+  outline-offset: 4px;
 }
 .landing-faq-index {
   color: #719071;
@@ -5668,15 +5724,34 @@ html:has(.landing) {
   color: #486f4d;
   transition: transform 0.2s ease;
 }
-.landing-faq-item[open] .landing-faq-toggle {
+.landing-faq-question > button[aria-expanded="true"] .landing-faq-toggle {
   transform: rotate(180deg);
 }
-.landing-faq-item > p {
+.landing-faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 360ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 240ms ease;
+}
+.landing-faq-answer > div {
+  overflow: hidden;
+}
+.landing-faq-answer.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.landing-faq-answer p {
   max-width: 590px;
   padding: 0 42px 20px 46px;
   color: #657369;
   font-size: 11px;
   line-height: 1.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-faq-answer,
+  .landing-faq-toggle {
+    transition: none;
+  }
 }
 .landing-final {
   position: relative;

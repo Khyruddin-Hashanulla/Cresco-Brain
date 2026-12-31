@@ -8,6 +8,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
 import { signedInDestination } from "@/lib/auth-destination";
 import BrandLogo from "@/components/brand-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 type Destination = { signedIn: boolean; href: string; ready: boolean };
 const LandingSessionContext = createContext<Destination>({ signedIn: false, href: "/dashboard", ready: false });
@@ -86,6 +87,7 @@ export default function LandingNav() {
       <div className={`landing-mobile-nav${menuOpen ? " is-open" : ""}`} id="landing-mobile-nav" hidden={!menuOpen}>
         <nav aria-label="Mobile navigation" onClick={() => setMenuOpen(false)}><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#for-your-ca">For your CA</a><a href="#faq">FAQs</a>
           {destination.ready && <><Link href={destination.signedIn ? destination.href : "/auth/login"}>{destination.signedIn ? "Open workspace" : "Sign in"}</Link><Link className="landing-mobile-cta" href={actionHref}>{actionLabel}<ArrowRight size={15} /></Link></>}
+          <div className="landing-mobile-theme"><ThemeToggle /></div>
         </nav>
       </div>
     </header>
