@@ -30,6 +30,7 @@ import { makeExpense, markExpensePaid as applyExpensePayment, validateExpense } 
 import { isProvisionalPurchaseReference } from "@/lib/purchase-reference";
 import { canApplySaleDate, makeSaleOrder, validateSaleOrder, type SaleOrderInput } from "@/lib/sale-workflow";
 import { canRecordUnbilledOrderRefund, canUndoLifecycleOrder, sortLifecycleEvents } from "@/lib/order-lifecycle";
+import { todayLocalDate } from "@/lib/returns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import type {
@@ -38,6 +39,7 @@ import type {
   CaWorkflowTaskKey,
   LifecycleOrder,
   LifecycleOrderStatus,
+  NewCashAdditionInput,
   PayoutCheck,
   PricingDefaults,
   ProductCategory,
@@ -108,6 +110,7 @@ type DemoStore = {
   updatePurchasePayment: (paymentId: string, input: UpdatePurchasePaymentInput) => boolean;
   reversePurchasePayment: (paymentId: string, reason: string) => boolean;
   recordExpense: (input: NewExpenseInput) => boolean;
+  recordCashAddition: (input: NewCashAdditionInput) => boolean;
   updateExpense: (id: string, input: NewExpenseInput) => boolean;
   markExpensePaid: (id: string, date: string, method: PurchasePaymentMethod) => boolean;
   updateMapping: (rowId: string, productId: string) => void;
@@ -1198,6 +1201,25 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [updateStore]);
 
+  const recordCashAddition = useCallback((input: NewCashAdditionInput) => {
+    const current = stateRef.current;
+    if (isReadOnly(current.role) || !isValidIsoDate(input.date) || input.date > todayLocalDate() ||
+      !Number.isFinite(input.amount) || input.amount <= 0 || !input.source.trim()) return false;
+    const addition = { ...input, id: newRecordId("cash"), amount: round2(input.amount), note: input.note?.trim() || undefined };
+    updateStore((latest) => ({
+      ...latest,
+      workspace: {
+        ...latest.workspace,
+        settings: {
+          ...latest.workspace.settings,
+          cash_additions: [addition, ...(latest.workspace.settings?.cash_additions ?? [])],
+        },
+      },
+      audit: audit(latest, "Cash added", `${addition.source} · ₹${addition.amount.toFixed(2)} on ${addition.date}.`),
+    }));
+    return true;
+  }, [updateStore]);
+
   const updateExpense = useCallback((id: string, input: NewExpenseInput) => {
     const current = stateRef.current;
     const existing = current.expenses.find((item) => item.id === id);
@@ -1694,6 +1716,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updatePurchasePayment,
       reversePurchasePayment,
       recordExpense,
+      recordCashAddition,
       updateExpense,
       markExpensePaid,
       updateMapping,
@@ -1744,6 +1767,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       updatePurchasePayment,
       reversePurchasePayment,
       recordExpense,
+      recordCashAddition,
       updateExpense,
       markExpensePaid,
       updateMapping,

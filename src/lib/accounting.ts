@@ -515,6 +515,9 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
       (!document.orderId.trim() || !receivedReferences.has(orderReferenceKey(document.platform, document.orderId))))
     .map(document => documentTotals(document).total));
   const cashIn = round2(invoiceCash + marketplace.total);
+  const cashAdditions = sum((state.workspace.settings?.cash_additions ?? [])
+    .filter((addition) => isValidIsoDate(addition.date) && addition.date <= through)
+    .map((addition) => addition.amount));
   const documentRefunds = sum(
     state.saleDocuments
       .filter((document) => document.type === "credit_note" && document.status === "issued" && document.paymentStatus === "refunded" &&
@@ -549,7 +552,8 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
 
   return {
     openingCash,
-    cashIn,
+    cashIn: round2(cashIn + cashAdditions),
+    cashAdditions,
     invoiceCash,
     marketplaceCash: marketplace.total,
     incompletePayoutChecks: marketplace.incompleteChecks,
@@ -558,7 +562,7 @@ export function computeCashPosition(state: DemoState, through = latestActivityDa
     cashPurchases,
     expenses,
     cashExpenses,
-    closingCash: round2(openingCash + cashIn - refunds - cashPurchases - cashExpenses),
+    closingCash: round2(openingCash + cashIn + cashAdditions - refunds - cashPurchases - cashExpenses),
   };
 }
 

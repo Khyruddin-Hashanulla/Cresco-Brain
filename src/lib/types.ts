@@ -89,8 +89,22 @@ export interface WorkspaceSettings {
   pricing_defaults?: PricingDefaults;
   pricing_defaults_prompt_pending?: boolean;
   ca_period_workflows?: Record<string, CaPeriodWorkflow>;
+  cash_additions?: CashAddition[];
   [key: string]: unknown;
 }
+
+export type CashAdditionSource = "Owner contribution" | "Cash transfer" | "Other cash received";
+
+export interface CashAddition {
+  id: string;
+  date: string;
+  amount: number;
+  source: CashAdditionSource;
+  paymentMode: PurchasePaymentMethod;
+  note?: string;
+}
+
+export type NewCashAdditionInput = Omit<CashAddition, "id">;
 
 export type ProductStatus = "active" | "inactive" | "discontinued";
 

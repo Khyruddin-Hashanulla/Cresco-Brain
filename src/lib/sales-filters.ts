@@ -19,6 +19,22 @@ export function filterMarketplaceOrders(
   );
 }
 
+export function filterSalesOrders(
+  orders: LifecycleOrder[],
+  searchableByOrderId: (order: LifecycleOrder) => string,
+  search: string,
+  status: string,
+  platform: string,
+) {
+  const queries = search.trim().toLocaleLowerCase().split(/[\s,;]+/).filter(Boolean);
+  return orders.filter((order) => {
+    const searchable = `${order.orderReference} ${searchableByOrderId(order)}`.toLocaleLowerCase();
+    return (status === "all" || order.status === status) &&
+      (platform === "all" || order.platform === platform) &&
+      queries.every((query) => searchable.includes(query));
+  });
+}
+
 export function filterSalesDocuments(
   documents: SaleDocument[],
   filter: SalesDocumentFilter,

@@ -39,7 +39,7 @@ import {
 } from "@/lib/accounting";
 import { buildOrderSalesReport, getDueMarketplaceOrders } from "@/lib/order-sales-report";
 import { assumedDeliveryDate, expectedPayoutDate, canRecordUnbilledOrderRefund, canUndoLifecycleOrder } from "@/lib/order-lifecycle";
-import { filterSalesDocuments, toggleVisibleOrders } from "@/lib/sales-filters";
+import { filterSalesDocuments, filterSalesOrders, toggleVisibleOrders } from "@/lib/sales-filters";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import type { LifecycleOrder, LifecycleOrderStatus, Platform, Product, SaleDocument, StockReturnStatus, TaxType } from "@/lib/types";
 import { cn } from "@/lib/cn";
@@ -173,14 +173,10 @@ export default function SalesPage() {
   const preferred = state.workspace.sellingPlatform ?? state.workspace.settings?.pricing_defaults?.platform ?? "Meesho";
   const initialPlatform: Platform = preferred === "Shopify" || preferred === "Own website" ? "Website" : preferred === "Other" ? "Offline" : preferred;
   const periodOrders = state.orders.filter(order => !registerMonth || order.orderDate.startsWith(registerMonth));
-  const searchTerms = orderSearch.trim().toLocaleLowerCase().split(/[\s,;]+/).filter(Boolean);
-  const visibleOrders = periodOrders.filter(order => {
+  const visibleOrders = filterSalesOrders(periodOrders, (order) => {
     const product = state.products.find(p => p.id === order.productId);
-    const searchable = [order.orderReference, product?.name ?? "", product?.sku ?? ""].join(" ").toLocaleLowerCase();
-    return (orderStatusFilter === "all" || order.status === orderStatusFilter) &&
-      (platformFilter === "all" || order.platform === platformFilter) &&
-      (!searchTerms.length || searchTerms.some(term => searchable.includes(term)));
-  });
+    return `${product?.name ?? ""} ${product?.sku ?? ""}`;
+  }, orderSearch, orderStatusFilter, platformFilter);
   const pageSize = 10;
   const lastPage = Math.max(0, Math.ceil(visibleOrders.length / pageSize) - 1);
   const currentPage = Math.min(orderPage, lastPage);
@@ -310,14 +306,14 @@ export default function SalesPage() {
               <input className={inputClass + " w-full pl-9"} value={orderSearch} onChange={e=>{setOrderSearch(e.target.value);setOrderPage(0)}} placeholder="Order ID, product or SKU" />
             </span>
           </label>
-          <label className="grid gap-1 text-xs font-semibold text-[#526578]">Status<select className={inputClass} value={orderStatusFilter} onChange={e=>{setOrderStatusFilter(e.target.value);setOrderPage(0)}}><option value="all">All statuses</option>{["ordered","shipped","delivered","paid","cancelled","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><option key={st} value={st}>{st.replaceAll("_"," ")}</option>)}</select></label>
+          <label className="grid gap-1 text-xs font-semibold text-[#526578]">Status<select className={inputClass} value={orderStatusFilter} onChange={e=>{setOrderStatusFilter(e.target.value);setOrderPage(0)}}><option value="all">All statuses</option>{["ordered","shipped","delivered","paid","cancelled","return_customer","return_rto","return_received","resellable","not_resellable"].map(st=><option key={st} value={st}>{st.replaceAll("_"," ").replace(/^./, character => character.toUpperCase())}</option>)}</select></label>
           <label className="grid gap-1 text-xs font-semibold text-[#526578]">Platform<select className={inputClass} value={platformFilter} onChange={e=>{setPlatformFilter(e.target.value);setOrderPage(0)}}>
             <option value="all">All platforms</option>{[...new Set(state.orders.map(order => order.platform))].sort().map(platform => <option key={platform} value={platform}>{platform}</option>)}
           </select></label>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant px-4 py-2 text-xs text-on-surface-variant">
           <span>Showing {visibleOrders.length} of {periodOrders.length} orders</span>
-          {orderSearch || orderStatusFilter !== "all" || platformFilter !== "all" ? <button type="button" className="font-semibold text-primary underline" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setPlatformFilter("all")}}>Clear filters</button> : null}
+          {orderSearch || orderStatusFilter !== "all" || platformFilter !== "all" || registerMonth ? <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-xs font-semibold text-on-surface-variant transition-colors hover:border-primary hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setPlatformFilter("all");setRegisterMonth("");setOrderPage(0)}}><RotateCcw className="size-3.5" aria-hidden /> Clear filters</button> : null}
         </div>
         {canManage && selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-[#294c61] bg-[#143449] p-4 text-white">
           <span className="w-full text-sm font-semibold">{selectedRows.length} selected · {formatINR(selection.value)} order value</span>
@@ -355,7 +351,7 @@ export default function SalesPage() {
               return <Fragment key={order.id}><tr className={cn("border-t border-[#dce3e9]", selectedOrders.includes(order.id) && "bg-[#edf5f7]")}>
                 <td>{canManage ? <input type="checkbox" aria-label={`Select order ${order.orderReference}`} checked={selectedOrders.includes(order.id)}
                   onChange={event => setSelectedOrders(current => event.target.checked ? [...new Set([...current, order.id])] : current.filter(id => id !== order.id))} /> : "—"}</td>
-                <td><button type="button" className="sales-order-id appearance-none border-0 bg-transparent p-0 font-mono font-semibold text-[#b9f06a] hover:underline" aria-expanded={expandedOrder === order.id}
+                <td><button type="button" className="sales-order-id block w-full max-w-full appearance-none border-0 bg-transparent p-0 text-left font-mono font-semibold text-[#b9f06a] hover:underline" aria-expanded={expandedOrder === order.id}
                   onClick={() => setExpandedOrder(current => current === order.id ? null : order.id)}>{order.orderReference}</button>
                   <span className="sales-cell-detail">{formatDate(order.orderDate)}</span></td>
                 <td><span className="font-semibold">{product?.name ?? "Product unavailable"}</span>
@@ -982,6 +978,9 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
   const product = products.find((item) => item.id === productId);
   const orderCount = bulk ? reference.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean).length : 1;
   const total = round2(Math.max(0, (Number(price) || 0) * (bulk ? 1 : Number(quantity) || 0) - (Number(discount) || 0)));
+  useEffect(() => {
+    if (stage === "paid" && !bulk) setReceived(String(total));
+  }, [bulk, stage, total]);
   const stateName = INDIA_STATES.find(([code]) => code === stateCode)?.[1] ?? "";
   const previewRate = withInvoice && gst !== "" ? Number(gst) / 100 : product?.gstRate;
   const preview = previewRate != null && Number.isFinite(previewRate) && previewRate >= 0 && previewRate <= 1
@@ -1070,6 +1069,7 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
         {stage === "paid" ? <label className="grid gap-1 text-sm font-semibold">Amount actually received (₹)
           <input className={inputClass} type="number" min="0" step="0.01" required value={received}
             onChange={(event) => setReceived(event.target.value)} placeholder="Enter actual payment" />
+          <span className="text-xs font-normal text-on-surface-variant">Defaults to the order total; adjust it if the actual payment differs.</span>
         </label> : null}
       </div>
       <div className="rounded-lg bg-surface-container-low p-3">

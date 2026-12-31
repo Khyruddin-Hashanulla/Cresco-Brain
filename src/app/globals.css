@@ -6921,8 +6921,8 @@ html:has(.landing) {
 }
 .theme-toggle-floating {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
   z-index: 60;
   box-shadow: 0 4px 16px #0003;
 }

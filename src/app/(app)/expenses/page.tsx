@@ -33,11 +33,12 @@ import {
 } from "@/lib/accounting";
 import { can, isReadOnly, ROLE_LABELS } from "@/lib/permissions";
 import { todayLocalDate } from "@/lib/returns";
-import type { Expense, ExpensePaymentStatus, NewExpenseInput, PurchasePaymentMethod } from "@/lib/types";
+import type { CashAdditionSource, Expense, ExpensePaymentStatus, NewCashAdditionInput, NewExpenseInput, PurchasePaymentMethod } from "@/lib/types";
 
 export default function ExpensesPage() {
-  const { state, recordExpense, updateExpense, markExpensePaid } = useDemo();
+  const { state, recordExpense, recordCashAddition, updateExpense, markExpensePaid } = useDemo();
   const [modalOpen, setModalOpen] = useState(false);
+  const [cashModalOpen, setCashModalOpen] = useState(false);
   useEffect(() => {
     const openFromDashboard = () => {
       if (window.location.hash !== "#add-expense" || !can(state.role, "manage:expenses")) return;
@@ -90,6 +91,7 @@ export default function ExpensesPage() {
         description="Track daily expenses, opening cash and recorded marketplace settlements."
         actions={<div className="flex flex-wrap gap-2">
           <a href="#cash-reconciliation" className={secondaryButtonClass}><Scale className="size-4" aria-hidden /> Review cash</a>
+          {can(state.role, "manage:expenses") ? <button type="button" className={secondaryButtonClass} onClick={() => setCashModalOpen(true)}><ArrowDownLeft className="size-4" aria-hidden /> Add cash</button> : null}
           {canManage ? <button type="button" className={primaryButtonClass} onClick={() => { setEditExpenseId(null); setModalOpen(true); }}><Plus className="size-4" aria-hidden /> Add expense</button> : null}
         </div>}
       />
@@ -104,7 +106,7 @@ export default function ExpensesPage() {
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Cash summary">
         <StatCard label="Opening cash" value={formatINR(cash.openingCash)} detail={`Workspace owner capital ${formatINR(state.workspace.capital)} · opening cash setting may differ`} icon={Landmark} tone="primary" />
-        <StatCard label="Cash received" value={formatINR(cash.cashIn)} detail="Recorded invoice receipts and marketplace payouts" icon={ArrowDownLeft} tone="success" />
+        <StatCard label="Cash received" value={formatINR(cash.cashIn)} detail={`Invoices, marketplace payouts and cash additions (${formatINR(cash.cashAdditions)})`} icon={ArrowDownLeft} tone="success" />
         <StatCard label="Total outgoings" value={formatINR(cash.cashPurchases + cash.cashExpenses + cash.refunds)} detail="Paid purchases, cash expenses and refunds" icon={ArrowUpRight} tone="neutral" />
         <StatCard label="Estimated closing cash" value={formatINR(cash.closingCash)} detail="Recorded cash movements · reconciliation pending" icon={Wallet} tone={cash.closingCash >= 0 ? "success" : "error"} />
       </section>
@@ -117,6 +119,7 @@ export default function ExpensesPage() {
               <CashRow label="Opening cash" value={formatINR(cash.openingCash)} />
               <CashRow label="Paid invoices" value={formatINR(cash.invoiceCash)} />
               <CashRow label="Marketplace payouts" value={formatINR(cash.marketplaceCash)} />
+              <CashRow label="Cash added to business" value={formatINR(cash.cashAdditions)} />
             </div>
             <div className="expenses-breakdown"><h3 className="text-sm font-bold">Cash outgoings</h3>
               <CashRow label="Supplier payments" value={formatINR(cash.cashPurchases)} />
@@ -140,6 +143,19 @@ export default function ExpensesPage() {
           </div>
         </Card>
       </section>
+
+      {(state.workspace.settings?.cash_additions?.length ?? 0) > 0 ? <Card>
+        <CardHeader title="Cash additions" description="Owner contributions and other cash received, recorded separately from sales receipts." />
+        <div className="overflow-x-auto">
+          <table className="expenses-table">
+            <thead><tr><th>Date</th><th>Source</th><th>Note</th><th>Method</th><th className="text-right">Amount</th></tr></thead>
+            <tbody>{[...(state.workspace.settings?.cash_additions ?? [])].sort((a, b) => b.date.localeCompare(a.date)).map((addition) => <tr key={addition.id}>
+              <td>{formatDate(addition.date)}</td><td><strong>{addition.source}</strong></td><td>{addition.note || "—"}</td><td>{addition.paymentMode}</td>
+              <td className="text-right font-bold tabular-nums">{formatINR(addition.amount)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </Card> : null}
 
       <Card>
         <CardHeader title="Expense register" description={`Operating expenses · ${expenses.length} entries · ${expenses.filter((expense) => expenseStatus(expense) === "unpaid").length} unpaid`} />
@@ -187,6 +203,15 @@ export default function ExpensesPage() {
           return true;
         }}
       /> : null}
+      {cashModalOpen ? <CashAdditionModal
+        onClose={() => setCashModalOpen(false)}
+        onSave={(input) => {
+          if (!recordCashAddition(input)) return false;
+          setCashModalOpen(false);
+          setNotice("Cash addition recorded. Estimated closing cash has been recalculated.");
+          return true;
+        }}
+      /> : null}
       {payExpenseId ? (() => {
         const expense = state.expenses.find((item) => item.id === payExpenseId);
         if (!expense) return null;
@@ -229,6 +254,54 @@ function CashRow({
 }
 
 const EXPENSE_METHODS: PurchasePaymentMethod[] = ["Cash", "UPI", "Bank Transfer", "NEFT / RTGS / IMPS", "Cheque", "Other"];
+
+function CashAdditionModal({ onClose, onSave }: {
+  onClose: () => void;
+  onSave: (input: NewCashAdditionInput) => boolean;
+}) {
+  const today = todayLocalDate();
+  const [date, setDate] = useState(today);
+  const [amount, setAmount] = useState("");
+  const [source, setSource] = useState<CashAdditionSource>("Owner contribution");
+  const [paymentMode, setPaymentMode] = useState<PurchasePaymentMethod>("Cash");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  return <Modal open onClose={onClose} title="Add cash to business" description="Record money received outside sales. This raises estimated closing cash and keeps the source traceable." panelClassName="expenses-app-modal">
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      if (!onSave({ date, amount: Number(amount), source, paymentMode, note })) setError("Enter a valid date and an amount greater than zero.");
+    }}>
+      {error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Date received
+          <input className={inputClass} type="date" required max={today} value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Amount (₹)
+          <input className={inputClass} type="number" min="0.01" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Enter amount" />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Source
+          <select className={inputClass} value={source} onChange={(event) => setSource(event.target.value as CashAdditionSource)}>
+            <option>Owner contribution</option><option>Cash transfer</option><option>Other cash received</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Received by
+          <select className={inputClass} value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as PurchasePaymentMethod)}>
+            {EXPENSE_METHODS.map((method) => <option key={method}>{method}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="grid gap-1 text-sm font-semibold">Reference or note (optional)
+        <input className={inputClass} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Owner funded working capital" maxLength={240} />
+      </label>
+      <p className="text-xs leading-5 text-on-surface-variant">Opening cash is the starting balance in Settings. Use this form for cash received after that starting point; closing cash is calculated automatically.</p>
+      <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+        <button type="button" className={secondaryButtonClass} onClick={onClose}>Cancel</button>
+        <button type="submit" className={primaryButtonClass}>Save cash addition</button>
+      </div>
+    </form>
+  </Modal>;
+}
 
 function expenseStatus(expense: Expense): ExpensePaymentStatus {
   return expense.paymentStatus ?? (expense.includeInCashFlow ? "paid" : "settlement");
