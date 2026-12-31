@@ -46,6 +46,10 @@ export default function LandingIntro({ children }: { children: ReactNode }) {
             </div>
             <h1 className="landing-intro-title"><span>Cresco</span> <span>Brain</span></h1>
             <span className="landing-intro-rule" aria-hidden="true" />
+            <p className="landing-intro-credit">
+              <strong>Developed by Khyruddin Hashanulla</strong>
+              <span>Software Engineer <i aria-hidden="true">·</i> Founder of Cresco India</span>
+            </p>
           </div>
           <button className="landing-intro-skip" type="button" onClick={finishIntro}>
             Skip intro <span aria-hidden="true">↗</span>

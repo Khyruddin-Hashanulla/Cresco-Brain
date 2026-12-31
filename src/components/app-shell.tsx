@@ -36,6 +36,7 @@ import { cn } from "@/lib/cn";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
+import { WorkspaceLoading } from "@/components/workspace-loading";
 
 type NavItem = {
   href: string;
@@ -197,15 +198,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const dormantRoute = <div hidden aria-hidden="true">{children}</div>;
 
   if (!hydrated || connectionStatus === "loading") {
-    return <>{dormantRoute}<div className="flex min-h-screen items-center justify-center text-sm text-on-surface-variant">Connecting to your ledger…</div></>;
+    return <>{dormantRoute}<WorkspaceLoading /></>;
   }
 
   if (connectionStatus === "signed_out") {
-    return <>{dormantRoute}<div className="flex min-h-screen items-center justify-center text-sm text-on-surface-variant">Redirecting to sign in…</div></>;
+    return <>{dormantRoute}<WorkspaceLoading message="Redirecting to sign in" /></>;
   }
 
   if (connectionStatus === "pending_invitation") {
-    return <>{dormantRoute}<div className="flex min-h-screen items-center justify-center text-sm text-on-surface-variant">Opening your team invitation…</div></>;
+    return <>{dormantRoute}<WorkspaceLoading message="Opening your team invitation" /></>;
   }
 
   if (connectionStatus === "needs_workspace" || connectionStatus === "error") {

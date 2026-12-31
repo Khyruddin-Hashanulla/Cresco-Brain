@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/app-shell";
 import { isDemoMode } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { WorkspaceLoading } from "@/components/workspace-loading";
 
 async function SessionCheckedApp({ children }: { children: React.ReactNode }) {
   if (!isDemoMode()) {
@@ -19,5 +20,5 @@ async function SessionCheckedApp({ children }: { children: React.ReactNode }) {
 }
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
-  return <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-on-surface-variant">Connecting to your ledger…</div>}><SessionCheckedApp>{children}</SessionCheckedApp></Suspense>;
+  return <Suspense fallback={<WorkspaceLoading />}><SessionCheckedApp>{children}</SessionCheckedApp></Suspense>;
 }

@@ -4,6 +4,7 @@ import "./globals.css";
 import "./light-surfaces.css";
 import { DemoProvider } from "@/components/demo-provider";
 import { PublicThemeToggle } from "@/components/theme-toggle";
+import DeveloperCredit from "@/components/developer-credit";
 
 export const metadata: Metadata = {
   title: "Cresco Brain",
@@ -20,7 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head><script dangerouslySetInnerHTML={{ __html: `try{document.documentElement.dataset.theme=localStorage.getItem('cresco-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}` }} /></head>
       <body className="min-h-full bg-background font-body text-on-surface">
-        <DemoProvider>{children}<Suspense fallback={null}><PublicThemeToggle /></Suspense></DemoProvider>
+        <DemoProvider>{children}<DeveloperCredit /><Suspense fallback={null}><PublicThemeToggle /></Suspense></DemoProvider>
       </body>
     </html>
   );
