@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
 import { signedInDestination } from "@/lib/auth-destination";
+import { GoogleAuthButton } from "@/components/google-auth-button";
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: "", password: "" });
@@ -110,6 +111,10 @@ export default function LoginPage() {
             </div>
 
             {error ? <div className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-[12px] leading-5 text-red-800" role="alert">{error}</div> : null}
+            <div className="mt-6 grid gap-4">
+              <GoogleAuthButton onError={setError} />
+              <div className="flex items-center gap-3 text-[11px] text-[#687b8a]"><span className="h-px flex-1 bg-[#e5ebef]" />or sign in with email<span className="h-px flex-1 bg-[#e5ebef]" /></div>
+            </div>
             <form onSubmit={handleSubmit} className="mt-6 grid gap-4">
               <div>
                 <Label htmlFor="email">Email address</Label>

@@ -9,6 +9,7 @@ import { Card, Input, inputClass, Label } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
+import { GoogleAuthButton } from "@/components/google-auth-button";
 
 export default function SignupPage() {
   const [form, setForm] = useState({ firstName: "", lastName: "", businessName: "", email: "", password: "", confirmPassword: "" });
@@ -99,6 +100,10 @@ export default function SignupPage() {
               <div className="mt-4 flex items-center gap-2 text-[11px] font-semibold text-[#526578]"><span className="flex size-5 items-center justify-center rounded-full bg-[#e5f8f3] text-[#087c76]">1</span>Account details <span className="h-px flex-1 bg-[#dce3e9]"/><span className="size-5 rounded-full border border-[#dce3e9]" aria-hidden />Business setup follows</div>
             </div>
 
+            <div className="mt-5 grid gap-3 sm:col-span-2">
+              <GoogleAuthButton onError={setError} />
+              <div className="flex items-center gap-3 text-[11px] text-[#687b8a]"><span className="h-px flex-1 bg-[#e5ebef]" />or create an account with email<span className="h-px flex-1 bg-[#e5ebef]" /></div>
+            </div>
             <form onSubmit={handleSubmit} className="mt-5 grid gap-x-4 gap-y-3 sm:grid-cols-2">
               {error ? <div className="sm:col-span-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800" role="alert">{error}</div> : null}
               {notice ? <div className="sm:col-span-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs leading-5 text-emerald-800" role="status">{notice} <Link className="font-bold underline" href="/auth/login">Sign in</Link></div> : null}

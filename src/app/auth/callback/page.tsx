@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
+import { signedInDestination } from "@/lib/auth-destination";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -44,7 +45,12 @@ export default function AuthCallbackPage() {
         window.history.replaceState({}, "", url.pathname);
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) throw new Error("Your email was confirmed, but a session could not be started. Sign in to continue.");
-        if (active) router.replace("/onboarding");
+        const isGoogleOAuth = session.user.app_metadata.provider === "google" ||
+          session.user.identities?.some((identity) => identity.provider === "google");
+        const destination = isGoogleOAuth
+          ? await signedInDestination(supabase, session.user)
+          : "/onboarding";
+        if (active) router.replace(destination);
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not confirm your email.");
       }

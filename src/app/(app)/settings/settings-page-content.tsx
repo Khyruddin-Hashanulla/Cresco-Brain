@@ -20,6 +20,7 @@ import {
   Card,
   CardHeader,
   Input,
+  inputClass,
   Label,
   PageHeader,
   primaryButtonClass,
@@ -186,7 +187,7 @@ export function SettingsPageContent({ section }: { section?: SettingsSection }) 
                 {showMarketplace ? <><div id="marketplace-preferences" className="grid scroll-mt-6 gap-4 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="default-platform">Main selling platform</Label>
-                    <select id="default-platform" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={pricingForm.platform} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, platform: event.target.value as SellingPlatform })}>
+                    <select id="default-platform" className={inputClass} value={pricingForm.platform} disabled={!canManage} onChange={(event) => setPricingForm({ ...pricingForm, platform: event.target.value as SellingPlatform })}>
                       {SELLING_PLATFORMS.map((platform) => <option key={platform} value={platform}>{platform}</option>)}
                     </select>
                     <p className="mt-1 text-[11px] text-on-surface-variant">Initially selected from your business profile.</p>

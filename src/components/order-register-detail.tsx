@@ -25,18 +25,18 @@ export function OrderRegisterDetail({ state, order }: { state: DemoState; order:
   if (can(state.role, "view:ca")) {
     facts.push(["Estimated product cost", money(detail.cost)], ["Estimated margin", money(detail.margin)]);
   }
-  return <div className="space-y-4 bg-surface-container-low/50 p-4">
+  return <div className="order-register-detail space-y-4 bg-surface-container-low/50 p-4">
     <div>
       <p className="font-semibold">Order details · {order.orderReference}</p>
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {facts.map(([label, value]) => <div key={label} className="rounded-lg border border-outline-variant bg-surface p-3">
+      <dl className="order-register-facts mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {facts.map(([label, value]) => <div key={label} className="order-register-fact rounded-lg border border-outline-variant bg-surface p-3">
           <dt className="text-xs text-on-surface-variant">{label}</dt>
           <dd className="mt-1 font-semibold">{value}</dd>
         </div>)}
       </dl>
       {can(state.role, "view:ca") ? <p className="mt-2 text-xs text-on-surface-variant">Margin uses taxable value less estimated product cost, plus recorded platform adjustments and less recorded return fees. Other fees and operating expenses may be missing. Returns, credit notes and cancellations have no margin estimate. The payout difference may include marketplace deductions.</p> : null}
     </div>
-    <div>
+    <div className="order-register-journey rounded-lg border border-outline-variant bg-surface-container-low p-3">
       <p className="font-semibold">Order journey</p>
       <ol className="mt-2 space-y-1 text-sm">
         <li>{formatDate(order.orderDate)} · Order placed</li>

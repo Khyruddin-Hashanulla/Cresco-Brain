@@ -941,3 +941,33 @@ html[data-theme="light"] .cresco-app-shell main .team-access-page .team-director
     color: #24392b !important;
   }
 }
+
+@layer light-theme {
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-detail {
+    background: #f2f6ee !important;
+    border-top: 1px solid #ccd8c6 !important;
+    color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-detail :is(h2, h3, p, span, small, dt, dd, ol, li) {
+    color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-fact {
+    background: #ffffff !important;
+    border-color: #d4dfd0 !important;
+    box-shadow: 0 1px 2px rgb(36 57 43 / 5%);
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-fact dt {
+    color: #526657 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-fact dd {
+    color: #1c3022 !important;
+    overflow-wrap: anywhere;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-journey {
+    background: #e8efe3 !important;
+    border-color: #cbd8c7 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-detail .text-on-surface-variant {
+    color: #526657 !important;
+  }
+}
