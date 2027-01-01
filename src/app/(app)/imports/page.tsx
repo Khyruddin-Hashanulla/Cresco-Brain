@@ -18,6 +18,7 @@ import { formatINR, round2 } from "@/lib/accounting";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import type { ImportRow, ImportStatus, Platform, Product } from "@/lib/types";
 import { MeeshoImportPanel } from "@/components/meesho-import-panel";
+import { MeeshoSalesSummary } from "@/components/meesho-sales-summary";
 
 type ImportFileResult = {
   rows: ImportRow[];
@@ -330,6 +331,7 @@ export default function ImportsPage() {
       ) : null}
 
       {canManageImports && !state.workspace.isDemo ? <MeeshoImportPanel /> : null}
+      {state.role === "owner" && !state.workspace.isDemo ? <MeeshoSalesSummary /> : null}
 
       <section className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Import queue summary">
         {[["Staged rows", state.importRows.length], ["Needs review", reviewRows.length], ["Ready to post", readyCount], ["Posted / ignored", `${importedCount} / ${ignoredCount}`]].map(([label, value]) =>

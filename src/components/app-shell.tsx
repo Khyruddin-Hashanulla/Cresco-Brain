@@ -259,7 +259,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
         </div>
-        {!sidebarCollapsed ? <div className="m-3 rounded-xl bg-white/10 p-3">
+        {!sidebarCollapsed ? <div className="sidebar-workspace-summary m-3 rounded-xl bg-white/10 p-3">
           <p className="truncate text-sm font-bold">{state.workspace.name}</p>
           <p className="mt-0.5 truncate text-xs text-[#c3d6e1]">{ROLE_LABELS[state.role]} · {state.workspace.gstin || "Workspace"}</p>
           {state.workspace.isDemo ? <button type="button" onClick={resetDemo} className="mt-2 text-xs text-white underline">Reset demo data</button> : null}
@@ -336,7 +336,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ))}
                     </div>
                   ) : null}
-                </> : <div className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#45664d] bg-[#13291e] px-3 text-[12px] font-bold text-[#e8f2e7] shadow-sm"><ShieldCheck className="size-4 shrink-0 text-[#b9f06a]" aria-hidden /><span className="whitespace-nowrap">{ROLE_LABELS[state.role]}</span></div>}
+                </> : <div className="role-status-indicator inline-flex h-10 items-center gap-2 rounded-lg border border-[#45664d] bg-[#13291e] px-3 text-[12px] font-bold text-[#e8f2e7] shadow-sm"><ShieldCheck className="size-4 shrink-0 text-[#b9f06a]" aria-hidden /><span className="whitespace-nowrap">{ROLE_LABELS[state.role]}</span></div>}
               </div>
               {pathname !== "/dashboard" && can(state.role, "manage:sales") ? (
                 <Link href="/sales#record-sale" onClick={(event) => {

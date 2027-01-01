@@ -55,6 +55,7 @@ export default function ProductsPage() {
   const [notice, setNotice] = useState("");
   const [adjustmentSearch, setAdjustmentSearch] = useState("");
   const [adjustmentDirection, setAdjustmentDirection] = useState<"all" | "added" | "removed">("all");
+  const [adjustmentPage, setAdjustmentPage] = useState(1);
   const [productSearch, setProductSearch] = useState("");
   const [stockFilter, setStockFilter] = useState("all");
   const [gstFilter, setGstFilter] = useState("all");
@@ -198,6 +199,15 @@ export default function ProductsPage() {
       return matchesDirection && (!normalizedAdjustmentSearch || searchable.includes(normalizedAdjustmentSearch));
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+  const adjustmentPageSize = 10;
+  const adjustmentPageCount = Math.max(1, Math.ceil(visibleAdjustments.length / adjustmentPageSize));
+  const currentAdjustmentPage = Math.min(adjustmentPage, adjustmentPageCount);
+  const pageAdjustments = visibleAdjustments.slice(
+    (currentAdjustmentPage - 1) * adjustmentPageSize,
+    currentAdjustmentPage * adjustmentPageSize,
+  );
+  const adjustmentRangeStart = visibleAdjustments.length === 0 ? 0 : (currentAdjustmentPage - 1) * adjustmentPageSize + 1;
+  const adjustmentRangeEnd = Math.min(currentAdjustmentPage * adjustmentPageSize, visibleAdjustments.length);
 
   return (
     <div className="products-workspace space-y-5">
@@ -213,7 +223,6 @@ export default function ProductsPage() {
           <button type="button" className={primaryButtonClass} onClick={() => { setEditingProduct(null); setPendingSellingPrice(null); setProductModalOpen(true); }}>
             <Plus className="size-4" aria-hidden /> Add product
           </button>
-          <Link href="/purchases" className={secondaryButtonClass}>Record purchase / stock-in</Link>
           <button type="button" className={secondaryButtonClass} disabled={activeRows.length === 0 || !adjustmentsAvailable} onClick={() => { setOpeningStock(false); setStockAdjustmentDate(new Date().toISOString().slice(0, 10)); setStockModalOpen(true); }}>Adjust stock</button>
         </div> : null}
       />
@@ -246,21 +255,21 @@ export default function ProductsPage() {
                   <td><strong>{product.name}</strong><span className="products-detail font-mono">{product.sku} · HSN {product.hsn} · {formatPercent(product.gstRate)} GST</span><span className="products-detail">{product.category}</span></td>
                   <td>{formatINR(product.purchasePrice)} / {formatINR(product.sellingPrice)}<span className="products-detail">Min stock: {product.minStock}</span></td>
                   <td><span className={`products-status ${product.status !== "active" ? "archived" : status === "In stock" ? "in" : status === "Low stock" ? "low" : "out"}`}>{current} · {product.status !== "active" ? "Archived" : status}</span></td>
-                  <td><span className="products-detail">Bought +{purchased} · Sold −{sold}</span><span className="products-detail whitespace-nowrap">Customer returns: Resellable {customerResellableReturned} · Not resellable {customerNotResellableReturned}</span><span className="products-detail whitespace-nowrap">RTO returned {rtoReturned}</span><span className="products-detail" title="Net stock out = sold units minus all resellable returns. Non-resellable returns are tracked but not restocked.">Net stock out {netSold} · Adjusted {adjusted > 0 ? "+" : ""}{adjusted}</span></td>
+                  <td><span className="products-detail">Bought +{purchased} · Sold −{sold}</span><span className="products-detail">Customer returns: Resellable {customerResellableReturned} · Not resellable {customerNotResellableReturned}</span><span className="products-detail">RTO returned {rtoReturned}</span><span className="products-detail" title="Net stock out = sold units minus all resellable returns. Non-resellable returns are tracked but not restocked.">Net stock out {netSold} · Adjusted {adjusted > 0 ? "+" : ""}{adjusted}</span></td>
                   <td><strong>{formatINR(current * getAverageRecordedUnitCost(state, product.id))}</strong></td>
                   <td>
                     {product.listings.length ? (
                       <div className="flex min-w-[128px] flex-wrap gap-1.5">{product.listings.map((listing) => <Badge key={listing.platformSku} tone={listing.status === "active" ? "success" : "neutral"}>{listing.platform}</Badge>)}</div>
                     ) : (
-                      <div className="flex min-w-[150px] flex-col items-start gap-2">
+                      <div className="flex min-w-0 flex-col items-start gap-2">
                         <span className="inline-flex items-center rounded-full bg-[#fff4db] px-2.5 py-1 text-[11px] font-semibold text-[#85500b]">No SKU mapped</span>
-                        {canManage ? <Link href="/imports" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#08766e] hover:underline"><Link2 className="size-3.5" aria-hidden />Map marketplace SKU</Link> : <span className="text-[11px] text-[#526578]">Marketplace listing not linked</span>}
+                        {canManage ? <Link href="/imports" className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#08766e] hover:underline"><Link2 className="size-3.5 shrink-0" aria-hidden />Map marketplace SKU</Link> : <span className="text-[11px] text-[#526578]">Marketplace listing not linked</span>}
                       </div>
                     )}
                   </td>
-                  <td className="w-[250px] min-w-[250px]">
-                    <div className={canManage ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2"}>
-                      <button type="button" className="inline-flex h-9 items-center justify-center rounded-lg border border-[#d7e0e8] bg-white px-3 text-xs font-semibold text-[#26465c] transition hover:border-[#9eb2c2] hover:bg-[#f5f8fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => setMovementProductId(product.id)}>Movements</button>
+                  <td>
+                    <div className={canManage ? "grid min-w-0 grid-cols-2 gap-2" : "grid min-w-0 grid-cols-1 gap-2"}>
+                      <button type="button" className="inline-flex h-9 min-w-0 items-center justify-center rounded-lg border border-[#d7e0e8] bg-white px-2 text-xs font-semibold text-[#26465c] transition hover:border-[#9eb2c2] hover:bg-[#f5f8fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => setMovementProductId(product.id)}>Movements</button>
                       {canManage ? <>
                         <button type="button" aria-label={`Edit ${product.name}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#d7e0e8] bg-white px-3 text-xs font-semibold text-[#26465c] transition hover:border-[#9eb2c2] hover:bg-[#f5f8fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => { setEditingProduct(product); setPendingSellingPrice(null); setProductModalOpen(true); }}><Pencil className="size-3.5" aria-hidden />Edit</button>
                         <button type="button" className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#d7e0e8] bg-[#f8fafc] px-3 text-xs font-semibold text-[#526578] transition hover:border-[#9eb2c2] hover:bg-[#f1f5f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087c76]" onClick={() => setProductStatus(product.id, product.status === "active" ? "inactive" : "active")}>{product.status === "active" ? <Archive className="size-3.5" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}{product.status === "active" ? "Archive product" : "Reactivate product"}</button>
@@ -293,18 +302,19 @@ export default function ProductsPage() {
         {state.inventoryAdjustments.length > 0 ? <div className="flex flex-col gap-3 border-t border-outline-variant p-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="w-full sm:max-w-md">
             <Label htmlFor="adjustment-search">Search movements</Label>
-          <div className="relative mt-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant" aria-hidden /><Input id="adjustment-search" value={adjustmentSearch} onChange={(event) => setAdjustmentSearch(event.target.value)} placeholder="Product, reason or notes" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 pl-9 text-[14px] text-on-surface shadow-none outline-none transition-colors placeholder:text-outline hover:border-outline focus:border-primary-container" /></div>
+            <div className="relative mt-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant" aria-hidden /><Input id="adjustment-search" value={adjustmentSearch} onChange={(event) => { setAdjustmentSearch(event.target.value); setAdjustmentPage(1); }} placeholder="Product, reason or notes" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 pl-9 text-[14px] text-on-surface shadow-none outline-none transition-colors placeholder:text-outline hover:border-outline focus:border-primary-container" /></div>
           </div>
-          <div className="w-full sm:w-48"><Label htmlFor="adjustment-direction">Movement type</Label><select id="adjustment-direction" value={adjustmentDirection} onChange={(event) => setAdjustmentDirection(event.target.value as typeof adjustmentDirection)} className="mt-1 h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm"><option value="all">All movements</option><option value="added">Stock added</option><option value="removed">Stock removed</option></select></div>
+          <div className="w-full sm:w-48"><Label htmlFor="adjustment-direction">Movement type</Label><select id="adjustment-direction" value={adjustmentDirection} onChange={(event) => { setAdjustmentDirection(event.target.value as typeof adjustmentDirection); setAdjustmentPage(1); }} className="mt-1 h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm"><option value="all">All movements</option><option value="added">Stock added</option><option value="removed">Stock removed</option></select></div>
         </div> : null}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-[13px]">
+          <table className="stock-adjustments-table w-full min-w-[760px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant"><tr><th className="px-5 py-2.5">Date</th><th className="px-3 py-2.5">Product</th><th className="px-3 py-2.5 text-right">Change</th><th className="px-3 py-2.5 text-right">Unit cost</th><th className="px-3 py-2.5">Reason / notes</th></tr></thead>
             <tbody className="divide-y divide-outline-variant">
-              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded.{canManage ? " Use Adjust stock for opening balances and physical corrections." : ""}</td></tr> : visibleAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No movements match these filters. Clear the search or choose All movements.</td></tr> : visibleAdjustments.map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{formatDate(adjustment.date)}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{displayAdjustmentReason(adjustment)}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
+              {state.inventoryAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No stock adjustments recorded.{canManage ? " Use Adjust stock for opening balances and physical corrections." : ""}</td></tr> : visibleAdjustments.length === 0 ? <tr><td colSpan={5} className="px-5 py-7 text-center text-[12px] text-on-surface-variant">No movements match these filters. Clear the search or choose All movements.</td></tr> : pageAdjustments.map((adjustment) => <tr key={adjustment.id}><td className="px-5 py-3 text-on-surface-variant">{formatDate(adjustment.date)}</td><td className="px-3 py-3">{state.products.find((product) => product.id === adjustment.productId)?.name ?? "Archived product"}</td><td className={`px-3 py-3 text-right font-semibold tabular-nums ${adjustment.quantityDelta < 0 ? "text-error" : "text-success"}`}>{adjustment.quantityDelta > 0 ? "+" : ""}{adjustment.quantityDelta}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(adjustment.unitCost)}</td><td className="px-3 py-3">{displayAdjustmentReason(adjustment)}{adjustment.notes ? ` · ${adjustment.notes}` : ""}</td></tr>)}
             </tbody>
           </table>
         </div>
+        {visibleAdjustments.length > 0 ? <div className="products-pagination"><span>Showing {adjustmentRangeStart}–{adjustmentRangeEnd} of {visibleAdjustments.length} entries</span><div className="flex gap-2"><button className={secondaryButtonClass} disabled={currentAdjustmentPage <= 1} onClick={() => setAdjustmentPage((current) => Math.max(1, current - 1))}>Previous</button><button className={secondaryButtonClass} disabled={currentAdjustmentPage >= adjustmentPageCount} onClick={() => setAdjustmentPage((current) => Math.min(adjustmentPageCount, current + 1))}>Next</button></div></div> : null}
       </Card>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">

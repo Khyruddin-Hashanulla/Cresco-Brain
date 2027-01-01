@@ -20,7 +20,7 @@ function PanelTitle({ title, description, action }: { title: string; description
 
 function Kpi({ label, value, detail, icon, tone }: { label: string; value: string; detail: string; icon: React.ReactNode; tone?: string }) {
   return <div className={panel + " min-w-0 p-5"}>
-    <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-[#526578]">{label}</p><span className={tone || "text-[#087c76]"}>{icon}</span></div>
+    <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-[#526578]">{label}</p><span className={`dashboard-kpi-icon flex size-8 shrink-0 items-center justify-center rounded-lg ${tone || "text-[#087c76]"}`}>{icon}</span></div>
     <p className="mt-4 break-words font-display text-2xl font-extrabold tracking-tight text-[#192b39]">{value}</p>
     <p className="mt-1 text-xs leading-5 text-[#526578]">{detail}</p>
   </div>;
@@ -47,9 +47,9 @@ export function DashboardOverview({ state, month, metrics, marketplace }: {
   const chartTop = 16;
   const chartHeight = 126;
   const baseline = chartTop + chartHeight * max / span;
-  const bar = (value: number, x: number, color: string) => {
+  const bar = (value: number, x: number, color: string, barClass: string) => {
     const height = Math.abs(value) / span * chartHeight;
-    return <rect x={x} y={value >= 0 ? baseline - height : baseline} width="15" height={height} rx="2" fill={color} />;
+    return <rect className={barClass} x={x} y={value >= 0 ? baseline - height : baseline} width="15" height={height} rx="2" fill={color} />;
   };
   const cashRows = [
     ["Opening cash", cash.openingCash],
@@ -73,25 +73,25 @@ export function DashboardOverview({ state, month, metrics, marketplace }: {
           <div><p className="text-xs text-[#526578]">Period net sales</p><strong>{formatINR(metrics.dashboardNetSales)}</strong></div>
           {canProfit ? <div><p className="text-xs text-[#526578]">Estimated operating profit</p><strong className="text-[#087c76]">{formatINR(metrics.managementProfit)}</strong></div> : null}
         </div>
-        <div className="mt-4 flex justify-end gap-4 text-xs font-semibold text-[#526578]">
-          <span><i className="mr-1 inline-block size-2.5 rounded-full bg-[#b9f06a]" /> Net sales</span>
+        <div className="dashboard-chart-legend mt-4 flex justify-end gap-4 text-xs font-semibold text-[#526578]">
+          <span><i className="dashboard-chart-sales-dot mr-1 inline-block size-2.5 rounded-full bg-[#b9f06a]" /> Net sales</span>
           {canProfit ? <span><i className="mr-1 inline-block size-2.5 rounded-full bg-[#087c76]" /> Est. profit</span> : null}
         </div>
-        <svg viewBox="0 0 440 178" className="mt-2 w-full" role="img" aria-label="Six month sales and estimated profit chart. Months without sales or expense records are marked as no activity.">
+        <svg viewBox="0 0 440 178" className="dashboard-sales-chart mt-2 w-full" role="img" aria-label="Six month sales and estimated profit chart. Months without sales or expense records are marked as no activity.">
           {[0, 1, 2, 3, 4].map(i => <g key={i}>
-            <line x1="38" x2="436" y1={chartTop + i * chartHeight / 4} y2={chartTop + i * chartHeight / 4} stroke="#dce3e9" strokeDasharray="3 3" />
-            <text x="34" y={chartTop + i * chartHeight / 4 + 3} textAnchor="end" fontSize="8" fill="#526578">₹{Math.round(max - i * span / 4).toLocaleString("en-IN", { notation: "compact", maximumFractionDigits: 1 })}</text>
+            <line className="dashboard-chart-gridline" x1="38" x2="436" y1={chartTop + i * chartHeight / 4} y2={chartTop + i * chartHeight / 4} stroke="#dce3e9" strokeDasharray="3 3" />
+            <text className="dashboard-chart-axis-label" x="34" y={chartTop + i * chartHeight / 4 + 3} textAnchor="end" fontSize="8" fill="#526578">₹{Math.round(max - i * span / 4).toLocaleString("en-IN", { notation: "compact", maximumFractionDigits: 1 })}</text>
           </g>)}
-          <line x1="38" x2="436" y1={baseline} y2={baseline} stroke="#a9b9c5" />
+          <line className="dashboard-chart-baseline" x1="38" x2="436" y1={baseline} y2={baseline} stroke="#a9b9c5" />
           {points.map((p, i) => <g key={p.key}>
             <title>{p.hasActivity ? `${formatMonth(p.key)} · Sales ${formatINR(p.sales)}${canProfit ? ` · Estimated profit ${formatINR(p.profit)}` : ""}` : `${formatMonth(p.key)} · No sales or expense records`}</title>
-            {bar(p.sales, 48 + i * 65, "#b9f06a")}
-            {canProfit ? bar(p.profit, 65 + i * 65, "#087c76") : null}
-            {!p.hasActivity ? <text x={63 + i * 65} y="156" textAnchor="middle" fontSize="9" fill="#9eafa1">—</text> : null}
-            <text x={63 + i * 65} y="172" textAnchor="middle" fontSize="9" fill="#526578">{new Date(p.key + "-01T12:00:00Z").toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" })}</text>
+            {bar(p.sales, 48 + i * 65, "#b9f06a", "dashboard-chart-sales-bar")}
+            {canProfit ? bar(p.profit, 65 + i * 65, "#087c76", "dashboard-chart-profit-bar") : null}
+            {!p.hasActivity ? <text className="dashboard-chart-no-activity" x={63 + i * 65} y="156" textAnchor="middle" fontSize="9" fill="#9eafa1">—</text> : null}
+            <text className="dashboard-chart-axis-label" x={63 + i * 65} y="172" textAnchor="middle" fontSize="9" fill="#526578">{new Date(p.key + "-01T12:00:00Z").toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" })}</text>
           </g>)}
         </svg>
-        <p className="text-[11px] text-[#9eafa1]">— No sales or expense records for that month</p>
+        <p className="dashboard-chart-note text-[11px] text-[#9eafa1]">— No sales or expense records for that month</p>
         <details className="text-xs text-[#526578]"><summary className="cursor-pointer">View monthly figures</summary>
           <div className="mt-2 space-y-1">{points.map(p => <p key={p.key}>{formatMonth(p.key)} · {p.hasActivity ? `Sales ${formatINR(p.sales)}${canProfit ? ` · Est. profit ${formatINR(p.profit)}` : ""}` : "No sales or expense records"}</p>)}</div>
         </details>

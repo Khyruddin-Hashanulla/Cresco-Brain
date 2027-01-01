@@ -46,7 +46,6 @@ import { cn } from "@/lib/cn";
 import { OrderRegisterDetail } from "@/components/order-register-detail";
 import { orderRegisterDetails, summarizeOrderSelection } from "@/lib/order-register-details";
 import { toCsv, type CsvCell } from "@/lib/csv";
-import { MeeshoSalesSummary } from "@/components/meesho-sales-summary";
 import { todayLocalDate } from "@/lib/returns";
 import { hasRecordedPayment, isMarketplacePlatform, matchingOrder, ordersAwaitingInvoice, type NewSaleInput } from "@/lib/sale-invoices";
 import { INDIA_STATES, nextSaleAction, type SaleOrderInput, type SaleStage } from "@/lib/sale-workflow";
@@ -85,6 +84,7 @@ export default function SalesPage() {
   const [platformFilter,setPlatformFilter]=useState("all");
   const [registerMonth, setRegisterMonth] = useState("");
   const [orderPage, setOrderPage] = useState(0);
+  const [awaitingInvoicePage, setAwaitingInvoicePage] = useState(0);
   const [today,setToday]=useState("");
   const [fromMonth,setFromMonth]=useState("");
   const [toMonth,setToMonth]=useState("");
@@ -181,6 +181,13 @@ export default function SalesPage() {
   const lastPage = Math.max(0, Math.ceil(visibleOrders.length / pageSize) - 1);
   const currentPage = Math.min(orderPage, lastPage);
   const pageOrders = visibleOrders.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const awaitingInvoiceOrders = ordersAwaitingInvoice(state);
+  const awaitingInvoiceLastPage = Math.max(0, Math.ceil(awaitingInvoiceOrders.length / pageSize) - 1);
+  const currentAwaitingInvoicePage = Math.min(awaitingInvoicePage, awaitingInvoiceLastPage);
+  const pageAwaitingInvoiceOrders = awaitingInvoiceOrders.slice(
+    currentAwaitingInvoicePage * pageSize,
+    (currentAwaitingInvoicePage + 1) * pageSize,
+  );
   const periodSummary = summarizeOrderSelection(state, periodOrders);
   const returnCount = periodOrders.filter(order => orderHasReturnEvent(order) || ["return_customer", "return_rto"].includes(order.status)).length;
   const selectedRows = state.orders.filter(order => selectedOrders.includes(order.id));
@@ -258,7 +265,7 @@ export default function SalesPage() {
         <label className="flex items-center gap-2 text-sm font-semibold text-[#526578]">Order month
           <input type="month" value={registerMonth} onChange={e => { setRegisterMonth(e.target.value); setOrderPage(0); }} className="rounded-lg border border-[#dce3e9] bg-white px-3 py-2" />
         </label>
-        {registerMonth ? <button type="button" className="text-sm font-semibold text-[#087c76] underline" onClick={() => { setRegisterMonth(""); setOrderPage(0); }}>All dates</button> : <span className="text-xs text-[#526578]">All order dates</span>}
+        {registerMonth ? <button type="button" className="sales-all-dates-button inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 text-sm font-semibold text-on-surface shadow-sm transition-colors hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => { setRegisterMonth(""); setOrderPage(0); }}><RotateCcw className="size-4" aria-hidden />All dates</button> : <span className="text-xs text-[#526578]">All order dates</span>}
       </div>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
@@ -285,14 +292,12 @@ export default function SalesPage() {
       <nav aria-label="Sales sections" className="sales-tabs">
         {([
           ["orders", "Orders", state.orders.length],
-          ["documents", "All documents", documents.length],
           ["invoices", "Invoices", invoices.length],
           ["credit_notes", "Credit notes", creditNotes.length],
           ["reports", "Reports", null],
         ] as const).map(([tab, label, count]) => <button key={tab} type="button"
           aria-pressed={salesTab === tab} onClick={() => {
             setSalesTab(tab);
-            if (tab === "documents") setFilter("all");
             if (tab === "invoices") setFilter("invoice");
             if (tab === "credit_notes") setFilter("credit_note");
           }}>{label}{count !== null ? <span>{count}</span> : null}</button>)}
@@ -315,7 +320,7 @@ export default function SalesPage() {
           <span>Showing {visibleOrders.length} of {periodOrders.length} orders</span>
           {orderSearch || orderStatusFilter !== "all" || platformFilter !== "all" || registerMonth ? <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-xs font-semibold text-on-surface-variant transition-colors hover:border-primary hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={()=>{setOrderSearch("");setOrderStatusFilter("all");setPlatformFilter("all");setRegisterMonth("");setOrderPage(0)}}><RotateCcw className="size-3.5" aria-hidden /> Clear filters</button> : null}
         </div>
-        {canManage && selectedOrders.length > 0 ? <div className="flex flex-wrap items-center gap-2 border-b border-[#294c61] bg-[#143449] p-4 text-white">
+        {canManage && selectedOrders.length > 0 ? <div className="sales-selection-summary flex flex-wrap items-center gap-2 border-b border-[#294c61] bg-[#143449] p-4 text-white">
           <span className="w-full text-sm font-semibold">{selectedRows.length} selected · {formatINR(selection.value)} order value</span>
           <span className="w-full text-xs text-[#c3d6e1]">Recorded payouts {formatINR(selection.received)} · Unpaid order value {formatINR(selection.unpaidValue)}
             {selection.missingPayout ? ` · ${selection.missingPayout} paid orders missing payout amounts` : ""}</span>
@@ -394,16 +399,23 @@ export default function SalesPage() {
       </Card>
 
 
-      {can(state.role, "manage:sales") && ordersAwaitingInvoice(state).length > 0 ? (
-        <Card>
+      {can(state.role, "manage:sales") && awaitingInvoiceOrders.length > 0 ? (
+        <Card className="overflow-hidden">
           <CardHeader title="Orders awaiting invoice records" description="These shipped, delivered or paid orders have no linked issued invoice. Enter the details from the actual invoice to include it in GST reports." />
           <div className="divide-y divide-outline-variant">
-            {ordersAwaitingInvoice(state).map(order => (
+            {pageAwaitingInvoiceOrders.map(order => (
               <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
                 <span>{order.orderReference} · {order.platform} · {order.status}</span>
                 <button type="button" className={secondaryButtonClass} onClick={() => { setInvoiceOrderId(order.id); setModalOpen(true); }}>Record invoice</button>
               </div>
             ))}
+          </div>
+          <div className="sales-order-pagination flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+            <span>Showing {currentAwaitingInvoicePage * pageSize + 1}–{Math.min((currentAwaitingInvoicePage + 1) * pageSize, awaitingInvoiceOrders.length)} of {awaitingInvoiceOrders.length} orders</span>
+            <div className="flex gap-2">
+              <button type="button" className={secondaryButtonClass} disabled={currentAwaitingInvoicePage === 0} onClick={() => setAwaitingInvoicePage(currentAwaitingInvoicePage - 1)}>Previous</button>
+              <button type="button" className={secondaryButtonClass} disabled={currentAwaitingInvoicePage >= awaitingInvoiceLastPage} onClick={() => setAwaitingInvoicePage(currentAwaitingInvoicePage + 1)}>Next</button>
+            </div>
           </div>
         </Card>
       ) : null}
@@ -445,7 +457,7 @@ export default function SalesPage() {
           }
         />
         <div className="overflow-x-auto scrollbar-none">
-          <table className="w-full min-w-[940px] text-left text-[13px]">
+          <table className="sales-documents-table w-full min-w-[940px] text-left text-[13px]">
             <thead className="bg-surface-container-low text-[11px] uppercase tracking-[0.3px] text-on-surface-variant">
               <tr>
                 <th className="w-8 px-3 py-2.5" />
@@ -505,10 +517,6 @@ export default function SalesPage() {
 
       </div>
       <div hidden={salesTab !== "reports"} className="sales-section space-y-4">
-      {salesTab === "reports" && state.role === "owner" && !state.workspace.isDemo ? <MeeshoSalesSummary /> : null}
-
-      {state.orders.some(o=>o.status==="shipped"&&!o.paidDate&&!o.status.startsWith("return_")&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7))?<Card className="border-amber-300 bg-amber-50"><p className="p-4 text-sm font-semibold text-amber-900">Needs attention · {state.orders.filter(o=>o.status==="shipped"&&!o.paidDate&&o.shippedDate&&((new Date(today+"T12:00:00").getTime()-new Date(o.shippedDate).getTime())/86400000>Number(state.workspace.settings?.assumed_delivery_days??5)+Number(state.workspace.settings?.payment_days_after_delivery??7)+7)).length} orders shipped past the expected payment window. Record the missing return or RTO.</p></Card>:null}
-
       {(() => {
         const report = buildOrderSalesReport(state, fromMonth, toMonth, today);
         const metrics: [string, string, string][] = [
@@ -562,27 +570,7 @@ export default function SalesPage() {
         </Card>;
       })()}
 
-      <Card className="border-[#cfe3ff] bg-[#f5faff]">
-        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 className="font-display text-[16px] font-semibold text-[#003352]">
-              GST treatment rules used by this register
-            </h2>
-            <ul className="mt-2 space-y-1.5 text-[12px] leading-5 text-[#24526f]">
-              <li>· Selling prices are inclusive of GST; taxable value is extracted, not added.</li>
-              <li>· Intra-state {state.workspace.state} documents use CGST + SGST; inter-state documents use IGST.</li>
-              <li>· Credit notes reduce the month of the credit note, not the original invoice month.</li>
-              <li>· Financial credit notes and physical stock returns are separate states.</li>
-              {state.workspace.isDemo ? (
-                <li>· Issued HSN 761510 is preserved; product master uses 850940 following CA direction.</li>
-              ) : (
-                <li>· HSN and GST rates come from the selected product master; review classifications with your CA.</li>
-              )}
-            </ul>
-          </div>
-          <Badge tone="primary">Draft for CA review</Badge>
-        </div>
-      </Card>
+
 
       </div>
 
@@ -738,7 +726,7 @@ function DocumentRows({
           </button>
         </td>
         <td className="px-3 py-3">
-          <span className="font-mono text-[11px] text-on-surface">
+          <span className="sales-document-number font-mono text-[11px] font-semibold">
             {document.documentNumber}
           </span>
           <span className="mt-0.5 block text-[11px] text-on-surface-variant">
@@ -782,7 +770,7 @@ function DocumentRows({
       </tr>
       {open ? (
         <tr>
-          <td colSpan={9} className="bg-surface-container-low/50 px-5 py-4">
+          <td colSpan={9} className="sales-document-expanded px-5 py-4">
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
               <div>
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
@@ -792,7 +780,7 @@ function DocumentRows({
                   {document.lines.map((line) => (
                     <div
                       key={line.id}
-                      className="flex items-start justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2"
+                      className="sales-document-line-card flex items-start justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2"
                     >
                       <div>
                         <p className="text-[12px] font-bold text-on-surface">
@@ -811,7 +799,7 @@ function DocumentRows({
                   {document.charges.map((charge) => (
                     <div
                       key={charge.id}
-                      className="flex items-start justify-between gap-3 rounded-lg border border-dashed border-outline-variant px-3 py-2"
+                      className="sales-document-charge-card flex items-start justify-between gap-3 rounded-lg border border-dashed border-outline-variant px-3 py-2"
                     >
                       <div>
                         <p className="text-[12px] font-bold text-on-surface">{charge.label}</p>
@@ -826,7 +814,7 @@ function DocumentRows({
                   ))}
                 </div>
               </div>
-              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
+              <div className="sales-document-detail-card rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
                   Document detail
                 </p>
@@ -1072,7 +1060,7 @@ function SaleWorkflowModal({ onClose, onSave, products, initialDate, initialBulk
           <span className="text-xs font-normal text-on-surface-variant">Defaults to the order total; adjust it if the actual payment differs.</span>
         </label> : null}
       </div>
-      <div className="rounded-lg bg-surface-container-low p-3">
+      <div className="sales-order-total-card rounded-lg bg-surface-container-low p-3">
         <div className="flex justify-between gap-3 text-sm"><span>{bulk ? `Total across ${orderCount} orders` : "Order total"}</span><strong>{formatINR(round2(total * orderCount))}</strong></div>
         {bulk ? <p className="mt-1 text-xs text-on-surface-variant">Enter one unit per order ID: {orderCount} IDs require quantity {orderCount}. Each order will be saved with quantity 1.</p> : null}
         {product ? <p className="mt-1 text-xs text-on-surface-variant">Product GST {formatPercent(product.gstRate)} · HSN {product.hsn}</p> : null}

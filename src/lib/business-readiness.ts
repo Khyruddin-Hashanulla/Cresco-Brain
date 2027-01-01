@@ -65,6 +65,6 @@ export function businessReadiness(state: DemoState, from: string, to: string): B
   const undated = state.importRows.filter(row => row.status === "needs_review" && !row.documentDate && !row.orderDate).length;
   if (undated) add("undated-imports", "Undated import rows need review", `${undated} staged row(s) cannot be assigned to a period.`, "/imports");
   const differences = state.payoutChecks.filter(check => check.periodStart <= to && check.periodEnd >= from && Math.abs(check.difference) > 0.01).length;
-  if (differences) add("payouts", "Settlement differences recorded", `${differences} overlapping payout check(s) have a difference. Compare with source statements.`, "/marketplace-summary");
+  if (differences) add("payouts", "Settlement differences recorded", `${differences} overlapping payout check(s) have a difference. Compare with source statements.`, "/imports#meesho-performance");
   return issues;
 }

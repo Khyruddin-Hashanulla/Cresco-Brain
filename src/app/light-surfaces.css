@@ -329,6 +329,19 @@ html[data-theme="light"] .sales-app-modal
     html[data-theme="light"] .sales-app-modal .sales-modal-summary span {
         color: #24392b !important
     }
+    html[data-theme="light"] .sales-app-modal .sales-order-total-card {
+        background: #f2f6ee !important;
+        border: 1px solid #c6d4be !important;
+        color: #24392b !important;
+    }
+    html[data-theme="light"] .sales-app-modal .sales-order-total-card :is(div, p, span, strong) {
+        color: #24392b !important;
+        -webkit-text-fill-color: #24392b !important;
+    }
+    html[data-theme="light"] .sales-app-modal .sales-order-total-card p.text-on-surface-variant {
+        color: #526458 !important;
+        -webkit-text-fill-color: #526458 !important;
+    }
     html[data-theme="light"] .sales-app-modal label,
 html[data-theme="light"] .sales-app-modal form p {
         color: #435b48 !important
@@ -405,6 +418,38 @@ html[data-theme="light"] .cresco-app-shell
     html[data-theme="light"] .purchase-app-modal > div:first-child {
         background: #ffffff !important
     }
+    html[data-theme="light"] .purchase-app-modal {
+        background: #ffffff !important;
+        color: #24392b !important;
+        border-color: #ccd8c6 !important;
+    }
+    html[data-theme="light"] .purchase-app-modal > div:nth-child(2) {
+        background: #ffffff !important;
+        color: #24392b !important;
+    }
+    html[data-theme="light"] .purchase-app-modal > div:nth-child(2) h3,
+html[data-theme="light"] .purchase-app-modal > div:nth-child(2) p:not(.purchase-detail-metric p) {
+        color: #24392b !important;
+        -webkit-text-fill-color: #24392b !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-detail-line-card {
+        background: #f2f6ee !important;
+        border-color: #ccd8c6 !important;
+        color: #24392b !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-payment-history {
+        background: #ffffff !important;
+        border-color: #ccd8c6 !important;
+        color: #24392b !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-payment-history tbody {
+        background: #ffffff !important;
+        color: #24392b !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-payment-history td {
+        color: #24392b !important;
+        -webkit-text-fill-color: #24392b !important;
+    }
     html[data-theme="light"] .purchase-app-modal > div:first-child :is(h2, p) {
         color: #24392b !important
     }
@@ -437,6 +482,23 @@ html[data-theme="light"] .purchase-app-modal form p {
     }
     html[data-theme="light"] .purchase-app-modal .purchase-line-card {
         background: #e8efe3 !important
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-lines-header {
+        background: #e8efe3 !important;
+        border-color: #ccd8c6 !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-total-summary {
+        background: #f2f6ee !important;
+        border: 1px solid #ccd8c6 !important;
+        color: #526458 !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-total-summary p {
+        color: #526458 !important;
+        -webkit-text-fill-color: #526458 !important;
+    }
+    html[data-theme="light"] .purchase-app-modal .purchase-total-summary strong {
+        color: #24392b !important;
+        -webkit-text-fill-color: #24392b !important;
     }
     html[data-theme="light"] .purchase-app-modal .purchase-line-summary {
         color: #435b48 !important
@@ -923,6 +985,27 @@ html[data-theme="light"] .cresco-app-shell main .team-access-page .team-director
 }
 
 @layer light-theme {
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-order-id {
+    color: #477a1c !important;
+    text-decoration-color: #8abf54 !important;
+    text-underline-offset: 3px;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-order-id:hover {
+    color: #315e13 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-order-id:focus-visible {
+    border-radius: 3px;
+    outline: 2px solid #477a1c;
+    outline-offset: 3px;
+  }
+  html[data-theme="light"] .cresco-app-shell .cresco-topbar .role-status-indicator {
+    border-color: #c4d3c0 !important;
+    background: #e9f0e5 !important;
+    color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell .cresco-topbar .role-status-indicator svg {
+    color: #426c37 !important;
+  }
   html[data-theme="light"] .cresco-app-shell .purchase-workspace .purchase-ca-handoff {
     background: #ffffff !important;
     border-color: #ccd8c6 !important;
@@ -939,6 +1022,49 @@ html[data-theme="light"] .cresco-app-shell main .team-access-page .team-director
   }
   html[data-theme="light"] .cresco-app-shell .purchase-workspace .purchase-ca-handoff :is(h2, p) {
     color: #24392b !important;
+  }
+}
+
+@layer light-theme {
+  html[data-theme="light"] .cresco-app-shell main .dashboard-sales-chart .dashboard-chart-gridline {
+    stroke: #c7d4c5 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-sales-chart .dashboard-chart-baseline {
+    stroke: #869a89 !important;
+    stroke-width: 1.25px;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-sales-chart .dashboard-chart-axis-label {
+    fill: #435b48 !important;
+    font-weight: 600;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-sales-chart .dashboard-chart-no-activity {
+    fill: #657a68 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-chart-note {
+    color: #526657 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-chart-sales-bar {
+    fill: #75b936 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-chart-profit-bar {
+    fill: #087c76 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-chart-sales-dot {
+    background-color: #75b936 !important;
+  }
+  html[data-theme="light"] .cresco-app-sidebar .sidebar-workspace-summary {
+    border: 1px solid #c9d7c5 !important;
+    background: #e9f0e5 !important;
+    color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-sidebar .sidebar-workspace-summary :is(p, span, button) {
+    color: #435b48 !important;
+  }
+  html[data-theme="light"] .cresco-app-sidebar .sidebar-workspace-summary > p:first-child {
+    color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-sidebar .sidebar-workspace-summary button {
+    text-decoration-color: #435b48 !important;
   }
 }
 
@@ -969,5 +1095,162 @@ html[data-theme="light"] .cresco-app-shell main .team-access-page .team-director
   }
   html[data-theme="light"] .cresco-app-shell main .sales-workspace .order-register-detail .text-on-surface-variant {
     color: #526657 !important;
+  }
+}
+
+
+@layer light-theme {
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table tbody tr > td {
+    background-color: #ffffff !important;
+    color: #17271d !important;
+    -webkit-text-fill-color: #17271d !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table .sales-document-expanded {
+    background-color: #f2f6ee !important;
+    color: #17271d !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table :is(.sales-document-detail-card, .sales-document-line-card, .sales-document-charge-card) {
+    background-color: #ffffff !important;
+    border-color: #c6d4be !important;
+    color: #17271d !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table :is(.sales-document-detail-card, .sales-document-line-card, .sales-document-charge-card) :is(p, span, strong, small, label, dt, dd) {
+    color: #17271d !important;
+    -webkit-text-fill-color: #17271d !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table :is(.text-on-surface-variant, .font-mono.text-\[10px\]) {
+    color: #526458 !important;
+    -webkit-text-fill-color: #526458 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table [data-tone="neutral"] {
+    background-color: #fff1cc !important;
+    color: #71480b !important;
+    -webkit-text-fill-color: #71480b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table [data-tone="success"] {
+    background-color: #d9f4e3 !important;
+    color: #12603a !important;
+    -webkit-text-fill-color: #12603a !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section .sales-documents-table [data-tone="warning"] {
+    background-color: #fff1cc !important;
+    color: #71480b !important;
+    -webkit-text-fill-color: #71480b !important;
+  }
+}
+
+@layer light-theme {
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-summary .stat-card-icon,
+  html[data-theme="light"] .cresco-app-shell main .purchase-workspace .stat-card-icon {
+    background: #e5efdc !important;
+    border: 1px solid #cad9c1 !important;
+    color: #365f25 !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-summary .stat-card-icon svg,
+  html[data-theme="light"] .cresco-app-shell main .purchase-workspace .stat-card-icon svg {
+    color: #365f25 !important;
+    stroke: #365f25 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .dashboard-kpi-icon {
+    background: #e5efdc !important;
+    border: 1px solid #cad9c1 !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .products-workspace .product-stats .stat-card-icon {
+    background: #e5efdc !important;
+    border: 1px solid #cad9c1 !important;
+    color: #365f25 !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .products-workspace .product-stats .stat-card-icon svg {
+    color: #365f25 !important;
+    stroke: #365f25 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-tabs {
+    background: #edf3e9 !important;
+    border: 1px solid #c6d4be !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-tabs button {
+    background: #ffffff !important;
+    border: 1px solid #c6d4be !important;
+    color: #24392b !important;
+    -webkit-text-fill-color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-tabs button[aria-pressed="true"] {
+    background: #b9f06a !important;
+    border-color: #8fbe43 !important;
+    color: #102117 !important;
+    -webkit-text-fill-color: #102117 !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-document-filters {
+    background: #edf3e9 !important;
+    border-color: #c6d4be !important;
+    box-shadow: none !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-document-filters button:not([aria-pressed="true"]) {
+    background: #ffffff !important;
+    border: 1px solid #c6d4be !important;
+    color: #24392b !important;
+    -webkit-text-fill-color: #24392b !important;
+  }
+}
+
+@layer light-theme {
+  html[data-theme="dark"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="neutral"] {
+    background: #24392b !important;
+    border: 1px solid #45604a !important;
+    color: #e4f1e5 !important;
+    -webkit-text-fill-color: #e4f1e5 !important;
+  }
+  html[data-theme="dark"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="success"] {
+    background: #174f2b !important;
+    border: 1px solid #2b7443 !important;
+    color: #c0f0c4 !important;
+    -webkit-text-fill-color: #c0f0c4 !important;
+  }
+  html[data-theme="dark"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="warning"] {
+    background: #5d3513 !important;
+    border: 1px solid #85551c !important;
+    color: #ffddb8 !important;
+    -webkit-text-fill-color: #ffddb8 !important;
+  }
+  html[data-theme="dark"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="error"] {
+    background: #5c1b16 !important;
+    border: 1px solid #87332a !important;
+    color: #ffd8d2 !important;
+    -webkit-text-fill-color: #ffd8d2 !important;
+  }
+  html[data-theme="dark"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="primary"] {
+    background: #193e54 !important;
+    border: 1px solid #2d5d76 !important;
+    color: #d7eaff !important;
+    -webkit-text-fill-color: #d7eaff !important;
+  }
+  html[data-theme="dark"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="secondary"] {
+    background: #294f35 !important;
+    border: 1px solid #416a49 !important;
+    color: #d9e8d1 !important;
+    -webkit-text-fill-color: #d9e8d1 !important;
+  }
+}
+
+
+@layer light-theme {
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-selection-summary {
+    background: #e8efe3 !important;
+    border-color: #c6d4be !important;
+    color: #17271d !important;
+    box-shadow: 0 2px 8px rgb(36 57 43 / 8%) !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-selection-summary > span {
+    color: #24392b !important;
+    -webkit-text-fill-color: #24392b !important;
+  }
+  html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-selection-summary > span.text-\[\#c3d6e1\] {
+    color: #526458 !important;
+    -webkit-text-fill-color: #526458 !important;
   }
 }

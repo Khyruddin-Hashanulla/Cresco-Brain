@@ -10,6 +10,7 @@ import {
   Search,
   Landmark,
   Plus,
+  FileDown,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
@@ -166,6 +167,11 @@ export default function ExpensesPage() {
           <label>Status <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option><option value="settlement">Settlement / excluded</option></select></label>
           <label>From <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} /></label>
           <label>To <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => { setToDate(event.target.value); setPage(1); }} /></label>
+          <button type="button" className={secondaryButtonClass} disabled={!fromDate || !toDate || fromDate > toDate}
+            title={!fromDate || !toDate ? "Choose both From and To dates to prepare the report" : "Open the report print dialog and save it as a PDF"}
+            onClick={() => openExpensePdfReport(expenses.filter((expense) => expense.date >= fromDate && expense.date <= toDate), fromDate, toDate)}>
+            <FileDown className="size-4" aria-hidden /> Export PDF
+          </button>
           {hasExpenseFilters ? <button type="button" className={secondaryButtonClass} onClick={() => { setSearch(""); setTypeFilter("all"); setPaymentModeFilter("all"); setFromDate(""); setToDate(""); setStatusFilter("all"); setPage(1); }}>Clear filters</button> : null}
         </div>
         {pageExpenses.length === 0 ? <p className="p-6 text-sm text-on-surface-variant">{expenses.length ? "No expenses match these filters." : "No expenses recorded yet. Add an expense to get started."}</p> : <div className="overflow-x-auto">
@@ -224,6 +230,32 @@ export default function ExpensesPage() {
       })() : null}
     </div>
   );
+}
+
+function openExpensePdfReport(expenses: Expense[], fromDate: string, toDate: string) {
+  const reportWindow = window.open("", "_blank", "popup,width=1000,height=760");
+  if (!reportWindow) {
+    window.alert("Your browser blocked the report window. Allow pop-ups for Cresco Brain, then try again.");
+    return;
+  }
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] ?? character);
+  const rows = [...expenses].sort((a, b) => a.date.localeCompare(b.date)).map((expense) => {
+    const status = expenseStatus(expense);
+    const statusLabel = status === "paid" ? "Paid" : status === "unpaid" ? "Unpaid" : "Settlement / excluded";
+    return `<tr><td>${escapeHtml(formatDate(expense.date))}</td><td>${escapeHtml(expense.description || expense.type)}</td><td>${escapeHtml(expense.type)}</td><td>${escapeHtml(statusLabel)}</td><td>${escapeHtml(status === "paid" ? expense.paymentMode : "—")}</td><td class="amount">${escapeHtml(formatINR(expense.amount))}</td></tr>`;
+  }).join("");
+  const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const paid = expenses.filter((expense) => expenseStatus(expense) === "paid").reduce((sum, expense) => sum + expense.amount, 0);
+  const unpaid = expenses.filter((expense) => expenseStatus(expense) === "unpaid").reduce((sum, expense) => sum + expense.amount, 0);
+  const settlement = expenses.filter((expense) => expenseStatus(expense) === "settlement").reduce((sum, expense) => sum + expense.amount, 0);
+  reportWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Expense Report | Cresco Brain</title><style>
+    *{box-sizing:border-box}body{margin:0;padding:36px;color:#17271d;font:14px/1.45 Arial,sans-serif}header{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;border-bottom:2px solid #355b25;padding-bottom:18px}h1{margin:0 0 5px;font-size:26px}p{margin:0;color:#536458}.brand{font-weight:700;color:#355b25;letter-spacing:.06em}.range{margin-top:6px;font-weight:700;color:#24392b}.generated{font-size:12px;text-align:right}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:22px 0}.metric{border:1px solid #d4dfd0;border-radius:8px;padding:12px;background:#f5f8f2}.metric span{display:block;color:#526657;font-size:11px}.metric strong{display:block;margin-top:5px;font-size:17px}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#e8efe3;text-align:left;color:#24392b}th,td{padding:9px 8px;border-bottom:1px solid #dce5d9;vertical-align:top}.amount{text-align:right;white-space:nowrap;font-weight:700}footer{margin-top:18px;padding-top:10px;border-top:1px solid #d4dfd0;color:#536458;font-size:11px}.empty{padding:24px;text-align:center;border:1px solid #d4dfd0;border-radius:8px}@page{size:A4 portrait;margin:14mm}@media print{body{padding:0}.summary{break-inside:avoid}tr{break-inside:avoid}header{break-inside:avoid}}
+    </style></head><body><header><div><p class="brand">CRESCO BRAIN · EXPENSES &amp; CASH</p><h1>Expense report</h1><p class="range">${escapeHtml(formatDate(fromDate))} to ${escapeHtml(formatDate(toDate))}</p></div><p class="generated">Generated ${escapeHtml(formatDate(todayLocalDate()))}<br>${expenses.length} ${expenses.length === 1 ? "expense" : "expenses"}</p></header><section class="summary"><div class="metric"><span>Total recorded expenses</span><strong>${escapeHtml(formatINR(total))}</strong></div><div class="metric"><span>Paid</span><strong>${escapeHtml(formatINR(paid))}</strong></div><div class="metric"><span>Unpaid</span><strong>${escapeHtml(formatINR(unpaid))}</strong></div><div class="metric"><span>Settlement / excluded</span><strong>${escapeHtml(formatINR(settlement))}</strong></div></section>${expenses.length ? `<table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Status</th><th>Method</th><th class="amount">Amount</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">No expenses were recorded in this date range.</div>`}<footer>This report includes all recorded expenses within the selected date range, across all categories and statuses. Amounts are based on records in Cresco Brain.</footer></body></html>`);
+  reportWindow.document.close();
+  reportWindow.focus();
+  window.setTimeout(() => reportWindow.print(), 250);
 }
 
 function CashRow({

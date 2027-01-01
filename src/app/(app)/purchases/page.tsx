@@ -266,7 +266,7 @@ export default function PurchasesPage() {
       </nav>
       <div hidden={purchaseTab !== "bills"} className="purchase-register">
       <Card>
-        <div className="px-4 pt-4 text-xs text-[#526578]">
+        <div className="border-b border-outline-variant px-5 py-4 text-xs text-[#526578]">
           {state.workspace.isDemo ? <span>Demo ledger · October opening stock and purchase bills remain pending.</span>
             : <span>Supplier bills and payment balances recorded in this workspace.</span>}
         </div>
@@ -567,7 +567,7 @@ export default function PurchasesPage() {
             </div>
             <div className="mt-5 space-y-2">
               <h3 className="font-semibold">Products and tax</h3>
-              {purchase.lines.map(line => <div key={line.id} className="rounded-lg border border-outline-variant p-3 text-sm">
+              {purchase.lines.map(line => <div key={line.id} className="purchase-detail-line-card rounded-lg border border-outline-variant p-3 text-sm">
                 <p className="font-semibold">{line.description} · Qty {line.qty}</p>
                 <p className="text-xs text-on-surface-variant">Unit cost {formatINR(line.unitCost)} · Line total {formatINR(line.total)}</p>
               </div>)}
@@ -575,7 +575,7 @@ export default function PurchasesPage() {
               <p className="text-xs text-on-surface-variant">Bill payment method on record · {purchase.paymentMode}</p>
               <h3 className="pt-2 font-semibold">Payment history</h3>
             </div>
-            <div className="mt-5 overflow-x-auto rounded-lg border border-outline-variant">
+            <div className="purchase-payment-history mt-5 overflow-x-auto rounded-lg border border-outline-variant">
               <table className="w-full min-w-[680px] text-left text-[12px]">
                 <thead className="bg-surface-container-low text-[10px] uppercase text-on-surface-variant"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Method</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Notes</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Action</th></tr></thead>
                 <tbody className="divide-y divide-outline-variant">
@@ -876,7 +876,7 @@ function PurchaseModal({
 
         <p className="text-xs text-on-surface-variant">Add products that have physically arrived. Saving adds these units to stock.</p>
         <div className="rounded-lg border border-outline-variant">
-          <div className="flex items-center justify-between gap-2 border-b border-outline-variant bg-surface-container-low px-3 py-2">
+          <div className="purchase-lines-header flex items-center justify-between gap-2 border-b border-outline-variant bg-surface-container-low px-3 py-2">
             <p className="text-[11px] font-bold uppercase tracking-[0.3px] text-on-surface-variant">
               Products received
             </p>
@@ -1038,7 +1038,7 @@ function PurchaseModal({
           </div> : <p className="text-xs text-on-surface-variant">The bill will appear as unpaid. Record a payment when you pay the supplier.</p>}
         </div>
 
-        <div className="grid gap-2 rounded-lg bg-surface-container-low p-3 text-[12px] leading-5 text-on-surface-variant sm:grid-cols-2">
+        <div className="purchase-total-summary grid gap-2 rounded-lg bg-surface-container-low p-3 text-[12px] leading-5 text-on-surface-variant sm:grid-cols-2">
           <div>
             <p>Taxable <strong className="text-on-surface">{formatINR(taxableTotal)}</strong></p>
             <p>Input GST <strong className="text-on-surface">{formatINR(gstTotal)}</strong></p>

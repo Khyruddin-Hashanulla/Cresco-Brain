@@ -1070,13 +1070,38 @@ html[data-theme="light"] .notification-item-body time {
   color: #192b39;
   font-size: 13px;
 }
+.stock-adjustments-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.stock-adjustments-table th,
+.stock-adjustments-table td {
+  width: 20%;
+  overflow-wrap: anywhere;
+}
 .products-table {
   width: 100%;
-  min-width: 1050px;
+  min-width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
 }
+.products-table th:nth-child(1),
+.products-table td:nth-child(1) { width: 14%; }
+.products-table th:nth-child(2),
+.products-table td:nth-child(2) { width: 10%; }
+.products-table th:nth-child(3),
+.products-table td:nth-child(3) { width: 12%; }
+.products-table th:nth-child(4),
+.products-table td:nth-child(4) { width: 18%; }
+.products-table th:nth-child(5),
+.products-table td:nth-child(5) { width: 10%; }
+.products-table th:nth-child(6),
+.products-table td:nth-child(6) { width: 19%; }
+.products-table th:nth-child(7),
+.products-table td:nth-child(7) { width: 17%; }
 .products-table thead {
   background: #f2f5f8;
   color: #526578;
@@ -1091,8 +1116,104 @@ html[data-theme="light"] .notification-item-body time {
   border-top: 1px solid #dce3e9;
   vertical-align: middle;
 }
+.products-table td:nth-child(1),
+.products-table td:nth-child(2),
+.products-table td:nth-child(4),
+.products-table td:nth-child(6) { overflow-wrap: break-word; }
+.products-table td:nth-child(7) button { white-space: nowrap; }
 .products-table tbody tr:hover {
   background: #f6f9fb;
+}
+@media (max-width: 900px) {
+  .products-workspace .products-filters {
+    align-items: stretch;
+  }
+  .products-workspace .products-filters .products-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .products-workspace .products-filters > label:not(.products-search) {
+    flex: 1 1 190px;
+    justify-content: space-between;
+  }
+  .products-workspace .products-filters select {
+    max-width: none;
+    min-width: 0;
+  }
+  .products-workspace .products-table {
+    display: block;
+    min-width: 0;
+  }
+  .products-workspace .products-table thead {
+    display: none;
+  }
+  .products-workspace .products-table tbody {
+    display: grid;
+    gap: 12px;
+    padding: 12px;
+  }
+  .products-workspace .products-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: hidden;
+    border: 1px solid #dce3e9;
+    border-radius: 12px;
+  }
+  .products-workspace .products-table tbody td {
+    display: flex;
+    min-width: 0;
+    width: auto !important;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 12px;
+    border-top: 0;
+    overflow-wrap: anywhere;
+  }
+  .products-workspace .products-table tbody td::before {
+    color: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    opacity: 0.75;
+    text-transform: uppercase;
+  }
+  .products-workspace .products-table tbody td:nth-child(1)::before { content: "Product & SKU"; }
+  .products-workspace .products-table tbody td:nth-child(2)::before { content: "Buy / Sell"; }
+  .products-workspace .products-table tbody td:nth-child(3)::before { content: "Available stock"; }
+  .products-workspace .products-table tbody td:nth-child(4)::before { content: "Movements"; }
+  .products-workspace .products-table tbody td:nth-child(5)::before { content: "Value"; }
+  .products-workspace .products-table tbody td:nth-child(6)::before { content: "Marketplaces"; }
+  .products-workspace .products-table tbody td:nth-child(7)::before { content: "Actions"; }
+  .products-workspace .products-table tbody td:nth-child(1),
+  .products-workspace .products-table tbody td:nth-child(4),
+  .products-workspace .products-table tbody td:nth-child(7) {
+    grid-column: 1 / -1;
+  }
+  .products-workspace .products-table tbody td:nth-child(7) > div {
+    width: 100%;
+  }
+  .products-workspace .products-table tbody td:nth-child(7) button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .products-workspace .products-table tbody td[colspan] {
+    grid-column: 1 / -1;
+  }
+  .products-workspace .products-table tbody td[colspan]::before {
+    content: none;
+  }
+}
+@media (max-width: 520px) {
+  .products-workspace .products-table tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .products-workspace .products-table tbody td:nth-child(1),
+  .products-workspace .products-table tbody td:nth-child(4),
+  .products-workspace .products-table tbody td:nth-child(7),
+  .products-workspace .products-table tbody td[colspan] {
+    grid-column: auto;
+  }
 }
 .products-detail {
   display: block;
@@ -7559,4 +7680,115 @@ html[data-theme="light"] { color-scheme: light; }
     border-top: 0 !important;
     border-left: 2px solid #536b4b !important;
   }
+}
+
+/* Explicit light surfaces for the All documents register. */
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody tr {
+  background: #ffffff !important;
+  color: #24392b !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody tr:hover {
+  background: #f4f8f0 !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-expanded {
+  background: #f2f6ee !important;
+  color: #24392b !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-detail-card,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table [class*="bg-surface-container-lowest"] {
+  background: #ffffff !important;
+  border-color: #ccd8c6 !important;
+  color: #24392b !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-number {
+  color: #477a1c !important;
+  -webkit-text-fill-color: #477a1c !important;
+}
+
+/* Remove the dark glass treatment from the document card and its filter bar in light mode. */
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-section > section {
+  background: #ffffff !important;
+  border-color: #ccd8c6 !important;
+  box-shadow: 0 8px 24px rgba(34, 58, 38, 0.08) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-document-filters {
+  background: #f2f6ee !important;
+  border-color: #ccd8c6 !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-expanded {
+  background: #f7faf4 !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="neutral"] {
+  background: #fff1cc !important;
+  color: #71480b !important;
+}
+
+/* High-contrast light palette for every text and surface in Sales documents. */
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody tr,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody td {
+  background-color: #ffffff !important;
+  color: #17271d !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table thead,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table thead tr,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table thead th {
+  background-color: #e7efe2 !important;
+  color: #17271d !important;
+  -webkit-text-fill-color: #17271d !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody tr:hover,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table tbody tr:hover td {
+  background-color: #f3f8ef !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table :is(p, span, strong, small, label, th, td) {
+  color: #17271d !important;
+  -webkit-text-fill-color: #17271d !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .text-on-surface-variant {
+  color: #526458 !important;
+  -webkit-text-fill-color: #526458 !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-number {
+  color: #326516 !important;
+  -webkit-text-fill-color: #326516 !important;
+  font-weight: 700 !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-expanded {
+  background-color: #eef4e9 !important;
+  color: #17271d !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table .sales-document-detail-card,
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table [class*="bg-surface-container-lowest"] {
+  background-color: #ffffff !important;
+  border-color: #c6d4be !important;
+  color: #17271d !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-document-filters {
+  background-color: #edf3e9 !important;
+  border-color: #c6d4be !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-document-filters button[aria-pressed="true"] {
+  background-color: #b9f06a !important;
+  color: #102117 !important;
+  -webkit-text-fill-color: #102117 !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-document-filters button:not([aria-pressed="true"]) {
+  background-color: #ffffff !important;
+  color: #24392b !important;
+  -webkit-text-fill-color: #24392b !important;
+}
+html[data-theme="light"] .cresco-app-shell main .sales-workspace .sales-documents-table [data-tone="neutral"] {
+  background-color: #fff1cc !important;
+  color: #71480b !important;
+  -webkit-text-fill-color: #71480b !important;
 }
