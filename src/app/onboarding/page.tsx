@@ -225,7 +225,7 @@ export default function OnboardingPage() {
   if (checking) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8f6] text-sm text-[#61746b]">Preparing your business profile…</main>;
 
   return (
-    <main className="account-theme min-h-screen bg-[#f3f6f9] text-[#19232e]">
+    <main className="account-theme business-onboarding min-h-screen bg-[#f3f6f9] text-[#19232e]">
       <header className="border-b border-[#dce5ef] bg-white">
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="Cresco Brain home" className="inline-flex items-center gap-3 text-lg font-bold tracking-tight text-[#19232e]">
@@ -239,7 +239,7 @@ export default function OnboardingPage() {
         <div className="w-full max-w-4xl">
           <div className="mb-5 grid gap-3 sm:grid-cols-3" aria-label="Business setup progress">
             {setupProgress.map((step) => (
-              <div key={step.label} aria-label={`${step.label}: ${step.complete ? "complete" : "incomplete"}`} className={cn("flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors", step.complete ? "border-2 border-[#087c76] bg-[#ccfbf1] text-[#075e59]" : "border-[#dce5ef] bg-white text-[#52647a]")}>
+              <div key={step.label} aria-label={`${step.label}: ${step.complete ? "complete" : "incomplete"}`} className={cn("business-setup-step flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors", step.complete ? "is-complete border-2 border-[#087c76] bg-[#ccfbf1] text-[#075e59]" : "is-incomplete border-[#dce5ef] bg-white text-[#52647a]")}>
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide">{step.label}</p>
                   <p className="mt-1 text-sm font-semibold">{step.detail}</p>
@@ -248,7 +248,7 @@ export default function OnboardingPage() {
               </div>
             ))}
           </div>
-          <Card className="overflow-hidden rounded-2xl border border-[#dce5ef] bg-white shadow-[0_12px_36px_-24px_rgba(20,52,73,.35)]">
+          <Card className="business-onboarding-card overflow-hidden rounded-2xl border border-[#dce5ef] bg-white shadow-[0_12px_36px_-24px_rgba(20,52,73,.35)]">
             <form onSubmit={handleSubmit} className="grid gap-5 p-5 sm:grid-cols-2 sm:p-8">
               <div className="sm:col-span-2">
                 <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Tell us about your business</h1>
@@ -264,7 +264,7 @@ export default function OnboardingPage() {
                 <legend className="text-sm font-semibold text-[#19232e]">Does your business have a GSTIN?</legend>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {[{ value: "yes", label: "Yes, my business is GST-registered" }, { value: "no", label: "No, my business does not have a GSTIN" }].map((option) => (
-                    <label key={option.value} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#dce5ef] bg-white px-3 text-sm text-[#19232e]">
+                    <label key={option.value} className="business-gstin-option inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#dce5ef] bg-white px-3 text-sm text-[#19232e]">
                       <input type="radio" name="has-gstin" value={option.value} checked={form.hasGstin === option.value} onChange={() => setForm({ ...form, hasGstin: option.value, gstin: option.value === "no" ? "" : form.gstin })} required />
                       {option.label}
                     </label>

@@ -125,7 +125,7 @@ export function TeamAccessPanel({ workspaceId, role }: { workspaceId: string; ro
       <Card>
         <CardHeader title="Invite a team member" description="Choose Staff for daily records or CA Reviewer for read-only accounting access." />
         <div className="team-invite-body">
-        <form className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto] sm:items-end" onSubmit={(event) => {
+        <form className="grid gap-3 sm:grid-cols-2 sm:items-end lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => {
           event.preventDefault();
           void sendAction("POST", { email, role: inviteRole });
         }}>
@@ -135,12 +135,12 @@ export function TeamAccessPanel({ workspaceId, role }: { workspaceId: string; ro
           </div>
           <div>
             <Label htmlFor="team-invite-role">Workspace role</Label>
-            <select id="team-invite-role" className="mt-1 h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={inviteRole} onChange={(event) => setInviteRole(event.target.value as "staff" | "ca")}>
+            <select id="team-invite-role" className="h-10 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm" value={inviteRole} onChange={(event) => setInviteRole(event.target.value as "staff" | "ca")}>
               <option value="staff">Staff</option>
               <option value="ca">CA reviewer</option>
             </select>
           </div>
-          <button type="submit" className={primaryButtonClass} disabled={saving}>{saving ? "Saving…" : "Invite teammate"}</button>
+          <button type="submit" className={`${primaryButtonClass} sm:col-span-2 lg:col-span-1 lg:justify-self-start`} disabled={saving}>{saving ? "Saving…" : "Invite teammate"}</button>
         </form>
         <p className="text-xs leading-5 text-on-surface-variant">Existing Cresco accounts are added immediately and receive a sign-in email. New invitees get an invitation link, set a password, and join this workspace without setting up a separate business profile. If an invitation email fails, use Resend after checking your Supabase Auth SMTP or Brevo email settings.</p>
 

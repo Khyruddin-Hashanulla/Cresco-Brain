@@ -12,10 +12,12 @@ export function BuyerReview({ state, from, to }: { state: DemoState; from: strin
     <div className="space-y-3 p-4">
       <p className="text-sm">{review.b2b} B2B document(s) · {review.unclassified} unclassified or invalid document(s) in this period.</p>
       {review.unclassified > 0 ? <p className="text-xs text-on-surface-variant">Check original invoices for legacy records. Keep corrections and classifications in your CA working papers until verified.</p> : null}
-      <button type="button" className={secondaryButtonClass} disabled={review.rows.length < 2}
-        onClick={() => downloadCsv(`cresco-buyer-review-${from}-${to}.csv`, review.rows)}>Download buyer review CSV</button>
-      <button type="button" className={secondaryButtonClass} disabled={review.lineRows.length < 2}
-        onClick={() => downloadCsv(`cresco-hsn-line-review-${from}-${to}.csv`, review.lineRows)}>Download HSN line review CSV</button>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className={secondaryButtonClass} disabled={review.rows.length < 2}
+          onClick={() => downloadCsv(`cresco-buyer-review-${from}-${to}.csv`, review.rows)}>Download buyer review CSV</button>
+        <button type="button" className={secondaryButtonClass} disabled={review.lineRows.length < 2}
+          onClick={() => downloadCsv(`cresco-hsn-line-review-${from}-${to}.csv`, review.lineRows)}>Download HSN line review CSV</button>
+      </div>
     </div>
   </Card>;
 }

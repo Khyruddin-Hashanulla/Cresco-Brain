@@ -304,7 +304,7 @@ export default function CaPackView({ section, initialMode = "month", initialFrom
                 : "This working paper still needs your CA's review before filing."}
             </p>
           </div>
-          <div className="shrink-0 rounded-lg border border-[#cfe3ff] bg-white/70 px-4 py-3 text-right">
+          <div className="ca-gst-total-compact shrink-0 rounded-lg border border-[#cfe3ff] bg-white/70 px-4 py-3 text-right">
             <p className="text-[10px] font-bold uppercase tracking-[0.3px] text-[#24526f]">
               Output GST (working paper)
             </p>
