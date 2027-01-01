@@ -6926,6 +6926,7 @@ html:has(.landing) {
 /* Landing page type sizes: keep the product mockups compact, make page copy comfortable to read. */
 .landing .landing-nav-links a,
 .landing .landing-nav-login,
+.landing .landing-nav-links .landing-video-nav-link:not(.is-mobile),
 .landing .landing-nav-cta,
 .landing .landing-button,
 .landing .landing-text-link {
