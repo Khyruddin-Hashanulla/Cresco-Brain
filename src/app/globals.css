@@ -7591,6 +7591,8 @@ html[data-theme="light"] .cresco-app-shell main .ca-workspace .ca-period-control
     --admin-muted: #526457;
     --admin-border: #ccd8c6;
     --admin-table-head: #e8efe3;
+    --admin-stat-icon-background: #e5efdc;
+    --admin-stat-icon-color: #365f25;
     min-height: 100vh;
     background: var(--admin-page) !important;
     color: var(--admin-text) !important;
@@ -7625,10 +7627,11 @@ html[data-theme="light"] .cresco-app-shell main .ca-workspace .ca-period-control
   .admin-console thead { background: var(--admin-table-head) !important; }
   .admin-console :is(tr, th, td) { border-color: var(--admin-border) !important; }
   .admin-console .admin-stat-icon {
-    background: #102318 !important;
-    color: #b9f06a !important;
+    background: var(--admin-stat-icon-background) !important;
+    border: 1px solid var(--admin-border) !important;
+    color: var(--admin-stat-icon-color) !important;
   }
-  .admin-console .admin-stat-icon svg { color: #b9f06a !important; stroke: #b9f06a !important; }
+  .admin-console .admin-stat-icon svg { color: var(--admin-stat-icon-color) !important; stroke: var(--admin-stat-icon-color) !important; }
   .admin-console button:not(.theme-toggle):not([aria-expanded]) {
     background: var(--admin-control) !important;
     border-color: var(--admin-border) !important;
@@ -7676,6 +7679,8 @@ html[data-theme="light"] .cresco-app-shell main .ca-workspace .ca-period-control
     --admin-muted: #a8bbad;
     --admin-border: #2b4935;
     --admin-table-head: #193323;
+    --admin-stat-icon-background: #102318;
+    --admin-stat-icon-color: #b9f06a;
   }
   html[data-theme="dark"] .admin-console .bg-surface-container-lowest {
     background: #0b1d13 !important;
